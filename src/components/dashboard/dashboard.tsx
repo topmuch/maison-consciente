@@ -54,7 +54,8 @@ interface ActivityItem {
 interface StatsData {
   totalInteractions: number;
   todayInteractions: number;
-  activeZones: number;
+  zoneCount: number;
+  activeZones?: number;
   recentActivity: ActivityItem[];
 }
 
@@ -1085,7 +1086,7 @@ export function Dashboard() {
     },
     {
       label: 'Zones actives',
-      value: stats?.activeZones ?? 0,
+      value: stats?.zoneCount ?? stats?.activeZones ?? 0,
       target: 8,
       gradientId: 'neon-ring-green',
       gradientFrom: '#2dd4bf',

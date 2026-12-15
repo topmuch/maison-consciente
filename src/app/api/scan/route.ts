@@ -81,11 +81,11 @@ export async function POST(request: NextRequest) {
       })),
     ]);
 
-    // Enregistrer l'interaction
+    // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
     const interaction = await db.interaction.create({
       data: {
         zoneId: zone.id,
-        userId: userId || "anonymous",
+        userId: userId || null,
         context: JSON.stringify(context),
         response: JSON.stringify(fullSuggestion),
       },

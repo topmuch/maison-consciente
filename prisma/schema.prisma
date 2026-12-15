@@ -177,12 +177,12 @@ model Zone {
 model Interaction {
   id        String   @id @default(uuid())
   zoneId    String
-  userId    String
+  userId    String?   // nullable — scans anonymes (sans session) autorisés
   createdAt DateTime @default(now())
   context   String   @default("{}")  // { "hour":20, "weather":"clear", "weekday":"ven" }
   response  String?  @default("{}")  // { "suggestion":"Musique", "recipe":{...} }
   zone      Zone     @relation(fields: [zoneId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([zoneId, createdAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])

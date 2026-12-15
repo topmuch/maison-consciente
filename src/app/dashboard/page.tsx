@@ -1,8 +1,27 @@
 'use client';
 
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/auth-store';
-import { Dashboard } from '@/components/dashboard/dashboard';
+import { useAppStore, type AppView } from '@/store/app-store';
+import { ViewRouter } from '@/components/layout/view-router';
+
+function DashboardWithViewParam() {
+  const setView = useAppStore((s) => s.setView);
+  const searchParams = useSearchParams();
+
+  // Support des liens entrants du type /dashboard?view=zones|recipes|messages…
+  useEffect(() => {
+    const viewParam = searchParams.get('view') as AppView | null;
+    if (viewParam) {
+      setView(viewParam);
+    }
+  }, [searchParams, setView]);
+
+  // ViewRouter gère le changement de vue côté client
+  // (Dashboard, Zones/QR, Scanner, Messages, Interactions, etc.)
+  return <ViewRouter />;
+}
 
 export default function DashboardPage() {
   const { setAuth, isAuthenticated } = useAuthStore();
@@ -36,5 +55,9 @@ export default function DashboardPage() {
     }
   }, [isAuthenticated, setAuth]);
 
-  return <Dashboard />;
+  return (
+    <Suspense fallback={<ViewRouter />}>
+      <DashboardWithViewParam />
+    </Suspense>
+  );
 }
