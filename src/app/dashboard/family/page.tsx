@@ -88,7 +88,7 @@ const STATUS_CONFIG: Record<string, {
   },
   away: {
     label: 'Absent',
-    classes: 'bg-slate-500/15 text-[#b9a8d9] border-slate-500/30',
+    classes: 'bg-slate-500/15 text-muted-foreground border-slate-500/30',
     icon: MapPin,
   },
   school: {
@@ -117,7 +117,7 @@ const ROLE_COLORS: Record<string, string> = {
   Parent: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/25',
   Child: 'bg-sky-500/15 text-sky-400 border-sky-500/25',
   Elderly: 'bg-rose-500/15 text-rose-400 border-rose-500/25',
-  Other: 'bg-slate-500/15 text-[#b9a8d9] border-slate-500/25',
+  Other: 'bg-slate-500/15 text-muted-foreground border-slate-500/25',
 };
 
 /* ── Animation Variants ── */
@@ -212,18 +212,18 @@ function MapPlaceholder({ members }: { members: FamilyMember[] }) {
   };
 
   return (
-    <Card className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+    <Card className="backdrop-blur-xl bg-card/60 border border-border rounded-2xl overflow-hidden">
       <div className="p-4 sm:p-6">
         <div className="flex items-center gap-2 mb-4">
           <MapPinned className="w-4 h-4 text-[#00e5d0]" />
-          <h2 className="text-sm font-semibold text-white/90">Carte de la famille</h2>
-          <Badge variant="outline" className="ml-auto text-[10px] px-2 py-0.5 border-white/10 text-white/50 bg-white/5">
+          <h2 className="text-sm font-semibold text-foreground/90">Carte de la famille</h2>
+          <Badge variant="outline" className="ml-auto text-[10px] px-2 py-0.5 border-border text-muted-foreground bg-muted/50">
             {activeMembers.length}/{members.length} en ligne
           </Badge>
         </div>
 
         {/* Map Area */}
-        <div className="relative w-full h-[280px] sm:h-[360px] rounded-xl overflow-hidden bg-[#221143] border border-white/5">
+        <div className="relative w-full h-[280px] sm:h-[360px] rounded-xl overflow-hidden bg-slate-900 dark:bg-[#221143] border border-border">
           {/* Gradient map background */}
           <div className="absolute inset-0 bg-gradient-to-br from-slate-800/50 via-slate-900 to-slate-800/30" />
 
@@ -324,12 +324,12 @@ function MemberCard({ member }: { member: FamilyMember }) {
 
   return (
     <motion.div variants={staggerItem}>
-      <Card className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl overflow-hidden hover:border-white/20 transition-colors duration-300">
+      <Card className="backdrop-blur-xl bg-card/60 border border-border rounded-2xl overflow-hidden hover:border-[var(--accent-primary)]/40 transition-colors duration-300">
         <CardContent className="p-4 sm:p-5">
           <div className="flex items-start gap-3 sm:gap-4">
             {/* Avatar */}
             <div className="relative shrink-0">
-              <Avatar className="w-11 h-11 sm:w-12 sm:h-12 border-2 border-white/10">
+              <Avatar className="w-11 h-11 sm:w-12 sm:h-12 border-2 border-border">
                 <AvatarFallback
                   className="text-base font-semibold"
                   style={{ backgroundColor: member.avatarColor + '30', color: member.avatarColor }}
@@ -339,13 +339,13 @@ function MemberCard({ member }: { member: FamilyMember }) {
               </Avatar>
               {/* Online indicator */}
               <div
-                className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-slate-950 ${
+                className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-background ${
                   member.status !== 'offline' ? 'bg-emerald-500' : 'bg-gray-500'
                 }`}
               />
               {/* Consent indicator */}
               {member.consentGiven && (
-                <div className="absolute -top-0.5 -left-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 flex items-center justify-center border border-slate-950">
+                <div className="absolute -top-0.5 -left-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 flex items-center justify-center border border-background">
                   <Shield className="w-2 h-2 text-white" />
                 </div>
               )}
@@ -355,7 +355,7 @@ function MemberCard({ member }: { member: FamilyMember }) {
             <div className="flex-1 min-w-0">
               {/* Name + Badges */}
               <div className="flex items-center gap-2 mb-2">
-                <h3 className="text-sm font-semibold text-white/90 truncate">{member.name}</h3>
+                <h3 className="text-sm font-semibold text-foreground/90 truncate">{member.name}</h3>
                 <Badge
                   variant="outline"
                   className={`text-[9px] px-1.5 py-0 border rounded-full shrink-0 ${ROLE_COLORS[member.role] || ROLE_COLORS.Other}`}
@@ -377,8 +377,8 @@ function MemberCard({ member }: { member: FamilyMember }) {
               <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
                 {/* Last known time */}
                 <div className="flex items-center gap-1.5">
-                  <Clock className="w-3 h-3 text-white/30" />
-                  <span className="text-[11px] text-white/50">
+                  <Clock className="w-3 h-3 text-muted-foreground/60" />
+                  <span className="text-[11px] text-muted-foreground">
                     {getRelativeTime(member.lastKnownAt)}
                   </span>
                 </div>
@@ -388,12 +388,12 @@ function MemberCard({ member }: { member: FamilyMember }) {
                   {member.batteryLevel !== null ? (
                     <>
                       <BatteryIcon level={member.batteryLevel} />
-                      <span className="text-[11px] text-white/50">{member.batteryLevel}%</span>
+                      <span className="text-[11px] text-muted-foreground">{member.batteryLevel}%</span>
                     </>
                   ) : (
                     <>
-                      <BatteryMedium className="w-3.5 h-3.5 text-white/20" />
-                      <span className="text-[11px] text-white/30">N/A</span>
+                      <BatteryMedium className="w-3.5 h-3.5 text-muted-foreground/50" />
+                      <span className="text-[11px] text-muted-foreground/60">N/A</span>
                     </>
                   )}
                 </div>
@@ -406,7 +406,7 @@ function MemberCard({ member }: { member: FamilyMember }) {
                       En route vers la maison
                     </span>
                     {member.expectedHomeBefore && (
-                      <span className="text-[10px] text-white/40 ml-auto">
+                      <span className="text-[10px] text-muted-foreground/70 ml-auto">
                         ETA {formatExpectedTime(member.expectedHomeBefore)}
                       </span>
                     )}
@@ -416,8 +416,8 @@ function MemberCard({ member }: { member: FamilyMember }) {
                 {/* Expected return (if set and not home) */}
                 {member.expectedHomeBefore && member.status !== 'home' && member.status !== 'en_route' && (
                   <div className="flex items-center gap-1.5 col-span-2 mt-1">
-                    <Route className="w-3 h-3 text-white/30" />
-                    <span className="text-[11px] text-white/50">
+                    <Route className="w-3 h-3 text-muted-foreground/60" />
+                    <span className="text-[11px] text-muted-foreground">
                       Retour prévu : {formatExpectedTime(member.expectedHomeBefore)}
                     </span>
                   </div>
@@ -470,7 +470,7 @@ function AddMemberForm({
       exit="exit"
       className="overflow-hidden"
     >
-      <Card className="backdrop-blur-xl bg-white/5 border border-[#00e5d0]/20 rounded-2xl overflow-hidden">
+      <Card className="backdrop-blur-xl bg-card/60 border border-[#00e5d0]/20 rounded-2xl overflow-hidden">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold text-[#00e5d0] flex items-center gap-2">
             <UserPlus className="w-4 h-4" />
@@ -481,7 +481,7 @@ function AddMemberForm({
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Name */}
             <div>
-              <label className="block text-[11px] font-medium text-white/50 mb-1.5">
+              <label className="block text-[11px] font-medium text-muted-foreground mb-1.5">
                 Nom du membre
               </label>
               <input
@@ -489,7 +489,7 @@ function AddMemberForm({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex: Marie, Pierre..."
-                className="w-full h-9 px-3 rounded-lg bg-white/5 border border-white/10 text-sm text-white/90 placeholder:text-white/25 focus:outline-none focus:border-[#00e5d0]/40 focus:ring-1 focus:ring-[#00e5d0]/20 transition-colors"
+                className="w-full h-9 px-3 rounded-lg bg-card/60 border border-border text-sm text-foreground/90 placeholder:text-muted-foreground/50 focus:outline-none focus:border-[#00e5d0]/40 focus:ring-1 focus:ring-[#00e5d0]/20 transition-colors"
                 required
                 minLength={1}
               />
@@ -497,30 +497,30 @@ function AddMemberForm({
 
             {/* Role */}
             <div>
-              <label className="block text-[11px] font-medium text-white/50 mb-1.5">
+              <label className="block text-[11px] font-medium text-muted-foreground mb-1.5">
                 Rôle
               </label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg bg-white/5 border border-white/10 text-sm text-white/90 focus:outline-none focus:border-[#00e5d0]/40 focus:ring-1 focus:ring-[#00e5d0]/20 transition-colors appearance-none cursor-pointer"
+                className="w-full h-9 px-3 rounded-lg bg-card/60 border border-border text-sm text-foreground/90 focus:outline-none focus:border-[#00e5d0]/40 focus:ring-1 focus:ring-[#00e5d0]/20 transition-colors appearance-none cursor-pointer"
               >
-                <option value="Parent" className="bg-[#221143]">Parent</option>
-                <option value="Child" className="bg-[#221143]">Enfant</option>
-                <option value="Elderly" className="bg-[#221143]">Personne âgée</option>
-                <option value="Other" className="bg-[#221143]">Autre</option>
+                <option value="Parent" className="bg-popover text-popover-foreground">Parent</option>
+                <option value="Child" className="bg-popover text-popover-foreground">Enfant</option>
+                <option value="Elderly" className="bg-popover text-popover-foreground">Personne âgée</option>
+                <option value="Other" className="bg-popover text-popover-foreground">Autre</option>
               </select>
             </div>
 
             {/* Consent Toggle */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-muted/50 border border-border">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
                   <Shield className="w-4 h-4 text-emerald-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-white/80">Consentement RGPD</p>
-                  <p className="text-[10px] text-white/40">
+                  <p className="text-xs font-medium text-foreground/80">Consentement RGPD</p>
+                  <p className="text-[10px] text-muted-foreground/70">
                     Obligatoire pour activer la géolocalisation
                   </p>
                 </div>
@@ -528,7 +528,7 @@ function AddMemberForm({
               <Switch
                 checked={consentGiven}
                 onCheckedChange={setConsentGiven}
-                className="data-[state=checked]:bg-emerald-500 data-[state=unchecked]:bg-white/10"
+                className="data-[state=checked]:bg-emerald-500 data-[state=unchecked]:bg-input"
               />
             </div>
 
@@ -550,7 +550,7 @@ function AddMemberForm({
                 type="button"
                 variant="ghost"
                 onClick={onCancel}
-                className="text-white/50 hover:text-white/80 hover:bg-white/5 text-sm h-9"
+                className="text-muted-foreground hover:text-foreground hover:bg-muted/60 text-sm h-9"
               >
                 Annuler
               </Button>
@@ -592,7 +592,7 @@ function AlertPanel({ members }: { members: FamilyMember[] }) {
                   <Clock className="w-4 h-4 text-red-400" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-white/80">{member.name}</p>
+                  <p className="text-xs font-semibold text-foreground/80">{member.name}</p>
                   <p className="text-[10px] text-red-400/70">
                     Devait rentrer avant {formatExpectedTime(member.expectedHomeBefore!)}
                     {' \u2014 '}Statut actuel : {STATUS_CONFIG[member.status]?.label || member.status}
@@ -677,10 +677,10 @@ export default function FamilyGeoPage() {
   const offlineCount = members.filter((m) => m.status === 'offline').length;
 
   return (
-    <div className="min-h-screen bg-[#130726] text-white/90 flex flex-col">
+    <div className="min-h-screen bg-transparent text-foreground flex flex-col">
       {/* ═══ HEADER ═══ */}
       <motion.div variants={fadeUp} initial="initial" animate="animate">
-        <div className="relative overflow-hidden rounded-2xl backdrop-blur-xl bg-white/[0.03] border border-white/10 p-5 sm:p-6 mb-6">
+        <div className="relative overflow-hidden rounded-2xl backdrop-blur-xl bg-card/60 border border-border p-5 sm:p-6 mb-6">
           <div className="absolute top-0 right-0 w-[300px] h-[300px] bg-[#00e5d0]/[0.04] rounded-full blur-[120px] -translate-y-1/2 translate-x-1/2" />
           <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -689,10 +689,10 @@ export default function FamilyGeoPage() {
                   <MapPinned className="w-4.5 h-4.5 text-[#00e5d0]" />
                 </div>
                 <div>
-                  <h1 className="text-xl sm:text-2xl font-bold text-white/95">
+                  <h1 className="text-xl sm:text-2xl font-bold text-foreground">
                     Géolocalisation Famille
                   </h1>
-                  <p className="text-xs sm:text-sm text-white/40">
+                  <p className="text-xs sm:text-sm text-muted-foreground/70">
                     Suivez en temps réel la position de chaque membre de votre foyer
                   </p>
                 </div>
@@ -700,7 +700,7 @@ export default function FamilyGeoPage() {
             </div>
             <a
               href="/dashboard/family/config"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-sm text-white/70 hover:text-white/90 hover:bg-white/10 hover:border-white/20 transition-all duration-200 self-start sm:self-auto"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-muted/50 border border-border text-sm text-foreground/75 hover:text-foreground hover:bg-muted hover:border-[var(--accent-primary)]/40 transition-all duration-200 self-start sm:self-auto"
             >
               <Settings className="w-4 h-4" />
               Configurer les zones
@@ -730,7 +730,7 @@ export default function FamilyGeoPage() {
         <div className="flex items-center justify-center py-20">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="w-8 h-8 text-[#00e5d0] animate-spin" />
-            <p className="text-sm text-white/40">Chargement de la carte familiale...</p>
+            <p className="text-sm text-muted-foreground/70">Chargement de la carte familiale...</p>
           </div>
         </div>
       )}
@@ -743,7 +743,7 @@ export default function FamilyGeoPage() {
           <Button
             variant="ghost"
             onClick={fetchMembers}
-            className="mt-3 text-white/50 hover:text-white/80 text-sm"
+            className="mt-3 text-muted-foreground hover:text-foreground text-sm"
           >
             Réessayer
           </Button>
@@ -767,12 +767,12 @@ export default function FamilyGeoPage() {
           {/* ── Family Members Grid ── */}
           <div>
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-white/70 flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-foreground/75 flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#00e5d0]" />
                 Membres de la famille
                 <Badge
                   variant="outline"
-                  className="text-[10px] px-2 py-0 border-white/10 text-white/40 bg-white/5"
+                  className="text-[10px] px-2 py-0 border-border text-muted-foreground/70 bg-muted/50"
                 >
                   {members.length}
                 </Badge>
@@ -810,12 +810,12 @@ export default function FamilyGeoPage() {
             {/* Members Grid */}
             {members.length === 0 ? (
               <motion.div variants={fadeUp} initial="initial" animate="animate">
-                <Card className="backdrop-blur-xl bg-white/[0.03] border border-white/10 rounded-2xl p-8 text-center">
-                  <div className="w-14 h-14 rounded-2xl bg-white/[0.04] flex items-center justify-center mx-auto mb-4">
-                    <Users className="w-6 h-6 text-white/20" />
+                <Card className="backdrop-blur-xl bg-card/60 border border-border rounded-2xl p-8 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
+                    <Users className="w-6 h-6 text-muted-foreground/50" />
                   </div>
-                  <h3 className="text-sm font-semibold text-white/50 mb-1">Aucun membre</h3>
-                  <p className="text-xs text-white/30 mb-4">
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-1">Aucun membre</h3>
+                  <p className="text-xs text-muted-foreground/60 mb-4">
                     Commencez par ajouter les membres de votre famille pour activer la géolocalisation.
                   </p>
                   <Button
@@ -844,24 +844,24 @@ export default function FamilyGeoPage() {
 
           {/* ── Quick Actions Bottom Bar ── */}
           <motion.div variants={fadeUp} initial="initial" animate="animate">
-            <Card className="backdrop-blur-xl bg-white/[0.03] border border-white/10 rounded-2xl p-4">
+            <Card className="backdrop-blur-xl bg-card/60 border border-border rounded-2xl p-4">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-[11px] font-medium text-white/30 uppercase tracking-wider">
+                <span className="text-[11px] font-medium text-muted-foreground/60 uppercase tracking-wider">
                   Actions rapides
                 </span>
-                <div className="h-4 w-px bg-white/10" />
+                <div className="h-4 w-px bg-border" />
                 <Button
                   onClick={() => setShowAddForm(true)}
                   variant="ghost"
                   size="sm"
-                  className="text-white/50 hover:text-white/80 hover:bg-white/5 text-xs h-8"
+                  className="text-muted-foreground hover:text-foreground hover:bg-muted/60 text-xs h-8"
                 >
                   <UserPlus className="w-3.5 h-3.5 mr-1.5" />
                   Nouveau membre
                 </Button>
                 <a
                   href="/dashboard/family/config"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-white/50 hover:text-white/80 hover:bg-white/5 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
                 >
                   <MapPinned className="w-3.5 h-3.5" />
                   Zones géographiques
@@ -869,7 +869,7 @@ export default function FamilyGeoPage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-white/50 hover:text-white/80 hover:bg-white/5 text-xs h-8"
+                  className="text-muted-foreground hover:text-foreground hover:bg-muted/60 text-xs h-8"
                   onClick={fetchMembers}
                 >
                   <Wifi className="w-3.5 h-3.5 mr-1.5" />

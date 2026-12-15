@@ -263,7 +263,7 @@ export default function ActivitiesPage() {
      ═══════════════════════════════════════════════════════ */
 
   return (
-    <div className="min-h-screen bg-[#160a2e] text-white p-4 md:p-8">
+    <div className="min-h-screen bg-transparent text-foreground p-4 md:p-8">
       <div className="max-w-3xl mx-auto space-y-8">
         {/* ── Header ── */}
         <div className="flex items-center gap-4">
@@ -271,10 +271,10 @@ export default function ActivitiesPage() {
             <MapPin className="w-6 h-6 text-cyan-400" />
           </div>
           <div>
-            <h1 className="text-2xl md:text-3xl font-serif text-cyan-100">
+            <h1 className="text-2xl md:text-3xl font-serif text-foreground">
               Activités &amp; Sorties
             </h1>
-            <p className="text-sm text-[#b9a8d9] mt-1">
+            <p className="text-sm text-muted-foreground mt-1">
               Gérez les recommandations d&apos;activités pour vos hôtes
             </p>
           </div>
@@ -286,42 +286,42 @@ export default function ActivitiesPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="bg-white/[0.03] border border-white/[0.06] rounded-xl p-4 text-center"
+            className="bg-card/60 border border-border rounded-xl p-4 text-center"
           >
-            <p className="text-2xl font-serif text-cyan-200">{totalActivities}</p>
-            <p className="text-xs text-[#9d8ec4] mt-1">Total activités</p>
+            <p className="text-2xl font-serif text-[#00e5d0]">{totalActivities}</p>
+            <p className="text-xs text-muted-foreground mt-1">Total activités</p>
           </motion.div>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="bg-white/[0.03] border border-white/[0.06] rounded-xl p-4 text-center"
+            className="bg-card/60 border border-border rounded-xl p-4 text-center"
           >
-            <p className="text-2xl font-serif text-yellow-300">{partnersCount}</p>
-            <p className="text-xs text-[#9d8ec4] mt-1">Partenaires</p>
+            <p className="text-2xl font-serif text-[#fbbf24]">{partnersCount}</p>
+            <p className="text-xs text-muted-foreground mt-1">Partenaires</p>
           </motion.div>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
-            className="bg-white/[0.03] border border-white/[0.06] rounded-xl p-4 text-center"
+            className="bg-card/60 border border-border rounded-xl p-4 text-center"
           >
-            <p className="text-2xl font-serif text-violet-300">{categoriesCovered}</p>
-            <p className="text-xs text-[#9d8ec4] mt-1">Catégories couvertes</p>
+            <p className="text-2xl font-serif text-[#a855f7]">{categoriesCovered}</p>
+            <p className="text-xs text-muted-foreground mt-1">Catégories couvertes</p>
           </motion.div>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
-            className="bg-white/[0.03] border border-white/[0.06] rounded-xl p-4 text-center"
+            className="bg-card/60 border border-border rounded-xl p-4 text-center"
           >
-            <p className="text-2xl font-serif text-emerald-300">{withPrice}</p>
-            <p className="text-xs text-[#9d8ec4] mt-1">Avec prix</p>
+            <p className="text-2xl font-serif text-[#3ee6a0]">{withPrice}</p>
+            <p className="text-xs text-muted-foreground mt-1">Avec prix</p>
           </motion.div>
         </div>
 
         {/* ── Add/Edit Form ── */}
-        <div className="bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] rounded-2xl overflow-hidden">
+        <div className="bg-card/60 backdrop-blur-xl border border-border rounded-2xl overflow-hidden">
           {/* Form toggle header */}
           <button
             onClick={() => {
@@ -330,9 +330,9 @@ export default function ActivitiesPage() {
               }
               setShowForm(!showForm);
             }}
-            className="w-full flex items-center justify-between p-6 text-left hover:bg-white/[0.02] transition-colors"
+            className="w-full flex items-center justify-between p-6 text-left hover:bg-muted/50 transition-colors"
           >
-            <h2 className="text-lg font-serif text-cyan-200 flex items-center gap-2">
+            <h2 className="text-lg font-serif text-foreground flex items-center gap-2">
               {editingId ? (
                 <Pencil className="w-5 h-5 text-cyan-400" />
               ) : (
@@ -343,7 +343,7 @@ export default function ActivitiesPage() {
             <div
               className={`transition-transform duration-300 ${showForm ? "rotate-180" : ""}`}
             >
-              <svg className="w-5 h-5 text-[#b9a8d9]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-5 h-5 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
             </div>
@@ -361,7 +361,7 @@ export default function ActivitiesPage() {
                 <div className="px-6 pb-6 space-y-5">
                   {/* Title */}
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider">
+                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Titre *
                     </label>
                     <input
@@ -369,13 +369,13 @@ export default function ActivitiesPage() {
                       placeholder="Ex: Musée d'Orsay, Promenade en forêt..."
                       value={form.title}
                       onChange={(e) => setForm({ ...form, title: e.target.value })}
-                      className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                      className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
                     />
                   </div>
 
                   {/* Category selector (8 buttons grid) */}
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider">
+                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Catégorie
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -386,7 +386,7 @@ export default function ActivitiesPage() {
                           className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-sm font-medium transition-all ${
                             form.category === c.value
                               ? `${c.bg} ${c.color} border-current/30`
-                              : "bg-[#221143]/60 border-white/[0.06] text-[#b9a8d9] hover:border-white/20"
+                              : "bg-muted/50 border-border text-muted-foreground hover:border-[var(--accent-primary)]/40"
                           }`}
                         >
                           <span className="text-base">{c.icon}</span>
@@ -398,7 +398,7 @@ export default function ActivitiesPage() {
 
                   {/* Description */}
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider">
+                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Description
                     </label>
                     <textarea
@@ -406,14 +406,14 @@ export default function ActivitiesPage() {
                       value={form.description}
                       onChange={(e) => setForm({ ...form, description: e.target.value })}
                       rows={3}
-                      className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all resize-none"
+                      className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all resize-none"
                     />
                   </div>
 
                   {/* 3-column row: Distance, Price, Hours */}
                   <div className="grid md:grid-cols-3 gap-4">
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1">
+                      <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                         <Navigation className="w-3 h-3" />
                         Distance
                       </label>
@@ -422,11 +422,11 @@ export default function ActivitiesPage() {
                         placeholder="Ex: À 10 min à pied"
                         value={form.distance}
                         onChange={(e) => setForm({ ...form, distance: e.target.value })}
-                        className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                        className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1">
+                      <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                         <DollarSign className="w-3 h-3" />
                         Prix
                       </label>
@@ -435,11 +435,11 @@ export default function ActivitiesPage() {
                         placeholder="Ex: Gratuit, ~15€"
                         value={form.priceHint}
                         onChange={(e) => setForm({ ...form, priceHint: e.target.value })}
-                        className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                        className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1">
+                      <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         Horaires
                       </label>
@@ -448,14 +448,14 @@ export default function ActivitiesPage() {
                         placeholder="Ex: 09h-18h"
                         value={form.hoursHint}
                         onChange={(e) => setForm({ ...form, hoursHint: e.target.value })}
-                        className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                        className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
                       />
                     </div>
                   </div>
 
                   {/* Address */}
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1">
+                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                       <MapPin className="w-3 h-3" />
                       Adresse
                     </label>
@@ -464,14 +464,14 @@ export default function ActivitiesPage() {
                       placeholder="Ex: 12 Rue de la Paix, 75002 Paris"
                       value={form.address}
                       onChange={(e) => setForm({ ...form, address: e.target.value })}
-                      className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                      className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
                     />
                   </div>
 
                   {/* 3-column row: Link, WhatsApp, Image */}
                   <div className="grid md:grid-cols-3 gap-4">
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1">
+                      <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                         <Link2 className="w-3 h-3" />
                         Lien
                       </label>
@@ -480,11 +480,11 @@ export default function ActivitiesPage() {
                         placeholder="https://..."
                         value={form.link}
                         onChange={(e) => setForm({ ...form, link: e.target.value })}
-                        className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                        className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1">
+                      <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                         <Phone className="w-3 h-3" />
                         WhatsApp
                       </label>
@@ -493,11 +493,11 @@ export default function ActivitiesPage() {
                         placeholder="+33612345678"
                         value={form.whatsappNumber}
                         onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })}
-                        className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                        className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1">
+                      <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                         <ImageIcon className="w-3 h-3" />
                         Image URL
                       </label>
@@ -506,22 +506,22 @@ export default function ActivitiesPage() {
                         placeholder="https://..."
                         value={form.image}
                         onChange={(e) => setForm({ ...form, image: e.target.value })}
-                        className="w-full bg-[#221143]/80 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-[#8a7ab0] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                        className="w-full bg-card/60 border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
                       />
                     </div>
                   </div>
 
                   {/* Partner toggle */}
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-[#b9a8d9] uppercase tracking-wider">
+                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Statut Partenaire
                     </label>
                     <button
                       onClick={() => setForm({ ...form, isPartner: !form.isPartner })}
                       className={`flex items-center gap-3 px-4 py-3 rounded-xl border w-full text-sm transition-all ${
                         form.isPartner
-                          ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
-                          : "bg-[#221143]/60 border-white/[0.06] text-[#b9a8d9]"
+                          ? "bg-cyan-500/10 border-cyan-500/30 text-[#00e5d0]"
+                          : "bg-muted/50 border-border text-muted-foreground"
                       }`}
                     >
                       {form.isPartner ? (
@@ -538,7 +538,7 @@ export default function ActivitiesPage() {
                     <button
                       onClick={handleSubmit}
                       disabled={saving || !form.title.trim()}
-                      className="flex-1 bg-gradient-to-r from-cyan-600 to-cyan-700 hover:from-cyan-500 hover:to-cyan-600 disabled:from-slate-700 disabled:to-slate-800 disabled:text-[#9d8ec4] text-white rounded-xl py-3 font-medium flex items-center justify-center gap-2 transition-all min-h-[48px]"
+                      className="flex-1 bg-gradient-to-r from-cyan-600 to-cyan-700 hover:from-cyan-500 hover:to-cyan-600 disabled:from-muted disabled:to-muted disabled:text-muted-foreground text-white rounded-xl py-3 font-medium flex items-center justify-center gap-2 transition-all min-h-[48px]"
                     >
                       {saving ? (
                         <RefreshCw className="w-4 h-4 animate-spin" />
@@ -556,7 +556,7 @@ export default function ActivitiesPage() {
                     {editingId && (
                       <button
                         onClick={handleCancel}
-                        className="px-6 bg-white/[0.04] border border-white/[0.08] rounded-xl py-3 text-[#b9a8d9] hover:text-white hover:border-white/20 font-medium flex items-center justify-center gap-2 transition-all min-h-[48px]"
+                        className="px-6 bg-card/60 border border-border rounded-xl py-3 text-muted-foreground hover:text-foreground hover:border-[var(--accent-primary)]/40 font-medium flex items-center justify-center gap-2 transition-all min-h-[48px]"
                       >
                         <X className="w-4 h-4" />
                         Annuler
@@ -576,7 +576,7 @@ export default function ActivitiesPage() {
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-sm"
+              className="flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-[#ff4757] text-sm"
             >
               <AlertCircle className="w-4 h-4 shrink-0" />
               {error}
@@ -587,7 +587,7 @@ export default function ActivitiesPage() {
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="flex items-center gap-3 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-sm"
+              className="flex items-center gap-3 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[#3ee6a0] text-sm"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               {success}
@@ -601,8 +601,8 @@ export default function ActivitiesPage() {
             onClick={() => setFilter("all")}
             className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
               filter === "all"
-                ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30"
-                : "bg-white/[0.03] text-[#b9a8d9] border border-white/[0.06] hover:border-white/20"
+                ? "bg-cyan-500/20 text-[#00e5d0] border border-cyan-500/30"
+                : "bg-muted/50 text-muted-foreground border border-border hover:border-[var(--accent-primary)]/40"
             }`}
           >
             Tous ({activities.length})
@@ -616,7 +616,7 @@ export default function ActivitiesPage() {
                 className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
                   filter === c.value
                     ? `${c.bg} ${c.color} border border-current/30`
-                    : "bg-white/[0.03] text-[#b9a8d9] border border-white/[0.06] hover:border-white/20"
+                    : "bg-muted/50 text-muted-foreground border border-border hover:border-[var(--accent-primary)]/40"
                 }`}
               >
                 <span className="mr-1">{c.icon}</span>
@@ -633,14 +633,14 @@ export default function ActivitiesPage() {
               <RefreshCw className="w-6 h-6 text-cyan-400 animate-spin" />
             </div>
           ) : filteredActivities.length === 0 ? (
-            <div className="flex flex-col items-center py-12 text-[#9d8ec4]">
+            <div className="flex flex-col items-center py-12 text-muted-foreground">
               <MapPin className="w-10 h-10 mb-3 opacity-30" />
               <p className="text-sm">
                 {filter === "all"
                   ? "Aucune activité configurée"
                   : `Aucune activité dans "${filter}"`}
               </p>
-              <p className="text-xs text-[#8a7ab0] mt-1">
+              <p className="text-xs text-muted-foreground/70 mt-1">
                 Ajoutez votre première activité ci-dessus
               </p>
             </div>
@@ -653,13 +653,13 @@ export default function ActivitiesPage() {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.05, duration: 0.3 }}
-                  className="flex items-start justify-between p-4 rounded-xl border bg-white/[0.04] border-white/[0.08] hover:border-white/15 transition-all"
+                  className="flex items-start justify-between p-4 rounded-xl border bg-card/60 border-border hover:border-[var(--accent-primary)]/40 transition-all"
                 >
                   {/* Left: icon/emoji + info */}
                   <div className="flex items-start gap-4 min-w-0 flex-1">
                     {/* Thumbnail or category icon */}
                     {activity.image ? (
-                      <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-white/10">
+                      <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-border">
                         <img
                           src={activity.image}
                           alt={activity.title}
@@ -687,7 +687,7 @@ export default function ActivitiesPage() {
                     <div className="min-w-0 flex-1">
                       {/* Title + partner badge */}
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-medium text-cyan-50 truncate">
+                        <p className="font-medium text-foreground truncate">
                           {activity.title}
                         </p>
                         {activity.isPartner && (
@@ -695,7 +695,7 @@ export default function ActivitiesPage() {
                             initial={{ scale: 0 }}
                             animate={{ scale: 1 }}
                             transition={{ type: "spring", stiffness: 500, damping: 15 }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-xs font-medium shrink-0"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-500/30 text-[#00e5d0] text-xs font-medium shrink-0"
                           >
                             <Star className="w-3 h-3 fill-cyan-400 text-cyan-400" />
                             Partenaire
@@ -704,13 +704,13 @@ export default function ActivitiesPage() {
                       </div>
 
                       {/* Category badge */}
-                      <p className={`text-xs font-medium mt-1 ${catInfo?.color ?? "text-[#b9a8d9]"}`}>
+                      <p className={`text-xs font-medium mt-1 ${catInfo?.color ?? "text-muted-foreground"}`}>
                         {catInfo?.icon} {activity.category}
                       </p>
 
                       {/* Description preview */}
                       {activity.description && (
-                        <p className="text-xs text-[#9d8ec4] mt-1 line-clamp-2">
+                        <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
                           {activity.description}
                         </p>
                       )}
@@ -718,25 +718,25 @@ export default function ActivitiesPage() {
                       {/* Badges row */}
                       <div className="flex items-center gap-2 mt-2 flex-wrap">
                         {activity.distance && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2c1852]/60 border border-white/[0.06] text-xs text-[#b9a8d9]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/50 border border-border text-xs text-muted-foreground">
                             <Navigation className="w-3 h-3" />
                             {activity.distance}
                           </span>
                         )}
                         {activity.priceHint && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2c1852]/60 border border-white/[0.06] text-xs text-[#b9a8d9]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/50 border border-border text-xs text-muted-foreground">
                             <DollarSign className="w-3 h-3" />
                             {activity.priceHint}
                           </span>
                         )}
                         {activity.hoursHint && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2c1852]/60 border border-white/[0.06] text-xs text-[#b9a8d9]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/50 border border-border text-xs text-muted-foreground">
                             <Clock className="w-3 h-3" />
                             {activity.hoursHint}
                           </span>
                         )}
                         {activity.address && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2c1852]/60 border border-white/[0.06] text-xs text-[#b9a8d9]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/50 border border-border text-xs text-muted-foreground">
                             <MapPin className="w-3 h-3" />
                             {activity.address.length > 30 ? `${activity.address.slice(0, 30)}…` : activity.address}
                           </span>
@@ -746,7 +746,7 @@ export default function ActivitiesPage() {
                             href={activity.link}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2c1852]/60 border border-white/[0.06] text-xs text-blue-400 hover:text-blue-300 transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/50 border border-border text-xs text-blue-400 hover:text-blue-300 transition-colors"
                           >
                             <ExternalLink className="w-3 h-3" />
                             Lien
@@ -765,7 +765,7 @@ export default function ActivitiesPage() {
                       className={`p-2 rounded-lg transition-colors ${
                         activity.isPartner
                           ? "text-cyan-400 hover:bg-cyan-400/10"
-                          : "text-[#9d8ec4] hover:bg-white/5"
+                          : "text-muted-foreground hover:bg-muted/50"
                       }`}
                       aria-label={
                         activity.isPartner
@@ -786,7 +786,7 @@ export default function ActivitiesPage() {
                     {/* Edit */}
                     <button
                       onClick={() => handleEdit(activity)}
-                      className="p-2 rounded-lg text-[#9d8ec4] hover:text-cyan-400 hover:bg-cyan-400/10 transition-colors"
+                      className="p-2 rounded-lg text-muted-foreground hover:text-cyan-400 hover:bg-cyan-400/10 transition-colors"
                       aria-label="Modifier"
                     >
                       <Pencil className="w-4 h-4" />
@@ -795,7 +795,7 @@ export default function ActivitiesPage() {
                     {/* Delete */}
                     <button
                       onClick={() => handleDelete(activity.id)}
-                      className="p-2 rounded-lg text-[#9d8ec4] hover:text-red-400 hover:bg-red-400/10 transition-colors"
+                      className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors"
                       aria-label="Supprimer"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -808,12 +808,12 @@ export default function ActivitiesPage() {
         </div>
 
         {/* ── Info section ── */}
-        <div className="bg-white/[0.02] border border-white/[0.06] rounded-2xl p-6 space-y-3">
-          <h3 className="text-sm font-semibold text-[#b9a8d9] flex items-center gap-2">
+        <div className="bg-card/60 border border-border rounded-2xl p-6 space-y-3">
+          <h3 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
             <AlertCircle className="w-4 h-4" />
             Informations
           </h3>
-          <ul className="space-y-2 text-xs text-[#9d8ec4]">
+          <ul className="space-y-2 text-xs text-muted-foreground">
             <li className="flex items-start gap-2">
               <span className="text-cyan-400/50 mt-0.5">•</span>
               Les activités s&apos;affichent sur la tablette de l&apos;hôte avec les badges de distance, prix et horaires.
