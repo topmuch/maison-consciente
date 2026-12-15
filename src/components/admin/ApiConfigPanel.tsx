@@ -128,8 +128,8 @@ const SERVICE_REGISTRY: ServiceMetadata[] = [
     serviceName: 'News API (Actualités)',
     serviceDescription: 'Flux d\'actualités en temps réel',
     icon: Newspaper,
-    iconBg: 'bg-[#f59e0b]/15',
-    iconColor: 'text-[#f59e0b]',
+    iconBg: 'bg-[#fbbf24]/15',
+    iconColor: 'text-[#fbbf24]',
   },
   {
     serviceKey: 'GNEWS',

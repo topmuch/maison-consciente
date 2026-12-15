@@ -199,8 +199,8 @@ export function NewsSettingsPanel() {
     <GlassCard className="p-6 border border-white/[0.06]">
       {/* ── Header ── */}
       <div className="flex items-center gap-2.5 mb-5">
-        <div className="w-8 h-8 rounded-lg bg-amber-400/10 flex items-center justify-center">
-          <Newspaper className="w-4 h-4 text-amber-400" />
+        <div className="w-8 h-8 rounded-lg bg-cyan-400/10 flex items-center justify-center">
+          <Newspaper className="w-4 h-4 text-cyan-400" />
         </div>
         <div>
           <h2 className="font-serif font-semibold text-[#e2e8f0] text-sm">Actualités &amp; RSS</h2>
@@ -227,7 +227,7 @@ export function NewsSettingsPanel() {
                   flex items-center justify-between p-3 rounded-xl cursor-pointer
                   border transition-all duration-300
                   ${isChecked
-                    ? 'border-amber-400/20 bg-amber-400/[0.04]'
+                    ? 'border-cyan-400/20 bg-cyan-400/[0.04]'
                     : 'border-white/[0.04] hover:border-white/[0.08] hover:bg-white/[0.02]'
                   }
                 `}
@@ -239,7 +239,7 @@ export function NewsSettingsPanel() {
                     id={`source-${source.id}`}
                     checked={isChecked}
                     onCheckedChange={(checked) => handleToggleSource(source.id, !!checked)}
-                    className="data-[state=checked]:bg-amber-400 data-[state=checked]:border-amber-400 data-[state=unchecked]:bg-white/[0.06] data-[state=unchecked]:border-white/[0.12]"
+                    className="data-[state=checked]:bg-cyan-400 data-[state=checked]:border-cyan-400 data-[state=unchecked]:bg-white/[0.06] data-[state=unchecked]:border-white/[0.12]"
                   />
                   <div>
                     <span className={`text-sm font-medium transition-colors duration-300 ${
@@ -309,9 +309,9 @@ export function NewsSettingsPanel() {
         className="
           w-full flex items-center justify-center gap-2
           h-11 min-h-[44px]
-          bg-amber-400/5 border-amber-400/15
-          hover:bg-amber-400/10 hover:border-amber-400/25
-          text-amber-400 font-medium text-sm
+          bg-cyan-400/5 border-cyan-400/15
+          hover:bg-cyan-400/10 hover:border-cyan-400/25
+          text-cyan-400 font-medium text-sm
           transition-all duration-300
           rounded-xl
           disabled:opacity-40
@@ -340,13 +340,13 @@ export function NewsSettingsPanel() {
             className="mt-4 overflow-hidden"
           >
             <div className="glass-gold rounded-xl p-4 space-y-2.5">
-              <p className="text-xs font-medium text-amber-400/70 flex items-center gap-1.5">
+              <p className="text-xs font-medium text-cyan-400/70 flex items-center gap-1.5">
                 <Check className="w-3 h-3" />
                 Derniers titres
               </p>
               {headlines.map((h, i) => (
                 <div key={i} className="flex items-start gap-2">
-                  <span className="text-[10px] text-amber-400/40 font-mono mt-0.5">{i + 1}.</span>
+                  <span className="text-[10px] text-cyan-400/40 font-mono mt-0.5">{i + 1}.</span>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-[#e2e8f0] leading-snug">{h.title}</p>
                     <p className="text-[10px] text-[#475569] mt-0.5">{h.source}</p>

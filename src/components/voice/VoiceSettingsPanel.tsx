@@ -165,12 +165,12 @@ export function VoiceSettingsPanel({
           <div
             className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-300 ${
               local.enabled
-                ? 'bg-amber-400/10'
+                ? 'bg-cyan-400/10'
                 : 'bg-white/5'
             }`}
           >
             {local.enabled ? (
-              <Mic className="w-4 h-4 text-amber-400" />
+              <Mic className="w-4 h-4 text-cyan-400" />
             ) : (
               <MicOff className="w-4 h-4 text-[#475569]" />
             )}
@@ -276,9 +276,9 @@ export function VoiceSettingsPanel({
             className="
               w-full flex items-center justify-center gap-2
               h-11 min-h-[44px]
-              bg-amber-400/5 border-amber-400/15
-              hover:bg-amber-400/10 hover:border-amber-400/25
-              text-amber-400 font-medium text-sm
+              bg-cyan-400/5 border-cyan-400/15
+              hover:bg-cyan-400/10 hover:border-cyan-400/25
+              text-cyan-400 font-medium text-sm
               transition-all duration-300
               rounded-xl
             "

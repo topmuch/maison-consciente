@@ -443,8 +443,8 @@ export function HouseholdSettingsPanel() {
                 icon={Building2}
                 title="Identité du foyer"
                 description="Coordonnées et informations de contact"
-                color="text-[#c77d5a]"
-                bgColor="bg-[#c77d5a]/10"
+                color="text-[#ff6b4a]"
+                bgColor="bg-[#ff6b4a]/10"
               />
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                 <Button
@@ -704,7 +704,7 @@ export function HouseholdSettingsPanel() {
                   className="w-full bg-black/30 border border-white/[0.08] text-[#e2e8f0] rounded-xl h-10 text-sm pl-3 pr-8 appearance-none cursor-pointer focus:border-[#818cf8]/40 focus:ring-1 focus:ring-[#818cf8]/20 transition-all duration-300 hover:border-white/[0.15]"
                 >
                   {COMMON_TIMEZONES.map((tz) => (
-                    <option key={tz} value={tz} className="bg-[#0a0a12] text-[#e2e8f0]">
+                    <option key={tz} value={tz} className="bg-[#04201c] text-[#e2e8f0]">
                       {tz.replace(/_/g, ' ')}
                     </option>
                   ))}

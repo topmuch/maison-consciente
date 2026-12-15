@@ -82,7 +82,7 @@ const FENCE_TYPE_CONFIG: Record<string, { icon: React.ReactNode; color: string }
   home: { icon: <Home className="w-3.5 h-3.5" />, color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
   school: { icon: <GraduationCap className="w-3.5 h-3.5" />, color: 'bg-sky-500/10 text-sky-400 border-sky-500/20' },
   work: { icon: <Briefcase className="w-3.5 h-3.5" />, color: 'bg-violet-500/10 text-violet-400 border-violet-500/20' },
-  custom: { icon: <Star className="w-3.5 h-3.5" />, color: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
+  custom: { icon: <Star className="w-3.5 h-3.5" />, color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' },
 };
 
 const FENCE_TYPE_LABELS: Record<string, string> = {
@@ -99,7 +99,7 @@ const EMPTY_FENCE: Omit<GeoFence, 'id'> = {
   centerLng: 0,
   radiusMeters: 200,
   address: '',
-  color: '#d4a853',
+  color: '#00e5d0',
   notifyOnEntry: true,
   notifyOnExit: false,
   haSceneOnEntry: '',
@@ -379,8 +379,8 @@ export default function FamilyConfigPage() {
         transition={{ duration: 0.4 }}
         className="flex items-center gap-4"
       >
-        <div className="w-12 h-12 rounded-2xl bg-[#d4a853]/10 border border-[#d4a853]/20 flex items-center justify-center">
-          <Users className="w-6 h-6 text-[#d4a853]" />
+        <div className="w-12 h-12 rounded-2xl bg-[#00e5d0]/10 border border-[#00e5d0]/20 flex items-center justify-center">
+          <Users className="w-6 h-6 text-[#00e5d0]" />
         </div>
         <div>
           <h1 className="text-2xl font-serif font-bold text-[var(--text-primary, #f8fafc)]">
@@ -398,7 +398,7 @@ export default function FamilyConfigPage() {
         initial="hidden"
         animate="visible"
         custom={0.1}
-        className="flex gap-2 p-1 rounded-xl bg-slate-950/80 border border-white/10 backdrop-blur-xl w-fit"
+        className="flex gap-2 p-1 rounded-xl bg-[#130726]/80 border border-white/10 backdrop-blur-xl w-fit"
       >
         {[
           { key: 'geofences' as TabKey, label: 'Zones Géographiques', icon: <MapPin className="w-4 h-4" /> },
@@ -409,8 +409,8 @@ export default function FamilyConfigPage() {
             onClick={() => setActiveTab(tab.key)}
             className={`relative flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-300 ${
               activeTab === tab.key
-                ? 'text-[#020617] bg-[#d4a853] shadow-lg shadow-[#d4a853]/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                ? 'text-[#020617] bg-[#00e5d0] shadow-lg shadow-[#00e5d0]/20'
+                : 'text-[#b9a8d9] hover:text-[#e6dcf7] hover:bg-white/5'
             }`}
           >
             {tab.icon}
@@ -419,7 +419,7 @@ export default function FamilyConfigPage() {
             {activeTab === tab.key && (
               <motion.div
                 layoutId="activeTab"
-                className="absolute inset-0 rounded-lg bg-[#d4a853] -z-10"
+                className="absolute inset-0 rounded-lg bg-[#00e5d0] -z-10"
                 transition={{ type: 'spring', bounce: 0.2, duration: 0.5 }}
               />
             )}
@@ -454,12 +454,12 @@ export default function FamilyConfigPage() {
                       <CardTitle className="text-base font-serif text-[var(--text-primary, #f8fafc)] flex items-center gap-2">
                         {editingFenceId ? (
                           <>
-                            <Pencil className="w-4 h-4 text-[#d4a853]" />
+                            <Pencil className="w-4 h-4 text-[#00e5d0]" />
                             Modifier la zone
                           </>
                         ) : (
                           <>
-                            <Plus className="w-4 h-4 text-[#d4a853]" />
+                            <Plus className="w-4 h-4 text-[#00e5d0]" />
                             Nouvelle zone géographique
                           </>
                         )}
@@ -469,18 +469,18 @@ export default function FamilyConfigPage() {
                       {/* Row 1: Name + Type */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
                             Nom de la zone
                           </Label>
                           <Input
                             value={fenceForm.name}
                             onChange={(e) => setFenceForm((f) => ({ ...f, name: e.target.value }))}
                             placeholder="Ex: Maison, École..."
-                            className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-slate-600 focus:border-[#d4a853]/50"
+                            className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-[#8a7ab0] focus:border-[#00e5d0]/50"
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
                             Type
                           </Label>
                           <div className="relative">
@@ -492,7 +492,7 @@ export default function FamilyConfigPage() {
                                   type: e.target.value as GeoFence['type'],
                                 }))
                               }
-                              className="w-full h-10 rounded-md bg-slate-900/60 border border-white/10 text-[var(--text-primary, #f8fafc)] text-sm px-3 focus:outline-none focus:border-[#d4a853]/50 appearance-none cursor-pointer"
+                              className="w-full h-10 rounded-md bg-[#221143]/60 border border-white/10 text-[var(--text-primary, #f8fafc)] text-sm px-3 focus:outline-none focus:border-[#00e5d0]/50 appearance-none cursor-pointer"
                             >
                               <option value="home">Maison</option>
                               <option value="school">École</option>
@@ -506,7 +506,7 @@ export default function FamilyConfigPage() {
                       {/* Row 2: Coordinates + Radius */}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
                             Latitude
                           </Label>
                           <Input
@@ -517,11 +517,11 @@ export default function FamilyConfigPage() {
                               setFenceForm((f) => ({ ...f, centerLat: parseFloat(e.target.value) || 0 }))
                             }
                             placeholder="48.8566"
-                            className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-slate-600 focus:border-[#d4a853]/50"
+                            className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-[#8a7ab0] focus:border-[#00e5d0]/50"
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
                             Longitude
                           </Label>
                           <Input
@@ -532,11 +532,11 @@ export default function FamilyConfigPage() {
                               setFenceForm((f) => ({ ...f, centerLng: parseFloat(e.target.value) || 0 }))
                             }
                             placeholder="2.3522"
-                            className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-slate-600 focus:border-[#d4a853]/50"
+                            className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-[#8a7ab0] focus:border-[#00e5d0]/50"
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
                             Rayon (mètres)
                           </Label>
                           <Input
@@ -547,7 +547,7 @@ export default function FamilyConfigPage() {
                               setFenceForm((f) => ({ ...f, radiusMeters: parseInt(e.target.value) || 200 }))
                             }
                             placeholder="200"
-                            className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-slate-600 focus:border-[#d4a853]/50"
+                            className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-[#8a7ab0] focus:border-[#00e5d0]/50"
                           />
                         </div>
                       </div>
@@ -555,18 +555,18 @@ export default function FamilyConfigPage() {
                       {/* Row 3: Address + Color */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
-                            Adresse <span className="text-slate-600 normal-case">(optionnel)</span>
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
+                            Adresse <span className="text-[#8a7ab0] normal-case">(optionnel)</span>
                           </Label>
                           <Input
                             value={fenceForm.address}
                             onChange={(e) => setFenceForm((f) => ({ ...f, address: e.target.value }))}
                             placeholder="123 Rue de la Paix, Paris"
-                            className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-slate-600 focus:border-[#d4a853]/50"
+                            className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-[#8a7ab0] focus:border-[#00e5d0]/50"
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
                             Couleur
                           </Label>
                           <div className="flex gap-2">
@@ -577,8 +577,8 @@ export default function FamilyConfigPage() {
                             <Input
                               value={fenceForm.color}
                               onChange={(e) => setFenceForm((f) => ({ ...f, color: e.target.value }))}
-                              placeholder="#d4a853"
-                              className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-slate-600 focus:border-[#d4a853]/50"
+                              placeholder="#00e5d0"
+                              className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-[#8a7ab0] focus:border-[#00e5d0]/50"
                             />
                           </div>
                         </div>
@@ -586,7 +586,7 @@ export default function FamilyConfigPage() {
 
                       {/* Row 4: Notification switches */}
                       <div className="space-y-3">
-                        <Label className="text-xs text-slate-400 uppercase tracking-wider">
+                        <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
                           Notifications
                         </Label>
                         <div className="flex flex-wrap gap-6">
@@ -596,9 +596,9 @@ export default function FamilyConfigPage() {
                               onCheckedChange={(checked) =>
                                 setFenceForm((f) => ({ ...f, notifyOnEntry: checked }))
                               }
-                              className="data-[state=checked]:bg-[#d4a853]"
+                              className="data-[state=checked]:bg-[#00e5d0]"
                             />
-                            <Label className="text-sm text-slate-300 cursor-pointer select-none">
+                            <Label className="text-sm text-[#d9cdf3] cursor-pointer select-none">
                               Notifier à l&apos;entrée
                             </Label>
                           </div>
@@ -608,9 +608,9 @@ export default function FamilyConfigPage() {
                               onCheckedChange={(checked) =>
                                 setFenceForm((f) => ({ ...f, notifyOnExit: checked }))
                               }
-                              className="data-[state=checked]:bg-[#d4a853]"
+                              className="data-[state=checked]:bg-[#00e5d0]"
                             />
-                            <Label className="text-sm text-slate-300 cursor-pointer select-none">
+                            <Label className="text-sm text-[#d9cdf3] cursor-pointer select-none">
                               Notifier à la sortie
                             </Label>
                           </div>
@@ -620,25 +620,25 @@ export default function FamilyConfigPage() {
                       {/* Row 5: HA Scenes */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
-                            Scène HA entrée <span className="text-slate-600 normal-case">(optionnel)</span>
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
+                            Scène HA entrée <span className="text-[#8a7ab0] normal-case">(optionnel)</span>
                           </Label>
                           <Input
                             value={fenceForm.haSceneOnEntry}
                             onChange={(e) => setFenceForm((f) => ({ ...f, haSceneOnEntry: e.target.value }))}
                             placeholder="scene.arrive_maison"
-                            className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-slate-600 focus:border-[#d4a853]/50"
+                            className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-[#8a7ab0] focus:border-[#00e5d0]/50"
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label className="text-xs text-slate-400 uppercase tracking-wider">
-                            Scène HA sortie <span className="text-slate-600 normal-case">(optionnel)</span>
+                          <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider">
+                            Scène HA sortie <span className="text-[#8a7ab0] normal-case">(optionnel)</span>
                           </Label>
                           <Input
                             value={fenceForm.haSceneOnExit}
                             onChange={(e) => setFenceForm((f) => ({ ...f, haSceneOnExit: e.target.value }))}
                             placeholder="scene.depart_maison"
-                            className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-slate-600 focus:border-[#d4a853]/50"
+                            className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] placeholder:text-[#8a7ab0] focus:border-[#00e5d0]/50"
                           />
                         </div>
                       </div>
@@ -650,7 +650,7 @@ export default function FamilyConfigPage() {
                         <Button
                           onClick={handleFenceSubmit}
                           disabled={fenceSubmitting || !fenceForm.name.trim()}
-                          className="bg-[#d4a853] hover:bg-[#c49a48] text-[#020617] font-semibold shadow-lg shadow-[#d4a853]/20"
+                          className="bg-[#00e5d0] hover:bg-[#c49a48] text-[#020617] font-semibold shadow-lg shadow-[#00e5d0]/20"
                         >
                           {fenceSubmitting ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -670,7 +670,7 @@ export default function FamilyConfigPage() {
                             setEditingFenceId(null);
                             setFenceForm(EMPTY_FENCE);
                           }}
-                          className="text-slate-400 hover:text-slate-200 hover:bg-white/5"
+                          className="text-[#b9a8d9] hover:text-[#e6dcf7] hover:bg-white/5"
                         >
                           Annuler
                         </Button>
@@ -690,7 +690,7 @@ export default function FamilyConfigPage() {
                     setEditingFenceId(null);
                     setShowFenceForm(true);
                   }}
-                  className="bg-[#d4a853]/10 hover:bg-[#d4a853]/20 text-[#d4a853] border border-[#d4a853]/20 font-medium"
+                  className="bg-[#00e5d0]/10 hover:bg-[#00e5d0]/20 text-[#00e5d0] border border-[#00e5d0]/20 font-medium"
                 >
                   <Plus className="w-4 h-4" />
                   <span className="ml-2">Ajouter une zone</span>
@@ -701,8 +701,8 @@ export default function FamilyConfigPage() {
             {/* Fences List */}
             {fencesLoading ? (
               <div className="flex items-center justify-center py-12">
-                <Loader2 className="w-6 h-6 text-[#d4a853] animate-spin" />
-                <span className="ml-3 text-sm text-slate-400">Chargement des zones...</span>
+                <Loader2 className="w-6 h-6 text-[#00e5d0] animate-spin" />
+                <span className="ml-3 text-sm text-[#b9a8d9]">Chargement des zones...</span>
               </div>
             ) : fences.length === 0 ? (
               <motion.div
@@ -713,11 +713,11 @@ export default function FamilyConfigPage() {
               >
                 <Card className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl">
                   <CardContent className="py-12 text-center">
-                    <MapPin className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-                    <p className="text-slate-400 text-sm">
+                    <MapPin className="w-10 h-10 text-[#8a7ab0] mx-auto mb-3" />
+                    <p className="text-[#b9a8d9] text-sm">
                       Aucune zone géographique configurée.
                     </p>
-                    <p className="text-slate-600 text-xs mt-1">
+                    <p className="text-[#8a7ab0] text-xs mt-1">
                       Ajoutez votre première zone pour commencer le suivi.
                     </p>
                   </CardContent>
@@ -737,7 +737,7 @@ export default function FamilyConfigPage() {
                         exit="exit"
                         custom={idx}
                       >
-                        <Card className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl overflow-hidden group hover:border-[#d4a853]/20 transition-colors duration-300">
+                        <Card className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl overflow-hidden group hover:border-[#00e5d0]/20 transition-colors duration-300">
                           <CardContent className="p-4 sm:p-5">
                             <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                               {/* Color indicator + Info */}
@@ -763,7 +763,7 @@ export default function FamilyConfigPage() {
                                       {FENCE_TYPE_LABELS[fence.type] || fence.type}
                                     </span>
                                   </div>
-                                  <div className="flex items-center gap-3 mt-1.5 text-[11px] text-slate-500">
+                                  <div className="flex items-center gap-3 mt-1.5 text-[11px] text-[#9d8ec4]">
                                     <span className="flex items-center gap-1">
                                       <MapPin className="w-3 h-3" />
                                       {fence.centerLat.toFixed(4)}, {fence.centerLng.toFixed(4)}
@@ -788,9 +788,9 @@ export default function FamilyConfigPage() {
                                   <Switch
                                     checked={fence.isActive}
                                     onCheckedChange={(checked) => handleToggleFenceActive(fence.id, checked)}
-                                    className="data-[state=checked]:bg-[#d4a853]"
+                                    className="data-[state=checked]:bg-[#00e5d0]"
                                   />
-                                  <span className="text-xs text-slate-400 hidden sm:inline">
+                                  <span className="text-xs text-[#b9a8d9] hidden sm:inline">
                                     {fence.isActive ? 'Active' : 'Inactive'}
                                   </span>
                                 </div>
@@ -802,7 +802,7 @@ export default function FamilyConfigPage() {
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => handleEditFence(fence)}
-                                  className="text-slate-400 hover:text-[#d4a853] hover:bg-[#d4a853]/10 h-8 w-8 p-0"
+                                  className="text-[#b9a8d9] hover:text-[#00e5d0] hover:bg-[#00e5d0]/10 h-8 w-8 p-0"
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </Button>
@@ -813,7 +813,7 @@ export default function FamilyConfigPage() {
                                   size="sm"
                                   onClick={() => handleDeleteFence(fence.id)}
                                   disabled={deletingFenceId === fence.id}
-                                  className="text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 h-8 w-8 p-0"
+                                  className="text-[#b9a8d9] hover:text-rose-400 hover:bg-rose-500/10 h-8 w-8 p-0"
                                 >
                                   {deletingFenceId === fence.id ? (
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -837,12 +837,12 @@ export default function FamilyConfigPage() {
                                 </Badge>
                               )}
                               {fence.haSceneOnEntry && (
-                                <span className="text-[10px] text-slate-500 truncate">
+                                <span className="text-[10px] text-[#9d8ec4] truncate">
                                   HA entrée: {fence.haSceneOnEntry}
                                 </span>
                               )}
                               {fence.haSceneOnExit && (
-                                <span className="text-[10px] text-slate-500 truncate">
+                                <span className="text-[10px] text-[#9d8ec4] truncate">
                                   HA sortie: {fence.haSceneOnExit}
                                 </span>
                               )}
@@ -869,27 +869,27 @@ export default function FamilyConfigPage() {
 
             {/* Privacy Info Card */}
             <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0.1}>
-              <Card className="backdrop-blur-xl bg-white/5 border border-[#d4a853]/15 rounded-2xl overflow-hidden">
+              <Card className="backdrop-blur-xl bg-white/5 border border-[#00e5d0]/15 rounded-2xl overflow-hidden">
                 <CardContent className="p-4 sm:p-5">
                   <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#d4a853]/10 border border-[#d4a853]/20 flex items-center justify-center shrink-0 mt-0.5">
-                      <ShieldCheck className="w-4.5 h-4.5 text-[#d4a853]" />
+                    <div className="w-9 h-9 rounded-xl bg-[#00e5d0]/10 border border-[#00e5d0]/20 flex items-center justify-center shrink-0 mt-0.5">
+                      <ShieldCheck className="w-4.5 h-4.5 text-[#00e5d0]" />
                     </div>
                     <div className="space-y-2">
                       <h3 className="text-sm font-semibold text-[var(--text-primary, #f8fafc)]">
                         Confidentialité &amp; RGPD
                       </h3>
-                      <ul className="space-y-1.5 text-xs text-slate-400">
+                      <ul className="space-y-1.5 text-xs text-[#b9a8d9]">
                         <li className="flex items-start gap-2">
-                          <Clock className="w-3.5 h-3.5 text-[#d4a853] shrink-0 mt-0.5" />
+                          <Clock className="w-3.5 h-3.5 text-[#00e5d0] shrink-0 mt-0.5" />
                           Les données de localisation sont automatiquement supprimées après la période configurée.
                         </li>
                         <li className="flex items-start gap-2">
-                          <ToggleLeft className="w-3.5 h-3.5 text-[#d4a853] shrink-0 mt-0.5" />
+                          <ToggleLeft className="w-3.5 h-3.5 text-[#00e5d0] shrink-0 mt-0.5" />
                           Le consentement peut être révoqué à tout moment depuis cette page ou depuis le mobile.
                         </li>
                         <li className="flex items-start gap-2">
-                          <ShieldCheck className="w-3.5 h-3.5 text-[#d4a853] shrink-0 mt-0.5" />
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#00e5d0] shrink-0 mt-0.5" />
                           Le tracking est entièrement local — aucune donnée n&apos;est partagée avec des tiers.
                         </li>
                       </ul>
@@ -902,18 +902,18 @@ export default function FamilyConfigPage() {
             {/* Members List */}
             {membersLoading ? (
               <div className="flex items-center justify-center py-12">
-                <Loader2 className="w-6 h-6 text-[#d4a853] animate-spin" />
-                <span className="ml-3 text-sm text-slate-400">Chargement des membres...</span>
+                <Loader2 className="w-6 h-6 text-[#00e5d0] animate-spin" />
+                <span className="ml-3 text-sm text-[#b9a8d9]">Chargement des membres...</span>
               </div>
             ) : members.length === 0 ? (
               <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0.2}>
                 <Card className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl">
                   <CardContent className="py-12 text-center">
-                    <Users className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-                    <p className="text-slate-400 text-sm">
+                    <Users className="w-10 h-10 text-[#8a7ab0] mx-auto mb-3" />
+                    <p className="text-[#b9a8d9] text-sm">
                       Aucun membre de la famille.
                     </p>
-                    <p className="text-slate-600 text-xs mt-1">
+                    <p className="text-[#8a7ab0] text-xs mt-1">
                       Les membres apparaîtront une fois le tracking activé.
                     </p>
                   </CardContent>
@@ -931,12 +931,12 @@ export default function FamilyConfigPage() {
                       exit="exit"
                       custom={idx}
                     >
-                      <Card className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl overflow-hidden hover:border-[#d4a853]/20 transition-colors duration-300">
+                      <Card className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl overflow-hidden hover:border-[#00e5d0]/20 transition-colors duration-300">
                         <CardContent className="p-4 sm:p-5 space-y-4">
                           {/* Member Header Row */}
                           <div className="flex items-center justify-between gap-4">
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-10 h-10 rounded-xl bg-[#d4a853]/10 border border-[#d4a853]/20 flex items-center justify-center shrink-0 text-[#d4a853] font-bold text-sm">
+                              <div className="w-10 h-10 rounded-xl bg-[#00e5d0]/10 border border-[#00e5d0]/20 flex items-center justify-center shrink-0 text-[#00e5d0] font-bold text-sm">
                                 {member.name.charAt(0).toUpperCase()}
                               </div>
                               <div className="min-w-0">
@@ -945,7 +945,7 @@ export default function FamilyConfigPage() {
                                 </h3>
                                 <Badge
                                   variant="outline"
-                                  className="mt-0.5 text-[10px] border-[#d4a853]/30 text-[#d4a853] bg-[#d4a853]/5"
+                                  className="mt-0.5 text-[10px] border-[#00e5d0]/30 text-[#00e5d0] bg-[#00e5d0]/5"
                                 >
                                   {member.role}
                                 </Badge>
@@ -955,7 +955,7 @@ export default function FamilyConfigPage() {
                             {/* Quick toggles */}
                             <div className="flex items-center gap-4 shrink-0">
                               <div className="flex items-center gap-2">
-                                <Label className="text-[10px] text-slate-500 uppercase tracking-wider hidden md:inline">
+                                <Label className="text-[10px] text-[#9d8ec4] uppercase tracking-wider hidden md:inline">
                                   Consentement
                                 </Label>
                                 <Switch
@@ -968,7 +968,7 @@ export default function FamilyConfigPage() {
                                 />
                               </div>
                               <div className="flex items-center gap-2">
-                                <Label className="text-[10px] text-slate-500 uppercase tracking-wider hidden md:inline">
+                                <Label className="text-[10px] text-[#9d8ec4] uppercase tracking-wider hidden md:inline">
                                   Actif
                                 </Label>
                                 <Switch
@@ -977,7 +977,7 @@ export default function FamilyConfigPage() {
                                     handlePatchMember(member.id, { isActive: checked })
                                   }
                                   disabled={memberPatching === member.id}
-                                  className="data-[state=checked]:bg-[#d4a853]"
+                                  className="data-[state=checked]:bg-[#00e5d0]"
                                 />
                               </div>
                             </div>
@@ -989,7 +989,7 @@ export default function FamilyConfigPage() {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             {/* Auto-delete days */}
                             <div className="space-y-2">
-                              <Label className="text-xs text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                              <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1.5">
                                 <Clock className="w-3 h-3" />
                                 Suppression auto (jours)
                               </Label>
@@ -1013,13 +1013,13 @@ export default function FamilyConfigPage() {
                                     autoDeleteEdits[member.id] ?? member.autoDeleteDays
                                   )
                                 }
-                                className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] focus:border-[#d4a853]/50"
+                                className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] focus:border-[#00e5d0]/50"
                               />
                             </div>
 
                             {/* Expected home before */}
                             <div className="space-y-2">
-                              <Label className="text-xs text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                              <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1.5">
                                 <Home className="w-3 h-3" />
                                 Retour attendu avant
                               </Label>
@@ -1042,19 +1042,19 @@ export default function FamilyConfigPage() {
                                     homeBeforeEdits[member.id] ?? toLocalDatetime(member.expectedHomeBefore)
                                   )
                                 }
-                                className="bg-slate-900/60 border-white/10 text-[var(--text-primary, #f8fafc)] focus:border-[#d4a853]/50 [color-scheme:dark]"
+                                className="bg-[#221143]/60 border-white/10 text-[var(--text-primary, #f8fafc)] focus:border-[#00e5d0]/50 [color-scheme:dark]"
                               />
                             </div>
                           </div>
 
                           {/* Tracking Token */}
                           <div className="space-y-2">
-                            <Label className="text-xs text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <Label className="text-xs text-[#b9a8d9] uppercase tracking-wider flex items-center gap-1.5">
                               <ShieldCheck className="w-3 h-3" />
                               Jeton de tracking
                             </Label>
                             <div className="flex items-center gap-2">
-                              <code className="flex-1 px-3 py-2 rounded-lg bg-slate-900/60 border border-white/10 text-xs font-mono text-slate-300 truncate select-all">
+                              <code className="flex-1 px-3 py-2 rounded-lg bg-[#221143]/60 border border-white/10 text-xs font-mono text-[#d9cdf3] truncate select-all">
                                 {revealedTokens.has(member.id)
                                   ? member.trackingToken
                                   : maskToken(member.trackingToken)}
@@ -1063,7 +1063,7 @@ export default function FamilyConfigPage() {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => toggleTokenReveal(member.id)}
-                                className="text-slate-400 hover:text-slate-200 hover:bg-white/5 h-9 w-9 p-0 shrink-0"
+                                className="text-[#b9a8d9] hover:text-[#e6dcf7] hover:bg-white/5 h-9 w-9 p-0 shrink-0"
                               >
                                 {revealedTokens.has(member.id) ? (
                                   <EyeOff className="w-3.5 h-3.5" />
@@ -1075,7 +1075,7 @@ export default function FamilyConfigPage() {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleCopyToken(member.trackingToken, member.id)}
-                                className="text-slate-400 hover:text-[#d4a853] hover:bg-[#d4a853]/10 h-9 w-9 p-0 shrink-0"
+                                className="text-[#b9a8d9] hover:text-[#00e5d0] hover:bg-[#00e5d0]/10 h-9 w-9 p-0 shrink-0"
                               >
                                 {copiedToken === member.id ? (
                                   <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -1091,8 +1091,8 @@ export default function FamilyConfigPage() {
                           {/* Delete with RGPD notice */}
                           <div className="flex items-center justify-between gap-4">
                             <div className="flex items-start gap-2 flex-1">
-                              <AlertTriangle className="w-3.5 h-3.5 text-amber-500/70 shrink-0 mt-0.5" />
-                              <p className="text-[11px] text-slate-500 leading-relaxed">
+                              <AlertTriangle className="w-3.5 h-3.5 text-cyan-500/70 shrink-0 mt-0.5" />
+                              <p className="text-[11px] text-[#9d8ec4] leading-relaxed">
                                 Supprimer un membre efface immédiatement toutes ses données de localisation.
                               </p>
                             </div>
@@ -1101,7 +1101,7 @@ export default function FamilyConfigPage() {
                               size="sm"
                               onClick={() => handleDeleteMember(member.id)}
                               disabled={deletingMemberId === member.id}
-                              className="text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 h-8 px-3 shrink-0"
+                              className="text-[#b9a8d9] hover:text-rose-400 hover:bg-rose-500/10 h-8 px-3 shrink-0"
                             >
                               {deletingMemberId === member.id ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

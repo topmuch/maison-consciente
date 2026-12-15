@@ -135,7 +135,7 @@ export default function WellnessPanel({
           <div className="p-2 bg-pink-500/10 rounded-lg">
             <Heart className="text-pink-400 w-5 h-5" />
           </div>
-          <h2 className="text-lg font-serif font-semibold tracking-tight text-amber-50">
+          <h2 className="text-lg font-serif font-semibold tracking-tight text-cyan-50">
             Bien-être & Rituels
           </h2>
         </div>
@@ -199,7 +199,7 @@ export default function WellnessPanel({
           <h4 className="text-xs text-[oklch(0.55_0.02_260)] uppercase tracking-wider font-medium flex items-center gap-2 mb-3">
             {timeFilter === 'morning' ? (
               <>
-                <Sun size={12} className="text-amber-400" />
+                <Sun size={12} className="text-cyan-400" />
                 Rituels du matin
               </>
             ) : (
@@ -270,7 +270,7 @@ export default function WellnessPanel({
                   className={`flex items-center gap-3 bg-black/20 px-3 py-2.5 rounded-lg border transition-colors duration-300 cursor-pointer ${
                     task.isDone
                       ? 'border-emerald-500/20 opacity-60'
-                      : 'border-white/[0.06] hover:border-amber-500/20'
+                      : 'border-white/[0.06] hover:border-cyan-500/20'
                   }`}
                   onClick={() => handleToggleMaintenance(task.id)}
                   role="button"

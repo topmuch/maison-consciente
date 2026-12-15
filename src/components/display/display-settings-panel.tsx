@@ -743,16 +743,16 @@ export function DisplaySettingsPanel() {
               <Button
                 onClick={handleSave}
                 disabled={saving || !settings.displayEnabled}
-                className="w-full bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_16px_rgba(212,168,83,0.2)] hover:shadow-[0_0_24px_rgba(212,168,83,0.3)] transition-all duration-400 disabled:opacity-50 h-12 text-sm rounded-xl"
+                className="w-full bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_rgba(0,229,208,0.2)] hover:shadow-[0_0_24px_rgba(0,229,208,0.3)] transition-all duration-400 disabled:opacity-50 h-12 text-sm rounded-xl"
               >
                 {saving ? (
                   <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#0a0a12]" />
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#04201c]" />
                     Enregistrement en cours…
                   </>
                 ) : (
                   <>
-                    <Check className="w-4 h-4 mr-2 text-[#0a0a12]" />
+                    <Check className="w-4 h-4 mr-2 text-[#04201c]" />
                     Enregistrer la configuration
                   </>
                 )}

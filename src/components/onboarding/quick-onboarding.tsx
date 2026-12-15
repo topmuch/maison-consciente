@@ -54,7 +54,7 @@ function ConfettiParticle({ delay, color, x, size }: {
 /* ─── Confetti Burst ─── */
 function ConfettiBurst() {
   const colors = [
-    '#f59e0b', '#fbbf24', '#f97316', '#ef4444',
+    '#fbbf24', '#fbbf24', '#f97316', '#ef4444',
     '#10b981', '#3b82f6', '#8b5cf6', '#ec4899',
     '#14b8a6', '#eab308',
   ];
@@ -122,7 +122,7 @@ function ProgressDots({ current, total }: { current: number; total: number }) {
             animate={{
               width: i <= current ? 28 : 10,
               height: 10,
-              backgroundColor: i <= current ? '#f59e0b' : 'rgba(255, 255, 255, 0.15)',
+              backgroundColor: i <= current ? '#fbbf24' : 'rgba(255, 255, 255, 0.15)',
             }}
             transition={{ duration: 0.3, ease: 'easeInOut' }}
           />
@@ -142,7 +142,7 @@ function StepIcon({ children, delay = 0 }: { children: React.ReactNode; delay?: 
       initial={{ opacity: 0, scale: 0.5, y: -10 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
-      className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/20"
+      className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-500/10 border border-cyan-500/20"
     >
       {children}
     </motion.div>
@@ -225,7 +225,7 @@ export function QuickOnboarding({
   const renderStep1 = () => (
     <div className="space-y-6 text-center">
       <StepIcon>
-        <Home className="w-7 h-7 text-amber-500" />
+        <Home className="w-7 h-7 text-cyan-500" />
       </StepIcon>
       <motion.div
         initial={{ opacity: 0, y: 10 }}
@@ -257,7 +257,7 @@ export function QuickOnboarding({
           placeholder="Mon appartement Nice"
           value={householdName}
           onChange={(e) => setHouseholdName(e.target.value)}
-          className="h-11 rounded-xl bg-white/5 border-white/10 text-slate-100 placeholder:text-slate-600 focus:border-amber-500/40 focus:ring-amber-500/20 transition-all duration-300"
+          className="h-11 rounded-xl bg-white/5 border-white/10 text-slate-100 placeholder:text-slate-600 focus:border-cyan-500/40 focus:ring-cyan-500/20 transition-all duration-300"
           autoFocus
         />
       </motion.div>
@@ -276,7 +276,7 @@ export function QuickOnboarding({
         <motion.div whileTap={{ scale: 0.97 }}>
           <Button
             onClick={goNext}
-            className="h-11 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm border-0 transition-all duration-300"
+            className="h-11 px-6 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm border-0 transition-all duration-300"
           >
             <span className="flex items-center gap-2">
               Suivant
@@ -292,7 +292,7 @@ export function QuickOnboarding({
   const renderStep2 = () => (
     <div className="space-y-6 text-center">
       <StepIcon>
-        <Wifi className="w-7 h-7 text-amber-500" />
+        <Wifi className="w-7 h-7 text-cyan-500" />
       </StepIcon>
       <motion.div
         initial={{ opacity: 0, y: 10 }}
@@ -320,14 +320,14 @@ export function QuickOnboarding({
             Nom du réseau (SSID)
           </Label>
           <div className="relative group">
-            <Wifi className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 transition-colors group-focus-within:text-amber-500" />
+            <Wifi className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 transition-colors group-focus-within:text-cyan-500" />
             <Input
               id="onboarding-ssid"
               type="text"
               placeholder="MonWiFi_5G"
               value={wifiSsid}
               onChange={(e) => setWifiSsid(e.target.value)}
-              className="h-11 pl-10 rounded-xl bg-white/5 border-white/10 text-slate-100 placeholder:text-slate-600 focus:border-amber-500/40 focus:ring-amber-500/20 transition-all duration-300"
+              className="h-11 pl-10 rounded-xl bg-white/5 border-white/10 text-slate-100 placeholder:text-slate-600 focus:border-cyan-500/40 focus:ring-cyan-500/20 transition-all duration-300"
               autoFocus
             />
           </div>
@@ -346,12 +346,12 @@ export function QuickOnboarding({
               placeholder="••••••••"
               value={wifiPassword}
               onChange={(e) => setWifiPassword(e.target.value)}
-              className="h-11 pr-10 rounded-xl bg-white/5 border-white/10 text-slate-100 placeholder:text-slate-600 focus:border-amber-500/40 focus:ring-amber-500/20 transition-all duration-300"
+              className="h-11 pr-10 rounded-xl bg-white/5 border-white/10 text-slate-100 placeholder:text-slate-600 focus:border-cyan-500/40 focus:ring-cyan-500/20 transition-all duration-300"
             />
             <button
               type="button"
               onClick={() => setShowWifiPassword(!showWifiPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-amber-500 transition-colors duration-200"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-cyan-500 transition-colors duration-200"
               aria-label={showWifiPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
             >
               {showWifiPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -384,7 +384,7 @@ export function QuickOnboarding({
           <motion.div whileTap={{ scale: 0.97 }}>
             <Button
               onClick={goNext}
-              className="h-11 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm border-0 transition-all duration-300"
+              className="h-11 px-6 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm border-0 transition-all duration-300"
             >
               <span className="flex items-center gap-2">
                 Suivant
@@ -406,11 +406,11 @@ export function QuickOnboarding({
         initial={{ opacity: 0, scale: 0 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] as [number, number, number, number], delay: 0.1 }}
-        className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-amber-500/15 border border-amber-500/30"
+        className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-cyan-500/15 border border-cyan-500/30"
       >
         <motion.svg
           viewBox="0 0 24 24"
-          className="w-10 h-10 text-amber-500"
+          className="w-10 h-10 text-cyan-500"
           fill="none"
           stroke="currentColor"
           strokeWidth={2.5}
@@ -444,11 +444,11 @@ export function QuickOnboarding({
         transition={{ delay: 0.4, duration: 0.5 }}
       >
         <div className="flex items-center justify-center gap-2 mb-2">
-          <Sparkles className="w-5 h-5 text-amber-500" />
+          <Sparkles className="w-5 h-5 text-cyan-500" />
           <h2 className="text-xl font-serif font-semibold text-slate-100">
             Tout est prêt !
           </h2>
-          <Sparkles className="w-5 h-5 text-amber-500" />
+          <Sparkles className="w-5 h-5 text-cyan-500" />
         </div>
         <p className="text-sm text-slate-400 leading-relaxed max-w-xs mx-auto">
           Votre logement est configuré. L&apos;assistant connaît maintenant les informations de base pour aider vos invités.
@@ -463,12 +463,12 @@ export function QuickOnboarding({
       >
         {householdName.trim() && (
           <p className="text-xs text-slate-500">
-            Logement : <span className="text-amber-500 font-medium">{householdName}</span>
+            Logement : <span className="text-cyan-500 font-medium">{householdName}</span>
           </p>
         )}
         {wifiSsid.trim() && (
           <p className="text-xs text-slate-500">
-            WiFi : <span className="text-amber-500 font-medium">{wifiSsid}</span>
+            WiFi : <span className="text-cyan-500 font-medium">{wifiSsid}</span>
           </p>
         )}
       </motion.div>
@@ -482,7 +482,7 @@ export function QuickOnboarding({
           <Button
             onClick={handleComplete}
             disabled={isSubmitting}
-            className="h-12 px-8 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm border-0 transition-all duration-300 shadow-lg shadow-amber-500/20 disabled:opacity-60"
+            className="h-12 px-8 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm border-0 transition-all duration-300 shadow-lg shadow-cyan-500/20 disabled:opacity-60"
           >
             <span className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4" />
@@ -500,7 +500,7 @@ export function QuickOnboarding({
       <div
         className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full pointer-events-none opacity-[0.08]"
         style={{
-          background: 'radial-gradient(circle, #f59e0b 0%, transparent 70%)',
+          background: 'radial-gradient(circle, #fbbf24 0%, transparent 70%)',
         }}
       />
 

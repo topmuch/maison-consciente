@@ -211,8 +211,8 @@ export function PreferencesPanel() {
     <GlassCard className="p-6 border border-white/[0.06]">
       {/* ── Header ── */}
       <div className="flex items-center gap-2.5 mb-5">
-        <div className="w-8 h-8 rounded-lg bg-amber-400/10 flex items-center justify-center">
-          <Brain className="w-4 h-4 text-amber-400" />
+        <div className="w-8 h-8 rounded-lg bg-cyan-400/10 flex items-center justify-center">
+          <Brain className="w-4 h-4 text-cyan-400" />
         </div>
         <div>
           <h2 className="font-serif font-semibold text-[#e2e8f0] text-sm">Mémoire &amp; Préférences</h2>
@@ -232,7 +232,7 @@ export function PreferencesPanel() {
           {/* Music Genre */}
           <div className="glass-gold rounded-xl p-3">
             <div className="flex items-center gap-2 mb-1.5">
-              <Music className="w-3.5 h-3.5 text-amber-400" />
+              <Music className="w-3.5 h-3.5 text-cyan-400" />
               <span className="text-[10px] text-[#475569] uppercase tracking-wider">Genre musical</span>
             </div>
             <p className="text-sm font-medium text-[#e2e8f0]">
@@ -246,7 +246,7 @@ export function PreferencesPanel() {
           {/* Zodiac Sign */}
           <div className="glass-gold rounded-xl p-3">
             <div className="flex items-center gap-2 mb-1.5">
-              <Star className="w-3.5 h-3.5 text-amber-400" />
+              <Star className="w-3.5 h-3.5 text-cyan-400" />
               <span className="text-[10px] text-[#475569] uppercase tracking-wider">Signe zodiac</span>
             </div>
             <p className="text-sm font-medium text-[#e2e8f0]">
@@ -260,13 +260,13 @@ export function PreferencesPanel() {
           {/* Dietary Restrictions */}
           <div className="glass-gold rounded-xl p-3">
             <div className="flex items-center gap-2 mb-1.5">
-              <UtensilsCrossed className="w-3.5 h-3.5 text-amber-400" />
+              <UtensilsCrossed className="w-3.5 h-3.5 text-cyan-400" />
               <span className="text-[10px] text-[#475569] uppercase tracking-wider">Régime</span>
             </div>
             {prefs.dietaryRestrictions.length > 0 ? (
               <div className="flex flex-wrap gap-1">
                 {prefs.dietaryRestrictions.slice(0, 3).map(r => (
-                  <Badge key={r} className="bg-amber-400/10 text-amber-400 border-0 text-[9px] px-1.5 py-0.5 rounded-full">
+                  <Badge key={r} className="bg-cyan-400/10 text-cyan-400 border-0 text-[9px] px-1.5 py-0.5 rounded-full">
                     {r}
                   </Badge>
                 ))}
@@ -284,13 +284,13 @@ export function PreferencesPanel() {
           {/* Known Interests */}
           <div className="glass-gold rounded-xl p-3">
             <div className="flex items-center gap-2 mb-1.5">
-              <Heart className="w-3.5 h-3.5 text-amber-400" />
+              <Heart className="w-3.5 h-3.5 text-cyan-400" />
               <span className="text-[10px] text-[#475569] uppercase tracking-wider">Centres d&apos;intérêt</span>
             </div>
             {prefs.knownInterests.length > 0 ? (
               <div className="flex flex-wrap gap-1">
                 {prefs.knownInterests.slice(0, 3).map(interest => (
-                  <Badge key={interest} className="bg-amber-400/10 text-amber-400 border-0 text-[9px] px-1.5 py-0.5 rounded-full">
+                  <Badge key={interest} className="bg-cyan-400/10 text-cyan-400 border-0 text-[9px] px-1.5 py-0.5 rounded-full">
                     {interest}
                   </Badge>
                 ))}
@@ -389,8 +389,8 @@ export function PreferencesPanel() {
          ═══════════════════════════════════════════════════ */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-400/10 flex items-center justify-center">
-            <Brain className="w-4 h-4 text-amber-400" />
+          <div className="w-9 h-9 rounded-xl bg-cyan-400/10 flex items-center justify-center">
+            <Brain className="w-4 h-4 text-cyan-400" />
           </div>
           <div>
             <p className="text-sm font-medium text-[#e2e8f0]">Mode apprentissage</p>
@@ -402,7 +402,7 @@ export function PreferencesPanel() {
         <Switch
           checked={prefs.learningMode}
           onCheckedChange={handleLearningToggle}
-          className="data-[state=checked]:bg-amber-400 data-[state=unchecked]:bg-white/[0.08]"
+          className="data-[state=checked]:bg-cyan-400 data-[state=unchecked]:bg-white/[0.08]"
         />
       </div>
 
@@ -412,7 +412,7 @@ export function PreferencesPanel() {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="text-[10px] text-amber-400/50 ml-12 mb-4 leading-relaxed"
+            className="text-[10px] text-cyan-400/50 ml-12 mb-4 leading-relaxed"
           >
             L&apos;assistant apprend de vos interactions pour vous proposer des suggestions personnalisées (recettes, musique, horoscope, etc.).
           </motion.p>
@@ -525,7 +525,7 @@ export function PreferencesPanel() {
                     flex items-center gap-3 p-2.5 rounded-xl cursor-pointer
                     transition-all duration-200
                     ${isSelected
-                      ? 'bg-amber-400/[0.06]'
+                      ? 'bg-cyan-400/[0.06]'
                       : 'hover:bg-white/[0.03]'
                     }
                   `}
@@ -540,7 +540,7 @@ export function PreferencesPanel() {
                   <div className={`
                     w-5 h-5 rounded-md border flex items-center justify-center transition-all duration-200
                     ${isSelected
-                      ? 'bg-amber-400 border-amber-400'
+                      ? 'bg-cyan-400 border-cyan-400'
                       : 'border-white/[0.15] bg-white/[0.04]'
                     }
                   `}>

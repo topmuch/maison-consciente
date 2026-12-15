@@ -106,29 +106,29 @@ export default function VoiceSettingsPage() {
 
   if (!isInitialized) {
     return (
-      <div className="min-h-screen bg-[#020617] flex items-center justify-center">
-        <RefreshCw className="w-8 h-8 text-amber-400 animate-spin" />
+      <div className="min-h-screen bg-[#160a2e] flex items-center justify-center">
+        <RefreshCw className="w-8 h-8 text-cyan-400 animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#020617] text-white p-4 md:p-8">
+    <div className="min-h-screen bg-[#160a2e] text-white p-4 md:p-8">
       <div className="max-w-2xl mx-auto space-y-8">
         <div className="flex items-center gap-4">
-          <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20">
-            <Volume2 className="w-6 h-6 text-amber-400" />
+          <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/20">
+            <Volume2 className="w-6 h-6 text-cyan-400" />
           </div>
           <div>
-            <h1 className="text-2xl md:text-3xl font-serif text-amber-100">Paramètres Vocaux</h1>
-            <p className="text-sm text-slate-400 mt-1">Personnalisez votre assistant Maellis</p>
+            <h1 className="text-2xl md:text-3xl font-serif text-cyan-100">Paramètres Vocaux</h1>
+            <p className="text-sm text-[#b9a8d9] mt-1">Personnalisez votre assistant Maellis</p>
           </div>
         </div>
 
         {/* Name Selection */}
         <div className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-6 space-y-4">
-          <h2 className="text-lg font-serif text-amber-200 flex items-center gap-2">
-            <Mic className="w-5 h-5 text-amber-400" />
+          <h2 className="text-lg font-serif text-cyan-200 flex items-center gap-2">
+            <Mic className="w-5 h-5 text-cyan-400" />
             Nom de l&apos;assistant
           </h2>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -138,13 +138,13 @@ export default function VoiceSettingsPage() {
                 onClick={() => setSelectedName(name)}
                 className={`p-4 rounded-xl border text-center transition-all ${
                   selectedName === name
-                    ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
-                    : "bg-slate-900/60 border-white/[0.06] text-slate-400 hover:border-white/20"
+                    ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
+                    : "bg-[#221143]/60 border-white/[0.06] text-[#b9a8d9] hover:border-white/20"
                 }`}
               >
                 <p className="font-serif text-lg">{name}</p>
                 {selectedName === name && (
-                  <CheckCircle2 className="w-4 h-4 mx-auto mt-2 text-amber-400" />
+                  <CheckCircle2 className="w-4 h-4 mx-auto mt-2 text-cyan-400" />
                 )}
               </button>
             ))}
@@ -152,7 +152,7 @@ export default function VoiceSettingsPage() {
           <button
             onClick={handleSave}
             disabled={loading}
-            className="w-full bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white rounded-xl py-3 font-medium flex items-center justify-center gap-2 min-h-[48px] transition-all disabled:opacity-50"
+            className="w-full bg-gradient-to-r from-cyan-600 to-cyan-700 hover:from-cyan-500 hover:to-cyan-600 text-white rounded-xl py-3 font-medium flex items-center justify-center gap-2 min-h-[48px] transition-all disabled:opacity-50"
           >
             {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
             {loading ? "Enregistrement..." : "Enregistrer"}
@@ -166,17 +166,17 @@ export default function VoiceSettingsPage() {
 
         {/* Wake Word Toggle */}
         <div className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-6 space-y-4">
-          <h2 className="text-lg font-serif text-amber-200">Mot de réveil</h2>
-          <div className="flex items-center justify-between p-4 rounded-xl bg-slate-900/60 border border-white/[0.06]">
+          <h2 className="text-lg font-serif text-cyan-200">Mot de réveil</h2>
+          <div className="flex items-center justify-between p-4 rounded-xl bg-[#221143]/60 border border-white/[0.06]">
             <div>
-              <p className="font-medium text-slate-200">Activation automatique</p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="font-medium text-[#e6dcf7]">Activation automatique</p>
+              <p className="text-xs text-[#9d8ec4] mt-1">
                 Dites &quot;{selectedName}&quot; pour activer l&apos;assistant sans toucher le bouton
               </p>
             </div>
             <button
               onClick={() => setWakeWordEnabled(!wakeWordEnabled)}
-              className={`w-14 h-7 rounded-full transition-colors relative ${wakeWordEnabled ? 'bg-amber-500' : 'bg-slate-700'}`}
+              className={`w-14 h-7 rounded-full transition-colors relative ${wakeWordEnabled ? 'bg-cyan-500' : 'bg-[#3a2263]'}`}
               role="switch"
               aria-checked={wakeWordEnabled}
             >
@@ -187,18 +187,18 @@ export default function VoiceSettingsPage() {
 
         {/* Info */}
         <div className="bg-white/[0.02] border border-white/[0.06] rounded-2xl p-6">
-          <h3 className="text-sm font-semibold text-slate-400 mb-3">Informations</h3>
-          <ul className="space-y-2 text-xs text-slate-500">
+          <h3 className="text-sm font-semibold text-[#b9a8d9] mb-3">Informations</h3>
+          <ul className="space-y-2 text-xs text-[#9d8ec4]">
             <li className="flex items-start gap-2">
-              <span className="text-amber-400/50 mt-0.5">•</span>
+              <span className="text-cyan-400/50 mt-0.5">•</span>
               Le nom est utilisé pour le mot de réveil et les notifications vocales.
             </li>
             <li className="flex items-start gap-2">
-              <span className="text-amber-400/50 mt-0.5">•</span>
+              <span className="text-cyan-400/50 mt-0.5">•</span>
               Le mot de réveil fonctionne en arrière-plan lorsque la tablette est allumée.
             </li>
             <li className="flex items-start gap-2">
-              <span className="text-amber-400/50 mt-0.5">•</span>
+              <span className="text-cyan-400/50 mt-0.5">•</span>
               Vous pouvez aussi appuyer longuement sur le bouton micro pour parler.
             </li>
           </ul>

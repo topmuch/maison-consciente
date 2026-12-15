@@ -70,8 +70,8 @@ const ZONE_ICONS = [
 ];
 
 const ZONE_COLORS = [
-  { name: 'Or', value: 'gold', hex: '#d4a853', bg: 'bg-[var(--accent-primary)]/15', text: 'text-[var(--accent-primary)]', ring: 'ring-[var(--accent-primary)]/40', border: 'border-[var(--accent-primary)]/30' },
-  { name: 'Cuivre', value: 'copper', hex: '#c77d5a', bg: 'bg-[#c77d5a]/15', text: 'text-[#c77d5a]', ring: 'ring-[#c77d5a]/40', border: 'border-[#c77d5a]/30' },
+  { name: 'Or', value: 'gold', hex: '#00e5d0', bg: 'bg-[var(--accent-primary)]/15', text: 'text-[var(--accent-primary)]', ring: 'ring-[var(--accent-primary)]/40', border: 'border-[var(--accent-primary)]/30' },
+  { name: 'Cuivre', value: 'copper', hex: '#ff6b4a', bg: 'bg-[#ff6b4a]/15', text: 'text-[#ff6b4a]', ring: 'ring-[#ff6b4a]/40', border: 'border-[#ff6b4a]/30' },
   { name: 'Violet', value: 'violet', hex: '#8b5cf6', bg: 'bg-[#8b5cf6]/15', text: 'text-[#8b5cf6]', ring: 'ring-[#8b5cf6]/40', border: 'border-[#8b5cf6]/30' },
   { name: 'Émeraude', value: 'emerald', hex: '#34d399', bg: 'bg-[#34d399]/15', text: 'text-[#34d399]', ring: 'ring-[#34d399]/40', border: 'border-[#34d399]/30' },
   { name: 'Rose', value: 'rose', hex: '#fb7185', bg: 'bg-[#fb7185]/15', text: 'text-[#fb7185]', ring: 'ring-[#fb7185]/40', border: 'border-[#fb7185]/30' },
@@ -162,7 +162,7 @@ function QRCodeDialog({
       canvas.width = 400;
       canvas.height = 400;
       if (ctx) {
-        ctx.fillStyle = '#0a0a12';
+        ctx.fillStyle = '#04201c';
         ctx.fillRect(0, 0, 400, 400);
         ctx.drawImage(img, 50, 50, 300, 300);
         const pngUrl = canvas.toDataURL('image/png');
@@ -201,7 +201,7 @@ function QRCodeDialog({
               value={scanUrl}
               size={180}
               bgColor="#ffffff"
-              fgColor="#0a0a12"
+              fgColor="#04201c"
               level="H"
             />
           </motion.div>
@@ -243,7 +243,7 @@ function QRCodeDialog({
           </Button>
           <Button
             onClick={handleDownload}
-            className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all"
+            className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all"
           >
             <Download className="w-4 h-4 mr-2" />
             Télécharger PNG
@@ -478,8 +478,8 @@ export function ZoneManager() {
                 className={`
                   relative w-9 h-9 rounded-full transition-all duration-300
                   ${isSelected
-                    ? 'ring-2 ring-offset-2 ring-offset-[#0a0a12]'
-                    : 'hover:ring-1 hover:ring-offset-1 hover:ring-offset-[#0a0a12]'
+                    ? 'ring-2 ring-offset-2 ring-offset-[#04201c]'
+                    : 'hover:ring-1 hover:ring-offset-1 hover:ring-offset-[#04201c]'
                   }
                 `}
                 style={{
@@ -558,7 +558,7 @@ export function ZoneManager() {
           <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
             <Button
               onClick={openCreateDialog}
-              className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
+              className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
             >
               <Plus className="w-4 h-4 mr-2" />
               <span className="hidden sm:inline">Ajouter une Zone</span>
@@ -747,7 +747,7 @@ export function ZoneManager() {
                             value={getScanUrl(zone.qrCode)}
                             size={56}
                             bgColor="#ffffff"
-                            fgColor="#0a0a12"
+                            fgColor="#04201c"
                             level="M"
                           />
                         </motion.div>
@@ -842,7 +842,7 @@ export function ZoneManager() {
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                 <Button
                   onClick={openCreateDialog}
-                  className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
+                  className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
                 >
                   <Sparkles className="w-4 h-4 mr-2" />
                   Créer une zone
@@ -892,10 +892,10 @@ export function ZoneManager() {
             <Button
               onClick={handleCreate}
               disabled={submitting}
-              className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
+              className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
             >
               {submitting ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#0a0a12]" />
+                <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#04201c]" />
               ) : (
                 <Sparkles className="w-4 h-4 mr-2" />
               )}
@@ -931,10 +931,10 @@ export function ZoneManager() {
             <Button
               onClick={handleEdit}
               disabled={submitting}
-              className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
+              className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
             >
               {submitting ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#0a0a12]" />
+                <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#04201c]" />
               ) : (
                 <CheckCircle2 className="w-4 h-4 mr-2" />
               )}

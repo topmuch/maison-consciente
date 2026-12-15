@@ -156,7 +156,7 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#fbbf24', show
           whileTap={{ scale: 0.97 }}
           onClick={exportPNG}
           disabled={exporting}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-gold text-[#0a0a12] text-sm font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-gold text-[#04201c] text-sm font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
         >
           {exporting ? (
             <Loader2 className="w-4 h-4 animate-spin" />

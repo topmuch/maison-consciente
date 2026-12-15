@@ -29,7 +29,7 @@ const contactTypeLabels: Record<string, string> = {
 
 const contactTypeColors: Record<string, string> = {
   emergency: 'border-red-500/20 hover:border-red-500/40',
-  service: 'border-amber-500/20 hover:border-amber-500/40',
+  service: 'border-cyan-500/20 hover:border-cyan-500/40',
   family: 'border-emerald-500/20 hover:border-emerald-500/40',
 };
 
@@ -118,7 +118,7 @@ export default function SafetyPanel({ contacts, onRefresh }: SafetyPanelProps) {
             <div className="p-2 bg-red-500/10 rounded-lg">
               <Shield className="text-red-400 w-5 h-5" />
             </div>
-            <h2 className="text-lg font-serif font-semibold tracking-tight text-amber-50">
+            <h2 className="text-lg font-serif font-semibold tracking-tight text-cyan-50">
               Sécurité & Sérénité
             </h2>
           </div>
@@ -213,7 +213,7 @@ export default function SafetyPanel({ contacts, onRefresh }: SafetyPanelProps) {
             <button
               onClick={handleAddContact}
               disabled={adding || !newName.trim() || !newPhone.trim()}
-              className="w-full py-2 rounded-lg bg-gradient-gold text-[#0a0a12] text-sm font-semibold disabled:opacity-40 transition-opacity cursor-pointer"
+              className="w-full py-2 rounded-lg bg-gradient-gold text-[#04201c] text-sm font-semibold disabled:opacity-40 transition-opacity cursor-pointer"
             >
               {adding ? 'Ajout...' : 'Ajouter'}
             </button>

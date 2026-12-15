@@ -7,7 +7,7 @@
 
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
-const CHART_COLORS = ['#10b981', '#f59e0b', '#3b82f6', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316', '#84cc16', '#14b8a6', '#a855f7', '#f43f5e', '#64748b'];
+const CHART_COLORS = ['#10b981', '#fbbf24', '#3b82f6', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316', '#84cc16', '#14b8a6', '#a855f7', '#f43f5e', '#64748b'];
 
 const CATEGORY_LABELS: Record<string, string> = {
   'légumes': 'Légumes', fruits: 'Fruits', viande: 'Viande', poisson: 'Poisson',
@@ -26,7 +26,7 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: Array<
   return (
     <div className="glass rounded-lg px-3 py-2 border border-white/[0.08] shadow-xl">
       <p className="text-xs font-medium text-foreground">{CATEGORY_LABELS[d.category] || d.category}</p>
-      <p className="text-sm font-semibold text-amber-400">{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(d.amountCents / 100)}</p>
+      <p className="text-sm font-semibold text-cyan-400">{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(d.amountCents / 100)}</p>
     </div>
   );
 }

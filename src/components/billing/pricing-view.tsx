@@ -185,7 +185,7 @@ function PlanCard({
       {/* Popular badge */}
       {plan.popular && !isCurrent && (
         <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <Badge className="bg-gradient-gold text-[#0a0a12] text-[10px] font-bold px-3 py-1 rounded-full shadow-lg shadow-[oklch(0.78_0.14_85/20%)] border-0">
+          <Badge className="bg-gradient-gold text-[#04201c] text-[10px] font-bold px-3 py-1 rounded-full shadow-lg shadow-[oklch(0.82_0.13_190/20%)] border-0">
             Populaire
           </Badge>
         </div>
@@ -194,7 +194,7 @@ function PlanCard({
       {/* Current plan badge */}
       {isCurrent && (
         <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <Badge className="bg-[var(--accent-primary)] text-[#0a0a12] text-[10px] font-bold px-3 py-1 rounded-full shadow-lg shadow-[oklch(0.78_0.14_85/20%)] border-0">
+          <Badge className="bg-[var(--accent-primary)] text-[#04201c] text-[10px] font-bold px-3 py-1 rounded-full shadow-lg shadow-[oklch(0.82_0.13_190/20%)] border-0">
             Plan actuel
           </Badge>
         </div>

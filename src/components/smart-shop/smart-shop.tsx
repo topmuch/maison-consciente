@@ -183,7 +183,7 @@ function ListCard({
         group relative p-3 rounded-xl border cursor-pointer transition-all duration-300
         ${
           isActive
-            ? 'glass-gold border-amber-500/30 shadow-[0_0_20px_var(--accent-primary-glow)]'
+            ? 'glass-gold border-cyan-500/30 shadow-[0_0_20px_var(--accent-primary-glow)]'
             : 'glass border-white/[0.06] hover:border-white/[0.12]'
         }
       `}
@@ -221,7 +221,7 @@ function ListCard({
             className={`font-medium ${
               list.spentCents > list.budgetCents
                 ? 'text-red-400'
-                : 'text-amber-400'
+                : 'text-cyan-400'
             }`}
           >
             {centsToEuro(list.spentCents)}
@@ -334,7 +334,7 @@ function ListItemRow({
 
       {/* Price */}
       {item.priceCents > 0 && (
-        <span className="text-sm text-amber-400 font-medium shrink-0">
+        <span className="text-sm text-cyan-400 font-medium shrink-0">
           {centsToEuro(item.priceCents * item.quantity)}
         </span>
       )}
@@ -376,7 +376,7 @@ function ListItemRow({
         )}
         <button
           onClick={() => onEdit(item)}
-          className="p-1.5 rounded-lg text-[#64748b] hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+          className="p-1.5 rounded-lg text-[#64748b] hover:text-cyan-400 hover:bg-cyan-500/10 transition-colors"
         >
           <Edit3 className="w-3.5 h-3.5" />
         </button>
@@ -437,7 +437,7 @@ function CreateListModal({
   };
 
   const inputCls =
-    'w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-amber-500/30 transition-colors';
+    'w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-cyan-500/30 transition-colors';
 
   return (
     <motion.div
@@ -455,7 +455,7 @@ function CreateListModal({
         className="glass rounded-2xl p-6 w-full max-w-sm border border-white/[0.08]"
       >
         <div className="flex items-center justify-between mb-5">
-          <h3 className="text-lg font-serif font-semibold text-amber-50">
+          <h3 className="text-lg font-serif font-semibold text-cyan-50">
             Nouvelle liste de courses
           </h3>
           <button
@@ -584,7 +584,7 @@ function QuickAddBar({
   };
 
   const selectCls =
-    'bg-black/30 border border-white/[0.08] rounded-lg px-2 py-2 text-xs text-[#e2e8f0] focus:outline-none focus:border-amber-500/30 appearance-none cursor-pointer';
+    'bg-black/30 border border-white/[0.08] rounded-lg px-2 py-2 text-xs text-[#e2e8f0] focus:outline-none focus:border-cyan-500/30 appearance-none cursor-pointer';
   const inputCls =
     'bg-black/30 border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-emerald-500/30 transition-colors';
 
@@ -674,7 +674,7 @@ function QuickAddBar({
         whileTap={{ scale: 0.95 }}
         onClick={onOpenScanner}
         disabled={disabled}
-        className="p-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 disabled:bg-amber-500/5 text-amber-400 disabled:text-amber-400/40 border border-amber-500/20 transition-colors shrink-0"
+        className="p-2.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 disabled:bg-cyan-500/5 text-cyan-400 disabled:text-cyan-400/40 border border-cyan-500/20 transition-colors shrink-0"
         title="Scanner un code-barres"
       >
         <Camera className="w-4 h-4" />
@@ -1118,7 +1118,7 @@ function RecipeMatcherModal({
   const getDifficultyStyle = (difficulty: string) => {
     switch (difficulty.toLowerCase()) {
       case 'facile': return 'bg-emerald-500/20 text-emerald-400';
-      case 'moyen': return 'bg-amber-500/20 text-amber-400';
+      case 'moyen': return 'bg-cyan-500/20 text-cyan-400';
       case 'difficile': return 'bg-red-500/20 text-red-400';
       default: return 'bg-white/[0.06] text-[#94a3b8]';
     }
@@ -1142,11 +1142,11 @@ function RecipeMatcherModal({
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-white/[0.06] shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-amber-500/10 rounded-xl">
-              <ChefHat className="w-5 h-5 text-amber-400" />
+            <div className="p-2 bg-cyan-500/10 rounded-xl">
+              <ChefHat className="w-5 h-5 text-cyan-400" />
             </div>
             <div>
-              <h3 className="text-lg font-serif font-semibold text-amber-50">
+              <h3 className="text-lg font-serif font-semibold text-cyan-50">
                 Matcher une recette
               </h3>
               <p className="text-[10px] text-[#64748b]">
@@ -1167,13 +1167,13 @@ function RecipeMatcherModal({
           <div className="flex items-center gap-2 px-5 pt-4 shrink-0">
             <button
               onClick={() => setRecipeTab('local')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${recipeTab === 'local' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-white/[0.04] text-[#64748b] border border-white/[0.06] hover:border-white/[0.12]'}`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${recipeTab === 'local' ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' : 'bg-white/[0.04] text-[#64748b] border border-white/[0.06] hover:border-white/[0.12]'}`}
             >
               <ChefHat className="w-3 h-3" /> Locales
             </button>
             <button
               onClick={() => { setRecipeTab('external'); if (externalResults.length === 0) handleExternalSearch(); }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${recipeTab === 'external' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-white/[0.04] text-[#64748b] border border-white/[0.06] hover:border-white/[0.12]'}`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${recipeTab === 'external' ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' : 'bg-white/[0.04] text-[#64748b] border border-white/[0.06] hover:border-white/[0.12]'}`}
             >
               <Globe className="w-3 h-3" /> Externes
             </button>
@@ -1190,7 +1190,7 @@ function RecipeMatcherModal({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={recipeTab === 'external' ? 'Rechercher sur TheMealDB...' : 'Rechercher une recette...'}
-                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl pl-9 pr-3 py-2.5 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-amber-500/30 transition-colors"
+                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl pl-9 pr-3 py-2.5 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-cyan-500/30 transition-colors"
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchAll()}
                 />
               </div>
@@ -1199,7 +1199,7 @@ function RecipeMatcherModal({
                 whileTap={{ scale: 0.95 }}
                 onClick={handleSearchAll}
                 disabled={searching}
-                className="p-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 transition-colors shrink-0"
+                className="p-2.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 transition-colors shrink-0"
               >
                 {searching ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -1228,7 +1228,7 @@ function RecipeMatcherModal({
                 <motion.div
                   key={recipe.id}
                   whileHover={{ scale: 1.005 }}
-                  className="group p-3 rounded-xl border border-white/[0.06] hover:border-amber-500/20 bg-black/20 hover:bg-black/30 transition-all cursor-pointer"
+                  className="group p-3 rounded-xl border border-white/[0.06] hover:border-cyan-500/20 bg-black/20 hover:bg-black/30 transition-all cursor-pointer"
                   onClick={() => handleMatch(recipe)}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -1251,7 +1251,7 @@ function RecipeMatcherModal({
                         <span className="text-[9px] text-[#64748b]">
                           {recipe.servings} pers.
                         </span>
-                        <span className="text-[9px] text-amber-400/70">
+                        <span className="text-[9px] text-cyan-400/70">
                           {recipe.ingredients.length} ingrédients
                         </span>
                       </div>
@@ -1259,7 +1259,7 @@ function RecipeMatcherModal({
                     <motion.button
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
-                      className="p-2 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors shrink-0 opacity-0 group-hover:opacity-100"
+                      className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20 transition-colors shrink-0 opacity-0 group-hover:opacity-100"
                     >
                       <Search className="w-3.5 h-3.5" />
                     </motion.button>
@@ -1284,7 +1284,7 @@ function RecipeMatcherModal({
                 <motion.div
                   key={recipe.id}
                   whileHover={{ scale: 1.005 }}
-                  className="group p-3 rounded-xl border border-white/[0.06] hover:border-amber-500/20 bg-black/20 hover:bg-black/30 transition-all cursor-pointer"
+                  className="group p-3 rounded-xl border border-white/[0.06] hover:border-cyan-500/20 bg-black/20 hover:bg-black/30 transition-all cursor-pointer"
                   onClick={() => handleMatchExternal(recipe)}
                 >
                   <div className="flex items-start gap-3">
@@ -1301,7 +1301,7 @@ function RecipeMatcherModal({
                             {[recipe.area, recipe.category].filter(Boolean).join(' · ')}
                           </span>
                         )}
-                        <span className="text-[9px] text-amber-400/70">
+                        <span className="text-[9px] text-cyan-400/70">
                           {recipe.ingredients.length} ingrédients
                         </span>
                         <span className="text-[9px] text-purple-400/70 flex items-center gap-0.5">
@@ -1312,7 +1312,7 @@ function RecipeMatcherModal({
                     <motion.button
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
-                      className="p-2 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors shrink-0 opacity-0 group-hover:opacity-100"
+                      className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20 transition-colors shrink-0 opacity-0 group-hover:opacity-100"
                     >
                       <Search className="w-3.5 h-3.5" />
                     </motion.button>
@@ -1325,7 +1325,7 @@ function RecipeMatcherModal({
           {/* Matching results */}
           {selectedRecipe && matching && (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+              <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
               <span className="ml-2 text-sm text-[#94a3b8]">
                 Analyse des ingrédients...
               </span>
@@ -1337,8 +1337,8 @@ function RecipeMatcherModal({
               {/* Recipe header */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 bg-amber-500/10 rounded-xl">
-                    <ChefHat className="w-5 h-5 text-amber-400" />
+                  <div className="p-2 bg-cyan-500/10 rounded-xl">
+                    <ChefHat className="w-5 h-5 text-cyan-400" />
                   </div>
                   <div>
                     <h4 className="text-sm font-serif font-semibold text-foreground">
@@ -1551,14 +1551,14 @@ function StockAlertsPanel({
         className="w-full flex items-center justify-between p-3 hover:bg-white/[0.02] transition-colors"
       >
         <div className="flex items-center gap-2">
-          <div className="p-1.5 bg-amber-500/10 rounded-lg">
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
+          <div className="p-1.5 bg-cyan-500/10 rounded-lg">
+            <Zap className="w-3.5 h-3.5 text-cyan-400" />
           </div>
           <span className="text-xs font-medium text-foreground">
             Suggestions de réassort
           </span>
           {alertCount > 0 && (
-            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-semibold">
+            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 font-semibold">
               {alertCount}
             </span>
           )}
@@ -1584,7 +1584,7 @@ function StockAlertsPanel({
             <div className="px-3 pb-3 max-h-48 overflow-y-auto scrollbar-luxe">
               {loading ? (
                 <div className="flex items-center justify-center py-4">
-                  <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
+                  <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />
                   <span className="ml-2 text-[10px] text-[#64748b]">
                     Analyse des achats...
                   </span>
@@ -1620,7 +1620,7 @@ function StockAlertsPanel({
                       </span>
 
                       {/* Purchase count badge */}
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 shrink-0">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 shrink-0">
                         ×{alert.purchaseCount}
                       </span>
 
@@ -1773,7 +1773,7 @@ function PromoPanel({
                         {promo.storeName}
                       </p>
                       <div className="flex items-center gap-2 mt-1">
-                        <span className="text-[10px] text-amber-400 font-semibold">
+                        <span className="text-[10px] text-cyan-400 font-semibold">
                           {centsToEuro(promo.priceCents)}
                         </span>
                         <span className="text-[9px] text-[#475569]">
@@ -1852,7 +1852,7 @@ function MockCheckoutModal({
   }, [selectedStore, selectedSlot, onComplete, onClose]);
 
   const inputCls =
-    'w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-amber-500/30 transition-colors';
+    'w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-cyan-500/30 transition-colors';
 
   return (
     <motion.div
@@ -1870,9 +1870,9 @@ function MockCheckoutModal({
         className="glass rounded-2xl w-full max-w-md border border-white/[0.08] max-h-[90vh] overflow-hidden"
       >
         {/* Mode démo banner */}
-        <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center gap-2">
-          <Zap className="w-3.5 h-3.5 text-amber-400" />
-          <span className="text-[10px] font-medium text-amber-400 uppercase tracking-wider">
+        <div className="bg-cyan-500/10 border-b border-cyan-500/20 px-4 py-2 flex items-center gap-2">
+          <Zap className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="text-[10px] font-medium text-cyan-400 uppercase tracking-wider">
             Mode démo — Simulation de commande
           </span>
         </div>
@@ -1884,7 +1884,7 @@ function MockCheckoutModal({
               <Truck className="w-5 h-5 text-emerald-400" />
             </div>
             <div>
-              <h3 className="text-lg font-serif font-semibold text-amber-50">
+              <h3 className="text-lg font-serif font-semibold text-cyan-50">
                 Confirmer la commande
               </h3>
               <p className="text-[10px] text-[#64748b]">{activeList.name}</p>
@@ -1923,7 +1923,7 @@ function MockCheckoutModal({
                         </span>
                       )}
                     </div>
-                    <span className="text-xs text-amber-400 font-medium shrink-0 ml-2">
+                    <span className="text-xs text-cyan-400 font-medium shrink-0 ml-2">
                       {item.priceCents > 0 ? centsToEuro(item.priceCents * item.quantity) : '—'}
                     </span>
                   </div>
@@ -1934,7 +1934,7 @@ function MockCheckoutModal({
             {totalCents > 0 && (
               <div className="flex items-center justify-between mt-2 px-1">
                 <span className="text-sm font-medium text-[#94a3b8]">Total estimé</span>
-                <span className="text-sm font-semibold text-amber-400">{centsToEuro(totalCents)}</span>
+                <span className="text-sm font-semibold text-cyan-400">{centsToEuro(totalCents)}</span>
               </div>
             )}
           </div>
@@ -1946,7 +1946,7 @@ function MockCheckoutModal({
               <select
                 value={selectedStore}
                 onChange={(e) => setSelectedStore(e.target.value)}
-                className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-amber-500/30 appearance-none cursor-pointer"
+                className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-cyan-500/30 appearance-none cursor-pointer"
               >
                 {MOCK_PARTNER_STORES.map((s) => (
                   <option key={s} value={s} className="bg-[#0a0a0f]">{s}</option>
@@ -2610,7 +2610,7 @@ export function SmartShop() {
                     <div className="p-1.5 bg-emerald-500/10 rounded-lg">
                       <ShoppingCart className="w-4 h-4 text-emerald-400" />
                     </div>
-                    <h2 className="text-sm font-serif font-semibold text-amber-50">
+                    <h2 className="text-sm font-serif font-semibold text-cyan-50">
                       Mes Listes
                     </h2>
                   </div>
@@ -2653,7 +2653,7 @@ export function SmartShop() {
               {stats && (
                 <div className="p-3 border-t border-white/[0.06]">
                   <div className="flex items-center gap-1.5 mb-2">
-                    <TrendingUp className="w-3 h-3 text-amber-400" />
+                    <TrendingUp className="w-3 h-3 text-cyan-400" />
                     <span className="text-[10px] text-[#64748b] uppercase tracking-wider font-medium">
                       Ce mois
                     </span>
@@ -2667,7 +2667,7 @@ export function SmartShop() {
                     </div>
                     <div className="bg-black/20 rounded-lg p-2">
                       <p className="text-[10px] text-[#64748b]">Total dépensé</p>
-                      <p className="text-sm font-semibold text-amber-400">
+                      <p className="text-sm font-semibold text-cyan-400">
                         {centsToEuro(stats.totalSpent || 0)}
                       </p>
                     </div>
@@ -2698,7 +2698,7 @@ export function SmartShop() {
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setSidebarOpen(!sidebarOpen)}
-                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-amber-400 hover:bg-white/[0.08] transition-colors shrink-0"
+                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400 hover:bg-white/[0.08] transition-colors shrink-0"
                 >
                   {sidebarOpen ? (
                     <ChevronLeft className="w-4 h-4" />
@@ -2708,7 +2708,7 @@ export function SmartShop() {
                 </motion.button>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-serif font-semibold text-amber-50 truncate">
+                    <h2 className="text-lg font-serif font-semibold text-cyan-50 truncate">
                       {activeList.name}
                     </h2>
                     <span
@@ -2743,7 +2743,7 @@ export function SmartShop() {
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => setShowRecipeModal(true)}
-                    className="p-2 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors"
+                    className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20 transition-colors"
                     title="Matcher une recette"
                   >
                     <ChefHat className="w-4 h-4" />
@@ -2792,7 +2792,7 @@ export function SmartShop() {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={handleArchiveList}
-                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-amber-400 transition-colors"
+                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400 transition-colors"
                   title="Archiver"
                 >
                   <Archive className="w-4 h-4" />
@@ -2801,7 +2801,7 @@ export function SmartShop() {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={handleExportCSV}
-                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-amber-400 transition-colors"
+                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400 transition-colors"
                   title="Exporter CSV"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
@@ -2810,7 +2810,7 @@ export function SmartShop() {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={handleExportTXT}
-                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-amber-400 transition-colors"
+                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400 transition-colors"
                   title="Exporter TXT"
                 >
                   <FileText className="w-4 h-4" />
@@ -2860,7 +2860,7 @@ export function SmartShop() {
                   {uncheckedCount} restant{uncheckedCount !== 1 ? 's' : ''}
                 </span>
                 <span className="text-[#475569]">·</span>
-                <span className="text-amber-400">
+                <span className="text-cyan-400">
                   {checkedCount} coch{checkedCount !== 1 ? 'és' : 'é'}
                 </span>
               </div>
@@ -2909,7 +2909,7 @@ export function SmartShop() {
             {/* ─── Items grouped by category ─── */}
             {isLoading ? (
               <div className="glass rounded-xl p-8 inner-glow flex items-center justify-center">
-                <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+                <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
               </div>
             ) : totalCount > 0 ? (
               <div className="glass rounded-xl overflow-hidden inner-glow">
@@ -3002,7 +3002,7 @@ export function SmartShop() {
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
                 onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-amber-400 hover:bg-white/[0.08] transition-colors"
+                className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400 hover:bg-white/[0.08] transition-colors"
               >
                 {sidebarOpen ? (
                   <ChevronLeft className="w-4 h-4" />
@@ -3109,7 +3109,7 @@ export function SmartShop() {
               className="glass rounded-2xl p-6 w-full max-w-sm border border-white/[0.08]"
             >
               <div className="flex items-center justify-between mb-5">
-                <h3 className="text-lg font-serif font-semibold text-amber-50">
+                <h3 className="text-lg font-serif font-semibold text-cyan-50">
                   Modifier l&apos;article
                 </h3>
                 <button
@@ -3147,7 +3147,7 @@ export function SmartShop() {
                       }
                       step="0.01"
                       min="0"
-                      className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-amber-500/30"
+                      className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-cyan-500/30"
                     />
                   </div>
                   <div>
@@ -3164,7 +3164,7 @@ export function SmartShop() {
                         })
                       }
                       min="1"
-                      className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-amber-500/30"
+                      className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-cyan-500/30"
                     />
                   </div>
                 </div>
@@ -3180,7 +3180,7 @@ export function SmartShop() {
                         unit: e.target.value,
                       })
                     }
-                    className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-amber-500/30 appearance-none cursor-pointer"
+                    className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-cyan-500/30 appearance-none cursor-pointer"
                   >
                     {UNIT_OPTIONS.map((u) => (
                       <option key={u} value={u} className="bg-[#0a0a0f]">
@@ -3202,7 +3202,7 @@ export function SmartShop() {
                       })
                     }
                     placeholder="Ajouter une note..."
-                    className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-amber-500/30"
+                    className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[#475569] focus:outline-none focus:border-cyan-500/30"
                   />
                 </div>
 
@@ -3210,7 +3210,7 @@ export function SmartShop() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={handleSaveEdit}
-                  className="w-full bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white py-3 rounded-xl font-medium text-sm transition-all"
+                  className="w-full bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white py-3 rounded-xl font-medium text-sm transition-all"
                 >
                   Enregistrer
                 </motion.button>

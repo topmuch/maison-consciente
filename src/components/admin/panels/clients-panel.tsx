@@ -77,8 +77,8 @@ const getPlanStyle = (plan: string) => {
   switch (plan) {
     case 'free': return 'bg-muted/80 text-muted-foreground';
     case 'starter': return 'bg-blue-500/10 text-blue-500';
-    case 'comfort': return 'bg-amber-500/10 text-amber-500';
-    case 'prestige': return 'bg-gradient-to-r from-amber-500/10 to-copper/10 text-[var(--accent-primary)]';
+    case 'comfort': return 'bg-cyan-500/10 text-cyan-500';
+    case 'prestige': return 'bg-gradient-to-r from-cyan-500/10 to-copper/10 text-[var(--accent-primary)]';
     case 'pro': return 'bg-violet-500/10 text-violet-500';
     default: return 'bg-muted/80 text-muted-foreground';
   }

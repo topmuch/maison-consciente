@@ -73,10 +73,10 @@ const typeConfig = {
   reminder: {
     label: 'Rappel',
     icon: Bell,
-    color: 'text-[#f59e0b]',
-    bg: 'bg-[#f59e0b]/10',
-    badgeBg: 'bg-[#f59e0b]/10',
-    badgeText: 'text-[#f59e0b]',
+    color: 'text-[#fbbf24]',
+    bg: 'bg-[#fbbf24]/10',
+    badgeBg: 'bg-[#fbbf24]/10',
+    badgeText: 'text-[#fbbf24]',
   },
   urgent: {
     label: 'Urgent',
@@ -261,7 +261,7 @@ export function MessageCenter() {
             Messages
           </h1>
           {unreadCount > 0 && (
-            <Badge className="bg-[var(--accent-primary)] text-[#0a0a12] border-0 text-[10px] font-semibold px-2.5 py-0.5 rounded-full shadow-[0_0_12px_var(--accent-primary-glow)]">
+            <Badge className="bg-[var(--accent-primary)] text-[#04201c] border-0 text-[10px] font-semibold px-2.5 py-0.5 rounded-full shadow-[0_0_12px_var(--accent-primary-glow)]">
               {unreadCount} non lu{unreadCount > 1 ? 's' : ''}
             </Badge>
           )}
@@ -269,7 +269,7 @@ export function MessageCenter() {
         <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
           <Button
             onClick={() => setComposeOpen(true)}
-            className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
+            className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
           >
             <Plus className="w-4 h-4 mr-2" />
             Nouveau message
@@ -417,7 +417,7 @@ export function MessageCenter() {
                   <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                     <Button
                       onClick={() => setComposeOpen(true)}
-                      className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
+                      className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
                     >
                       <Sparkles className="w-4 h-4 mr-2" />
                       Nouveau message
@@ -522,10 +522,10 @@ export function MessageCenter() {
             <Button
               onClick={handleSendMessage}
               disabled={sending || !composeContent.trim()}
-              className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
+              className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
             >
               {sending ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#0a0a12]" />
+                <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#04201c]" />
               ) : (
                 <Send className="w-4 h-4 mr-2" />
               )}

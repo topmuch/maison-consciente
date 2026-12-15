@@ -78,17 +78,17 @@ function SortableWidgetItem({ widget, onToggle }: SortableWidgetItemProps) {
       className={`flex items-center gap-3 p-4 rounded-xl border transition-all ${
         isDragging
           ? "bg-[var(--accent)]/10 border-[var(--accent)]/30 shadow-lg"
-          : "bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.04] hover:border-white/[0.1]"
+          : "bg-muted/40 border-border hover:bg-muted/70 hover:border-primary/30"
       } ${!widget.enabled ? "opacity-50" : ""}`}
     >
       {/* Drag Handle */}
       <button
         {...attributes}
         {...listeners}
-        className="p-1.5 rounded-lg hover:bg-white/[0.06] transition-colors cursor-grab active:cursor-grabbing min-w-[36px] min-h-[36px] flex items-center justify-center touch-none"
+        className="p-1.5 rounded-lg hover:bg-muted transition-colors cursor-grab active:cursor-grabbing min-w-[36px] min-h-[36px] flex items-center justify-center touch-none"
         aria-label="Réorganiser"
       >
-        <GripVertical className="w-4 h-4 text-slate-500" />
+        <GripVertical className="w-4 h-4 text-muted-foreground" />
       </button>
 
       {/* Icon */}
@@ -100,7 +100,7 @@ function SortableWidgetItem({ widget, onToggle }: SortableWidgetItemProps) {
           <p className="text-sm font-medium text-[var(--text-primary)] truncate">
             {meta?.label || widget.title}
           </p>
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-500 font-mono uppercase">
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-mono uppercase">
             {widget.size}
           </span>
         </div>
@@ -115,7 +115,7 @@ function SortableWidgetItem({ widget, onToggle }: SortableWidgetItemProps) {
         className={`p-2 rounded-lg transition-all min-w-[44px] min-h-[44px] flex items-center justify-center ${
           widget.enabled
             ? "bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
-            : "bg-white/[0.04] text-slate-500 hover:bg-white/[0.08]"
+            : "bg-muted text-muted-foreground hover:bg-accent"
         }`}
         aria-label={widget.enabled ? "Désactiver" : "Activer"}
       >
@@ -262,13 +262,13 @@ export default function DashboardWidgetsPage() {
 
         {/* Status bar */}
         <div className="flex items-center gap-4 mt-4 text-xs text-[var(--text-secondary)]">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.06]">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted/60 border border-border">
             <Eye className="w-3 h-3 text-emerald-400" />
             <span>
               {enabledCount}/{totalCount} actifs
             </span>
           </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.06]">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted/60 border border-border">
             <Info className="w-3 h-3 text-[var(--accent)]" />
             <span>Glissez pour réorganiser</span>
           </div>
@@ -322,7 +322,7 @@ export default function DashboardWidgetsPage() {
       </DndContext>
 
       {/* Action Buttons */}
-      <div className="flex items-center gap-3 pt-4 border-t border-white/[0.06]">
+      <div className="flex items-center gap-3 pt-4 border-t border-border">
         <motion.button
           whileTap={{ scale: 0.97 }}
           onClick={handleSave}
@@ -354,7 +354,7 @@ export default function DashboardWidgetsPage() {
         <motion.button
           whileTap={{ scale: 0.97 }}
           onClick={handleReset}
-          className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.06] text-sm text-[var(--text-secondary)] hover:bg-white/[0.08] transition-all min-h-[48px]"
+          className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-muted/60 border border-border text-sm text-[var(--text-secondary)] hover:bg-accent/40 hover:border-primary/30 transition-all min-h-[48px]"
         >
           <RotateCcw className="w-4 h-4" />
           <span className="hidden sm:inline">Réinitialiser</span>
@@ -363,7 +363,7 @@ export default function DashboardWidgetsPage() {
         <motion.button
           whileTap={{ scale: 0.97 }}
           onClick={fetchWidgets}
-          className="flex items-center justify-center p-3 rounded-xl bg-white/[0.04] border border-white/[0.06] text-[var(--text-secondary)] hover:bg-white/[0.08] transition-all min-w-[48px] min-h-[48px]"
+          className="flex items-center justify-center p-3 rounded-xl bg-muted/60 border border-border text-[var(--text-secondary)] hover:bg-accent/40 hover:border-primary/30 transition-all min-w-[48px] min-h-[48px]"
           aria-label="Rafraîchir"
         >
           <RefreshCw className="w-4 h-4" />

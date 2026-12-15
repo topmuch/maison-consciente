@@ -46,7 +46,7 @@ const SETTINGS_LINKS: SettingsLink[] = [
     label: 'Voix',
     description: 'Nom de l\'assistant, mot de réveil, paramètres vocaux',
     icon: <Volume2 className="w-5 h-5" />,
-    color: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+    color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
   },
   {
     href: '/dashboard/settings/health',
@@ -121,8 +121,8 @@ export default function SettingsPage() {
         transition={{ duration: 0.4 }}
         className="flex items-center gap-4"
       >
-        <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
-          <Settings className="w-6 h-6 text-amber-400" />
+        <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center">
+          <Settings className="w-6 h-6 text-cyan-400" />
         </div>
         <div>
           <h1 className="text-2xl font-serif font-bold text-foreground">

@@ -87,8 +87,8 @@ export default function ThemeEditor({ householdId, current, onUpdate }: Props) {
     <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-6 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-xl font-serif text-amber-100 flex items-center gap-2">
-          <Palette className="w-5 h-5 text-amber-500" />
+        <h3 className="text-xl font-serif text-cyan-100 flex items-center gap-2">
+          <Palette className="w-5 h-5 text-cyan-500" />
           Éditeur de Thème
         </h3>
         {saved && (
@@ -118,7 +118,7 @@ export default function ThemeEditor({ householdId, current, onUpdate }: Props) {
                 className="w-10 h-10 rounded-lg cursor-pointer bg-transparent border-0"
               />
             </div>
-            <code className="text-sm font-mono text-amber-300">{accent}</code>
+            <code className="text-sm font-mono text-cyan-300">{accent}</code>
           </div>
 
           {/* Preset swatches */}
@@ -154,7 +154,7 @@ export default function ThemeEditor({ householdId, current, onUpdate }: Props) {
               {...getRootProps()}
               className={`cursor-pointer border-2 border-dashed rounded-xl p-6 text-center transition-all min-h-[120px] flex flex-col items-center justify-center ${
                 isDragActive
-                  ? "border-amber-500 bg-amber-500/10"
+                  ? "border-cyan-500 bg-cyan-500/10"
                   : "border-white/10 hover:border-white/20 hover:bg-white/5"
               }`}
             >
@@ -223,7 +223,7 @@ export default function ThemeEditor({ householdId, current, onUpdate }: Props) {
       <button
         onClick={handleSave}
         disabled={loading}
-        className="w-full bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400
+        className="w-full bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400
                    disabled:opacity-50 disabled:pointer-events-none text-white py-3 rounded-xl
                    font-medium transition-all flex items-center justify-center gap-2 shadow-lg"
       >

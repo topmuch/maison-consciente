@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Activity,
@@ -21,6 +21,8 @@ import {
   Wind,
   Volume2,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -425,7 +427,7 @@ function MessagesWall({
             <Button
               type="submit"
               disabled={!newMsg.trim() || sending}
-              className="bg-gradient-gold text-[#0a0a12] font-semibold rounded-xl px-4 py-2.5 shadow-lg shadow-[oklch(0.78_0.14_85/15%)] hover:shadow-[oklch(0.78_0.14_85/30%)] transition-shadow duration-500 disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center"
+              className="bg-gradient-gold text-[#04201c] font-semibold rounded-xl px-4 py-2.5 shadow-lg shadow-[oklch(0.82_0.13_190/15%)] hover:shadow-[oklch(0.82_0.13_190/30%)] transition-shadow duration-500 disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center"
               size="sm"
               aria-label="Envoyer le message"
             >
@@ -515,7 +517,7 @@ function PresenceCard({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.05, duration: 0.6, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
-      className="glass rounded-xl p-5 shadow-sm group hover:shadow-[0_0_20px_oklch(0.78_0.14_85/8%)] transition-shadow duration-500"
+      className="glass rounded-xl p-5 shadow-sm group hover:shadow-[0_0_20px_oklch(0.82_0.13_190/8%)] transition-shadow duration-500"
     >
       <div className="flex items-center gap-3 mb-3">
         <div className="p-2 bg-[var(--accent-primary)]/10 rounded-lg">
@@ -547,6 +549,398 @@ function PresenceCard({
           )}
         </div>
       )}
+    </motion.div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════
+   RADIAL STAT CARD — anneau néon (style de la référence)
+   ═══════════════════════════════════════════════════════ */
+
+function RadialStatCard({
+  label,
+  value,
+  progress,
+  gradientId,
+  gradientFrom,
+  gradientTo,
+  delay,
+}: {
+  label: string;
+  value: number;
+  progress: number;
+  gradientId: string;
+  gradientFrom: string;
+  gradientTo: string;
+  delay: number;
+}) {
+  const size = 92;
+  const stroke = 7;
+  const r = (size - stroke) / 2 - 3;
+  const circumference = 2 * Math.PI * r;
+  const clamped = Math.min(Math.max(progress, 0.06), 1);
+
+  return (
+    <motion.div custom={delay} variants={fadeUp} initial="hidden" animate="visible">
+      <ParallaxCard intensity={0.2}>
+        <motion.div
+          variants={scaleHover as any}
+          initial="rest"
+          whileHover="hover"
+          className="group neon-card p-5 flex flex-col items-center justify-start"
+        >
+          <div className="relative" style={{ width: size, height: size }}>
+            <svg
+              width={size}
+              height={size}
+              viewBox={`0 0 ${size} ${size}`}
+              className="-rotate-90"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={gradientFrom} />
+                  <stop offset="100%" stopColor={gradientTo} />
+                </linearGradient>
+              </defs>
+              <circle
+                cx={size / 2}
+                cy={size / 2}
+                r={r}
+                fill="none"
+                strokeWidth={stroke}
+                className="neon-ring-track"
+              />
+              <circle
+                cx={size / 2}
+                cy={size / 2}
+                r={r}
+                fill="none"
+                stroke={`url(#${gradientId})`}
+                strokeWidth={stroke}
+                strokeLinecap="round"
+                strokeDasharray={`${circumference * clamped} ${circumference}`}
+                style={{ filter: `drop-shadow(0 0 5px ${gradientTo}66)` }}
+              />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="text-lg font-bold text-foreground tabular-nums tracking-tight">
+                {value.toLocaleString('fr-FR')}
+              </span>
+            </div>
+          </div>
+          <p className="neon-widget-title mt-3.5 text-center leading-relaxed">{label}</p>
+        </motion.div>
+      </ParallaxCard>
+    </motion.div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════
+   WEEKLY ACTIVITY CHART — courbe d'aire néon (7 jours)
+   ═══════════════════════════════════════════════════════ */
+
+function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
+  if (points.length < 2) return '';
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] || points[i];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] || p2;
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function WeeklyActivityChart({
+  activities,
+}: {
+  activities: Array<{ createdAt: string }>;
+}) {
+  const days = useMemo(() => {
+    const dayLabels = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+    const buckets: Array<{ label: string; count: number; dayStart: number }> = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - i);
+      buckets.push({ label: dayLabels[d.getDay()], count: 0, dayStart: d.getTime() });
+    }
+    for (const a of activities) {
+      if (!a?.createdAt) continue;
+      const t = new Date(a.createdAt);
+      t.setHours(0, 0, 0, 0);
+      const idx = buckets.findIndex((b) => b.dayStart === t.getTime());
+      if (idx >= 0) buckets[idx].count += 1;
+    }
+    return buckets;
+  }, [activities]);
+
+  const W = 560;
+  const H = 210;
+  const PAD_L = 38;
+  const PAD_R = 18;
+  const PAD_T = 22;
+  const PAD_B = 32;
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const total = days.reduce((acc, d) => acc + d.count, 0);
+  const peakIndex = days.findIndex((d) => d.count === max);
+
+  const points = days.map((d, i) => ({
+    x: PAD_L + (i * (W - PAD_L - PAD_R)) / Math.max(1, days.length - 1),
+    y: PAD_T + (1 - d.count / max) * (H - PAD_T - PAD_B),
+  }));
+
+  const linePath = buildSmoothPath(points);
+  const areaPath =
+    points.length > 1
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${H - PAD_B} L ${points[0].x.toFixed(1)} ${H - PAD_B} Z`
+      : '';
+  const yTicks = [0, 1, 2, 3].map((i) => Math.round((max * (3 - i)) / 3));
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
+      className="neon-card p-5 h-full flex flex-col"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between mb-3">
+        <p className="neon-widget-title">Activité — 7 jours</p>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] uppercase tracking-widest text-muted-foreground">Total</span>
+          <span className="text-sm font-bold text-foreground tabular-nums">
+            {total.toLocaleString('fr-FR')}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 flex items-center">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="w-full h-auto"
+          role="img"
+          aria-label="Courbe d'activité des 7 derniers jours"
+        >
+          <defs>
+            <linearGradient id="neon-area-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#a855f7" stopOpacity="0.32" />
+              <stop offset="60%" stopColor="#ff4f81" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="#ff4f81" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
+          {/* Grille horizontale */}
+          {yTicks.map((tick, i) => {
+            const y = PAD_T + (1 - tick / max) * (H - PAD_T - PAD_B);
+            return (
+              <g key={i}>
+                <line
+                  x1={PAD_L}
+                  x2={W - PAD_R}
+                  y1={y}
+                  y2={y}
+                  stroke="currentColor"
+                  className="text-foreground/10"
+                  strokeDasharray="3 5"
+                  strokeWidth="1"
+                />
+                <text
+                  x={PAD_L - 8}
+                  y={y + 3}
+                  textAnchor="end"
+                  fontSize="9"
+                  fill="currentColor"
+                  className="text-muted-foreground/70"
+                >
+                  {tick}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Marqueur vertical du pic — comme "Data 02" de la référence */}
+          {peakIndex >= 0 && points[peakIndex] && (
+            <line
+              x1={points[peakIndex].x}
+              x2={points[peakIndex].x}
+              y1={PAD_T - 8}
+              y2={H - PAD_B}
+              stroke="#00e5d0"
+              strokeWidth="1.2"
+              strokeDasharray="4 4"
+              opacity="0.65"
+            />
+          )}
+
+          {/* Aire + courbe cyan */}
+          {areaPath && <path d={areaPath} fill="url(#neon-area-fill)" />}
+          {linePath && (
+            <path
+              d={linePath}
+              fill="none"
+              stroke="#00e5d0"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              style={{ filter: 'drop-shadow(0 0 6px rgba(0,229,208,0.5))' }}
+            />
+          )}
+
+          {/* Points */}
+          {points.map((p, i) => (
+            <circle
+              key={`p${i}`}
+              cx={p.x}
+              cy={p.y}
+              r={i === peakIndex ? 4.5 : 3}
+              fill={i === peakIndex ? '#00e5d0' : '#f2ecff'}
+              stroke="#00e5d0"
+              strokeWidth="1.6"
+            />
+          ))}
+
+          {/* Labels des jours */}
+          {points.map((p, i) => (
+            <text
+              key={`l${i}`}
+              x={p.x}
+              y={H - 10}
+              textAnchor="middle"
+              fontSize="9.5"
+              fontWeight={i === peakIndex ? 700 : 400}
+              fill="currentColor"
+              className={i === peakIndex ? 'text-[#00e5d0]' : 'text-muted-foreground/60'}
+            >
+              {days[i].label}
+            </text>
+          ))}
+        </svg>
+      </div>
+
+      {/* Légende du pic */}
+      {peakIndex >= 0 && max > 0 && (
+        <div className="flex items-center gap-2 mt-2">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#00e5d0] shadow-[0_0_6px_rgba(0,229,208,0.8)]" />
+          <p className="text-xs text-muted-foreground">
+            Pic à{' '}
+            <span className="text-foreground font-semibold">{days[peakIndex]?.label}</span> ·{' '}
+            {max} interaction{max > 1 ? 's' : ''}
+          </p>
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════
+   NEON CALENDAR — calendrier mensuel (style de la référence)
+   ═══════════════════════════════════════════════════════ */
+
+const DAY_HEADERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+function NeonCalendar() {
+  const [view, setView] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+
+  const monthLabel = new Date(view.year, view.month, 1).toLocaleDateString('fr-FR', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const cells = useMemo(() => {
+    const first = new Date(view.year, view.month, 1);
+    const daysInMonth = new Date(view.year, view.month + 1, 0).getDate();
+    // Lundi = 0 ... Dimanche = 6
+    const offset = (first.getDay() + 6) % 7;
+    const cells: Array<{ day: number; date: Date } | null> = [];
+    for (let i = 0; i < offset; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({ day: d, date: new Date(view.year, view.month, d) });
+    }
+    while (cells.length % 7 !== 0) cells.push(null);
+    return cells;
+  }, [view]);
+
+  const today = new Date();
+
+  const shiftMonth = (delta: number) => {
+    setView((v) => {
+      const m = v.month + delta;
+      return { year: v.year + Math.floor(m / 12), month: ((m % 12) + 12) % 12 };
+    });
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.55, delay: 0.1, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
+      className="neon-card p-5 h-full flex flex-col"
+    >
+      {/* Header — mois en cyan avec flèches, comme la référence */}
+      <div className="flex items-center justify-between mb-4">
+        <button
+          type="button"
+          onClick={() => shiftMonth(-1)}
+          aria-label="Mois précédent"
+          className="flex items-center justify-center h-7 w-7 rounded-full text-[#00e5d0] hover:bg-[#00e5d0]/10 transition-colors"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <p className="text-sm font-bold tracking-[0.14em] uppercase text-[#00e5d0] drop-shadow-[0_0_8px_rgba(0,229,208,0.4)]">
+          {monthLabel}
+        </p>
+        <button
+          type="button"
+          onClick={() => shiftMonth(1)}
+          aria-label="Mois suivant"
+          className="flex items-center justify-center h-7 w-7 rounded-full text-[#00e5d0] hover:bg-[#00e5d0]/10 transition-colors"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Grille du calendrier — weekends en orange comme la référence */}
+      <div className="grid grid-cols-7 gap-y-1.5 text-center" role="grid" aria-label={`Calendrier ${monthLabel}`}>
+        {DAY_HEADERS.map((d, i) => (
+          <span
+            key={`h${i}`}
+            className={`text-[10px] font-bold uppercase pb-1 ${
+              i >= 5 ? 'text-[#ff6b4a]' : 'text-muted-foreground/60'
+            }`}
+          >
+            {d}
+          </span>
+        ))}
+        {cells.map((cell, i) => {
+          if (!cell) return <span key={`e${i}`} aria-hidden="true" />;
+          const weekend = i % 7 >= 5;
+          const isToday = cell.date.toDateString() === today.toDateString();
+          return (
+            <span
+              key={`d${i}`}
+              className={`mx-auto flex items-center justify-center h-7 w-7 rounded-full text-xs tabular-nums transition-colors duration-200 ${
+                isToday
+                  ? 'bg-[#00e5d0]/15 text-[#00e5d0] ring-1 ring-[#00e5d0] font-bold shadow-[0_0_10px_rgba(0,229,208,0.4)]'
+                  : weekend
+                    ? 'text-[#ff6b4a]'
+                    : 'text-foreground/75'
+              }`}
+              aria-current={isToday ? 'date' : undefined}
+            >
+              {cell.day}
+            </span>
+          );
+        })}
+      </div>
     </motion.div>
   );
 }
@@ -671,39 +1065,39 @@ export function Dashboard() {
     [fetchOverview]
   );
 
-  /* ─── Stat cards config ─── */
+  /* ─── Stat cards néon — anneaux radiaux comme la référence ─── */
   const statCards = [
     {
-      label: 'Total interactions',
+      label: 'Interactions totales',
       value: stats?.totalInteractions ?? 0,
-      icon: Activity,
-      iconBg: 'bg-[var(--accent-primary)]/15',
-      iconColor: 'text-[var(--accent-primary)]',
-      glowClass: 'group-hover:shadow-[0_0_20px_oklch(0.78_0.14_85/12%)]',
+      target: 600,
+      gradientId: 'neon-ring-cyan',
+      gradientFrom: '#38bdf8',
+      gradientTo: '#00e5d0',
     },
     {
       label: "Aujourd'hui",
       value: stats?.todayInteractions ?? 0,
-      icon: Zap,
-      iconBg: 'bg-[#c77d5a]/15',
-      iconColor: 'text-[#c77d5a]',
-      glowClass: 'group-hover:shadow-[0_0_20px_oklch(0.65_0.18_20/12%)]',
+      target: 40,
+      gradientId: 'neon-ring-orange',
+      gradientFrom: '#fbbf24',
+      gradientTo: '#ff6b4a',
     },
     {
       label: 'Zones actives',
       value: stats?.activeZones ?? 0,
-      icon: MapPin,
-      iconBg: 'bg-[#b88a7a]/15',
-      iconColor: 'text-[#b88a7a]',
-      glowClass: 'group-hover:shadow-[0_0_20px_oklch(0.65_0.10_35/12%)]',
+      target: 8,
+      gradientId: 'neon-ring-green',
+      gradientFrom: '#2dd4bf',
+      gradientTo: '#3ee6a0',
     },
     {
-      label: 'Messages',
+      label: 'Messages non lus',
       value: unreadMessages,
-      icon: MessageSquare,
-      iconBg: 'bg-gradient-to-br from-[var(--accent-primary)]/15 to-[#c77d5a]/15',
-      iconColor: 'text-[var(--accent-primary)]',
-      glowClass: 'group-hover:shadow-[0_0_20px_oklch(0.74_0.16_55/12%)]',
+      target: 20,
+      gradientId: 'neon-ring-pink',
+      gradientFrom: '#a855f7',
+      gradientTo: '#ff4f81',
     },
   ];
 
@@ -719,7 +1113,7 @@ export function Dashboard() {
             <div
               className="absolute inset-0 rounded-2xl"
               style={{
-                background: 'linear-gradient(135deg, rgba(212,168,83,0.25) 0%, transparent 40%, transparent 60%, rgba(184,138,122,0.2) 100%)',
+                background: 'linear-gradient(135deg, rgba(168,85,247,0.16) 0%, transparent 40%, transparent 60%, rgba(0,229,208,0.10) 100%)',
                 backgroundSize: '200% 200%',
                 animation: 'gradient-shift 8s ease infinite',
               }}
@@ -761,7 +1155,7 @@ export function Dashboard() {
         </div>
       </motion.div>
 
-      {/* ═══ STATS GRID ═══ */}
+      {/* ═══ STATS GRID — anneaux néon ═══ */}
       {loading ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -771,33 +1165,27 @@ export function Dashboard() {
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {statCards.map((stat, i) => (
-            <motion.div
+            <RadialStatCard
               key={stat.label}
-              custom={delays[1] + i * 0.08}
-              variants={fadeUp}
-              initial="hidden"
-              animate="visible"
-            >
-              <ParallaxCard intensity={0.2}>
-                <motion.div
-                  variants={scaleHover as any}
-                  initial="rest"
-                  whileHover="hover"
-                  className={`group glass rounded-xl p-5 shadow-sm transition-shadow duration-500 relative ${stat.glowClass}`}
-                >
-                  <div className={`inline-flex items-center justify-center h-11 w-11 rounded-xl ${stat.iconBg}`}>
-                    <stat.icon className={`w-5 h-5 ${stat.iconColor}`} />
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-4 tracking-wide uppercase font-medium">
-                    {stat.label}
-                  </p>
-                  <p className="text-3xl font-serif font-bold mt-0.5 tracking-tight text-foreground">
-                    {stat.value.toLocaleString('fr-FR')}
-                  </p>
-                </motion.div>
-              </ParallaxCard>
-            </motion.div>
+              label={stat.label}
+              value={stat.value}
+              progress={Math.min(1, stat.value / stat.target)}
+              gradientId={stat.gradientId}
+              gradientFrom={stat.gradientFrom}
+              gradientTo={stat.gradientTo}
+              delay={delays[1] + i * 0.08}
+            />
           ))}
+        </div>
+      )}
+
+      {/* ═══ ACTIVITÉ 7 JOURS + CALENDRIER ═══ */}
+      {!loading && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2">
+            <WeeklyActivityChart activities={stats?.recentActivity ?? []} />
+          </div>
+          <NeonCalendar />
         </div>
       )}
 
@@ -822,7 +1210,7 @@ export function Dashboard() {
           <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} transition={{ duration: 0.25 }}>
             <Button
               onClick={() => setView('scan')}
-              className="w-full bg-gradient-gold text-[#0a0a12] font-semibold rounded-xl h-12 px-6 text-sm tracking-wide shadow-lg shadow-[oklch(0.78_0.14_85/15%)] hover:shadow-[oklch(0.78_0.14_85/30%)] transition-shadow duration-500"
+              className="w-full bg-gradient-gold text-[#04201c] font-semibold rounded-xl h-12 px-6 text-sm tracking-wide shadow-lg shadow-[oklch(0.82_0.13_190/15%)] hover:shadow-[oklch(0.82_0.13_190/30%)] transition-shadow duration-500"
             >
               <ScanLine className="w-4 h-4 mr-2.5" />
               Scanner un QR Code
@@ -1028,7 +1416,7 @@ export function Dashboard() {
           <div className="p-5 pb-4 border-b border-border">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-serif font-semibold tracking-tight flex items-center gap-2.5">
-                <div className="inline-flex items-center justify-center h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--accent-primary)]/15 to-[#c77d5a]/10 border border-[var(--accent-primary)]/10">
+                <div className="inline-flex items-center justify-center h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--accent-primary)]/15 to-[#ff6b4a]/10 border border-[var(--accent-primary)]/10">
                   <Sparkles className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
                 </div>
                 Conseils de la Maison
@@ -1054,7 +1442,7 @@ export function Dashboard() {
                   className="group/tip p-3 rounded-lg glass hover:bg-muted transition-colors duration-300 cursor-default"
                 >
                   <div className="flex items-start gap-3">
-                    <span className="text-lg mt-0.5 shrink-0 filter drop-shadow-[0_0_4px_oklch(0.78_0.14_85/20%)]">
+                    <span className="text-lg mt-0.5 shrink-0 filter drop-shadow-[0_0_4px_oklch(0.82_0.13_190/20%)]">
                       {tip.emoji}
                     </span>
                     <div className="min-w-0">

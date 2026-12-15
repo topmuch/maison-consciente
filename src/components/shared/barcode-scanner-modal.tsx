@@ -66,8 +66,8 @@ export default function BarcodeScannerModal({ onClose, onResult }: BarcodeScanne
           className="text-center mb-6"
         >
           <div className="flex items-center justify-center gap-2 mb-2">
-            <Camera className="w-5 h-5 text-amber-400" />
-            <h3 className="text-xl font-serif text-amber-50">Scanner le code-barres</h3>
+            <Camera className="w-5 h-5 text-cyan-400" />
+            <h3 className="text-xl font-serif text-cyan-50">Scanner le code-barres</h3>
           </div>
           <p className="text-sm text-[#64748b]">
             Pointez la caméra vers le code-barres du produit
@@ -76,7 +76,7 @@ export default function BarcodeScannerModal({ onClose, onResult }: BarcodeScanne
 
         {/* Scanner container */}
         <div className="relative w-full max-w-md mx-4">
-          <div className="rounded-2xl overflow-hidden border-2 border-amber-500/30 bg-black">
+          <div className="rounded-2xl overflow-hidden border-2 border-cyan-500/30 bg-black">
             <div
               id={containerId}
               className="w-full"
@@ -87,7 +87,7 @@ export default function BarcodeScannerModal({ onClose, onResult }: BarcodeScanne
           {/* Loading state */}
           {isStarting && !error && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/80 rounded-2xl">
-              <Loader2 className="w-8 h-8 text-amber-400 animate-spin mb-3" />
+              <Loader2 className="w-8 h-8 text-cyan-400 animate-spin mb-3" />
               <p className="text-sm text-[#64748b]">Activation de la caméra...</p>
             </div>
           )}
@@ -102,7 +102,7 @@ export default function BarcodeScannerModal({ onClose, onResult }: BarcodeScanne
               </p>
               <button
                 onClick={() => startScanning()}
-                className="mt-4 px-4 py-2 rounded-xl bg-amber-500/20 text-amber-400 text-sm hover:bg-amber-500/30 transition-colors"
+                className="mt-4 px-4 py-2 rounded-xl bg-cyan-500/20 text-cyan-400 text-sm hover:bg-cyan-500/30 transition-colors"
               >
                 Réessayer
               </button>
@@ -119,9 +119,9 @@ export default function BarcodeScannerModal({ onClose, onResult }: BarcodeScanne
               exit={{ opacity: 0 }}
               className="mt-6 flex items-center gap-3 px-5 py-3 rounded-xl glass-gold"
             >
-              <Package className="w-5 h-5 text-amber-400" />
+              <Package className="w-5 h-5 text-cyan-400" />
               <div>
-                <p className="text-sm text-amber-50 font-medium">
+                <p className="text-sm text-cyan-50 font-medium">
                   {lastResult.productName || `Code: ${lastResult.code}`}
                 </p>
                 {lastResult.brand && (
@@ -143,7 +143,7 @@ export default function BarcodeScannerModal({ onClose, onResult }: BarcodeScanne
               <motion.div
                 animate={{ scale: [1, 1.2, 1] }}
                 transition={{ duration: 1.5, repeat: Infinity }}
-                className="w-2 h-2 rounded-full bg-amber-400"
+                className="w-2 h-2 rounded-full bg-cyan-400"
               />
               <span className="text-xs text-[#64748b]">Recherche en cours...</span>
             </div>

@@ -270,10 +270,10 @@ export function ScanAnalytics({ householdId }: ScanAnalyticsProps) {
                 <Line
                   type="monotone"
                   dataKey="scans"
-                  stroke="oklch(0.78 0.14 85)"
+                  stroke="oklch(0.82 0.13 190)"
                   strokeWidth={2}
-                  dot={{ fill: 'oklch(0.78 0.14 85)', r: 3 }}
-                  activeDot={{ r: 5, fill: 'oklch(0.78 0.14 85)' }}
+                  dot={{ fill: 'oklch(0.82 0.13 190)', r: 3 }}
+                  activeDot={{ r: 5, fill: 'oklch(0.82 0.13 190)' }}
                 />
               </LineChart>
             </ResponsiveContainer>

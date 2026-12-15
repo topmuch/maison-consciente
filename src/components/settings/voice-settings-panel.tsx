@@ -223,8 +223,8 @@ export function VoiceSettingsPanel() {
     <GlassCard className="p-6 border border-white/[0.06]">
       {/* ── Header ── */}
       <div className="flex items-center gap-2.5 mb-5">
-        <div className="w-8 h-8 rounded-lg bg-amber-400/10 flex items-center justify-center">
-          <Mic className="w-4 h-4 text-amber-400" />
+        <div className="w-8 h-8 rounded-lg bg-cyan-400/10 flex items-center justify-center">
+          <Mic className="w-4 h-4 text-cyan-400" />
         </div>
         <div>
           <h2 className="font-serif font-semibold text-[#e2e8f0] text-sm">Assistant vocal</h2>
@@ -253,7 +253,7 @@ export function VoiceSettingsPanel() {
                 className={`
                   relative flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border transition-all duration-300
                   ${isSelected
-                    ? 'border-amber-400/60 shadow-[0_0_20px_rgba(251,191,36,0.15)]'
+                    ? 'border-cyan-400/60 shadow-[0_0_20px_rgba(251,191,36,0.15)]'
                     : 'border-white/[0.06] hover:border-white/[0.15] hover:bg-white/[0.03]'
                   }
                 `}
@@ -262,7 +262,7 @@ export function VoiceSettingsPanel() {
                 } : {}}
               >
                 <span className={`text-sm font-semibold transition-colors duration-300 ${
-                  isSelected ? 'text-amber-400' : 'text-[#94a3b8]'
+                  isSelected ? 'text-cyan-400' : 'text-[#94a3b8]'
                 }`}>
                   {name}
                 </span>
@@ -272,7 +272,7 @@ export function VoiceSettingsPanel() {
                     animate={{ scale: 1 }}
                     transition={{ type: 'spring', stiffness: 400, damping: 20 }}
                   >
-                    <Check className="w-3.5 h-3.5 text-amber-400" />
+                    <Check className="w-3.5 h-3.5 text-cyan-400" />
                   </motion.div>
                 )}
               </motion.button>
@@ -288,8 +288,8 @@ export function VoiceSettingsPanel() {
          ═══════════════════════════════════════════════════ */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-400/10 flex items-center justify-center">
-            <Mic className="w-4 h-4 text-amber-400" />
+          <div className="w-9 h-9 rounded-xl bg-cyan-400/10 flex items-center justify-center">
+            <Mic className="w-4 h-4 text-cyan-400" />
           </div>
           <div>
             <p className="text-sm font-medium text-[#e2e8f0]">
@@ -303,7 +303,7 @@ export function VoiceSettingsPanel() {
         <Switch
           checked={settings.wakeWordEnabled}
           onCheckedChange={handleToggleWakeWord}
-          className="data-[state=checked]:bg-amber-400 data-[state=unchecked]:bg-white/[0.08]"
+          className="data-[state=checked]:bg-cyan-400 data-[state=unchecked]:bg-white/[0.08]"
         />
       </div>
 
@@ -313,7 +313,7 @@ export function VoiceSettingsPanel() {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="text-[10px] text-amber-400/50 ml-12 mb-4 leading-relaxed"
+            className="text-[10px] text-cyan-400/50 ml-12 mb-4 leading-relaxed"
           >
             La détection du mot-clé est désactivée. Vous devrez cliquer sur le microphone pour parler.
           </motion.p>
@@ -413,9 +413,9 @@ export function VoiceSettingsPanel() {
         className="
           w-full flex items-center justify-center gap-2
           h-11 min-h-[44px]
-          bg-amber-400/5 border-amber-400/15
-          hover:bg-amber-400/10 hover:border-amber-400/25
-          text-amber-400 font-medium text-sm
+          bg-cyan-400/5 border-cyan-400/15
+          hover:bg-cyan-400/10 hover:border-cyan-400/25
+          text-cyan-400 font-medium text-sm
           transition-all duration-300
           rounded-xl
         "
@@ -445,7 +445,7 @@ export function VoiceSettingsPanel() {
           animate={{ opacity: 1, y: 0 }}
           className="mt-3 flex items-center justify-center gap-2"
         >
-          <Badge className="bg-amber-400/10 text-amber-400 border-0 text-[10px] px-2 py-0.5">
+          <Badge className="bg-cyan-400/10 text-cyan-400 border-0 text-[10px] px-2 py-0.5">
             <Loader2 className="w-3 h-3 mr-1 animate-spin" />
             Sauvegarde en cours…
           </Badge>

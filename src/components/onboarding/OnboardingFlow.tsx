@@ -130,7 +130,7 @@ function ProgressDots({ current, total }: { current: number; total: number }) {
           animate={{
             width: i <= current ? 24 : 8,
             height: 8,
-            backgroundColor: i <= current ? '#d4a853' : 'rgba(255, 255, 255, 0.12)',
+            backgroundColor: i <= current ? '#00e5d0' : 'rgba(255, 255, 255, 0.12)',
           }}
           transition={{ duration: 0.3, ease: 'easeInOut' }}
         />
@@ -305,7 +305,7 @@ export function OnboardingFlow({
           <Button
             onClick={step === TOTAL_STEPS - 1 ? handleComplete : goNext}
             disabled={!canProceed() || isSubmitting}
-            className="h-11 px-6 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-semibold text-sm border-0 transition-all duration-300 shadow-lg shadow-amber-500/20 disabled:opacity-40"
+            className="h-11 px-6 rounded-xl bg-gradient-to-r from-cyan-500 to-cyan-400 hover:from-cyan-400 hover:to-cyan-300 text-slate-950 font-semibold text-sm border-0 transition-all duration-300 shadow-lg shadow-cyan-500/20 disabled:opacity-40"
           >
             <span className="flex items-center gap-2">
               {isSubmitting ? (
@@ -340,7 +340,7 @@ export function OnboardingFlow({
         transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
         className="mx-auto mb-2"
       >
-        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/30">
+        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-cyan-400 to-cyan-600 flex items-center justify-center shadow-lg shadow-cyan-500/30">
           <span className="text-3xl font-bold text-slate-950 font-serif">M</span>
         </div>
       </motion.div>
@@ -389,9 +389,9 @@ export function OnboardingFlow({
         initial={{ opacity: 0, scale: 0.5, y: -10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/20"
+        className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-500/10 border border-cyan-500/20"
       >
-        <Home className="w-7 h-7 text-amber-500" />
+        <Home className="w-7 h-7 text-cyan-500" />
       </motion.div>
 
       <motion.div variants={fadeUp} custom={0.15} initial="hidden" animate="visible">
@@ -410,7 +410,7 @@ export function OnboardingFlow({
           placeholder="Mon appartement, Villa Azur..."
           value={householdName}
           onChange={(e) => setHouseholdName(e.target.value)}
-          className="h-11 rounded-xl bg-white/5 border-white/10 text-white placeholder:text-slate-600 focus:border-amber-500/40 focus:ring-amber-500/20 transition-all duration-300"
+          className="h-11 rounded-xl bg-white/5 border-white/10 text-white placeholder:text-slate-600 focus:border-cyan-500/40 focus:ring-cyan-500/20 transition-all duration-300"
           autoFocus
         />
       </motion.div>
@@ -439,7 +439,7 @@ export function OnboardingFlow({
         <p className="text-sm text-slate-400 leading-relaxed">
           Choisissez les fonctionnalités qui vous intéressent
         </p>
-        <p className="text-xs text-amber-500/70 mt-2 font-medium">
+        <p className="text-xs text-cyan-500/70 mt-2 font-medium">
           {selectedModules.size}/6 modules sélectionnés
         </p>
       </motion.div>
@@ -458,7 +458,7 @@ export function OnboardingFlow({
               className={cn(
                 'flex flex-col items-start gap-2 p-4 rounded-xl border text-left transition-all duration-300',
                 isSelected
-                  ? 'border-amber-500/50 bg-amber-500/10 shadow-lg shadow-amber-500/10'
+                  ? 'border-cyan-500/50 bg-cyan-500/10 shadow-lg shadow-cyan-500/10'
                   : 'border-white/[0.08] bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05]'
               )}
             >
@@ -469,7 +469,7 @@ export function OnboardingFlow({
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ type: 'spring', stiffness: 400, damping: 15 }}
-                    className="w-5 h-5 rounded-full bg-amber-500 flex items-center justify-center"
+                    className="w-5 h-5 rounded-full bg-cyan-500 flex items-center justify-center"
                   >
                     <Check className="w-3 h-3 text-slate-950" />
                   </motion.div>
@@ -478,7 +478,7 @@ export function OnboardingFlow({
               <div>
                 <p className={cn(
                   'text-sm font-medium leading-tight',
-                  isSelected ? 'text-amber-300' : 'text-slate-300'
+                  isSelected ? 'text-cyan-300' : 'text-slate-300'
                 )}>
                   {mod.label}
                 </p>
@@ -493,7 +493,7 @@ export function OnboardingFlow({
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="text-xs text-amber-500/70"
+          className="text-xs text-cyan-500/70"
         >
           Sélectionnez au moins 1 module pour continuer
         </motion.p>
@@ -512,10 +512,10 @@ export function OnboardingFlow({
         initial={{ opacity: 0, scale: 0.5, y: -10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/20"
+        className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-500/10 border border-cyan-500/20"
       >
         {pushEnabled ? (
-          <Bell className="w-7 h-7 text-amber-500" />
+          <Bell className="w-7 h-7 text-cyan-500" />
         ) : (
           <BellOff className="w-7 h-7 text-slate-500" />
         )}
@@ -557,7 +557,7 @@ export function OnboardingFlow({
         <Switch
           checked={pushEnabled}
           onCheckedChange={handlePushToggle}
-          className="data-[state=checked]:bg-amber-500 data-[state=unchecked]:bg-white/[0.08] scale-110"
+          className="data-[state=checked]:bg-cyan-500 data-[state=unchecked]:bg-white/[0.08] scale-110"
         />
       </motion.div>
 
@@ -697,7 +697,7 @@ export function OnboardingFlow({
           'Le bouton SOS est accessible depuis l\'écran d\'accueil',
         ].map((tip, i) => (
           <div key={i} className="flex items-start gap-2">
-            <ShieldAlert className="w-3.5 h-3.5 text-amber-500/60 mt-0.5 shrink-0" />
+            <ShieldAlert className="w-3.5 h-3.5 text-cyan-500/60 mt-0.5 shrink-0" />
             <p className="text-xs text-slate-400 leading-relaxed">{tip}</p>
           </div>
         ))}
@@ -734,7 +734,7 @@ export function OnboardingFlow({
               className={cn(
                 'relative rounded-xl overflow-hidden border transition-all duration-300',
                 selectedTemplate === t.slug
-                  ? 'border-amber-500/50 shadow-lg shadow-amber-500/10 scale-[1.02]'
+                  ? 'border-cyan-500/50 shadow-lg shadow-cyan-500/10 scale-[1.02]'
                   : 'border-white/[0.08] hover:border-white/20'
               )}
             >
@@ -752,7 +752,7 @@ export function OnboardingFlow({
                       initial={{ scale: 0 }}
                       animate={{ scale: 1 }}
                       transition={{ type: 'spring', stiffness: 400, damping: 15 }}
-                      className="w-4 h-4 rounded-full bg-amber-500 flex items-center justify-center"
+                      className="w-4 h-4 rounded-full bg-cyan-500 flex items-center justify-center"
                     >
                       <Check className="w-2.5 h-2.5 text-slate-950" />
                     </motion.div>
@@ -777,13 +777,13 @@ export function OnboardingFlow({
               className={cn(
                 'flex flex-col items-center gap-1 p-3 rounded-xl border transition-all duration-300',
                 assistantName === opt.name
-                  ? 'border-amber-500/50 bg-amber-500/10'
+                  ? 'border-cyan-500/50 bg-cyan-500/10'
                   : 'border-white/[0.08] bg-white/[0.03] hover:border-white/20'
               )}
             >
               <span className={cn(
                 'text-sm font-semibold',
-                assistantName === opt.name ? 'text-amber-400' : 'text-slate-300'
+                assistantName === opt.name ? 'text-cyan-400' : 'text-slate-300'
               )}>
                 {opt.name}
               </span>
@@ -805,7 +805,7 @@ export function OnboardingFlow({
       {/* Ambient glow */}
       <div
         className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full pointer-events-none opacity-[0.06]"
-        style={{ background: 'radial-gradient(circle, #d4a853 0%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, #00e5d0 0%, transparent 70%)' }}
       />
 
       <motion.div

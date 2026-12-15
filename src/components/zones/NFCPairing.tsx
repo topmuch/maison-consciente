@@ -280,7 +280,7 @@ export function NFCPairing({ zones, onPaired }: NFCPairingProps) {
                 whileTap={{ scale: 0.98 }}
                 onClick={startPairing}
                 disabled={!selectedZoneId}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-gold text-[#0a0a12] text-sm font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all disabled:opacity-50"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-gold text-[#04201c] text-sm font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all disabled:opacity-50"
               >
                 Suivant
                 <ArrowRight className="w-4 h-4" />
@@ -350,7 +350,7 @@ export function NFCPairing({ zones, onPaired }: NFCPairingProps) {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={reset}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-gold text-[#0a0a12] text-sm font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all mt-2"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-gold text-[#04201c] text-sm font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all mt-2"
             >
               <RefreshCw className="w-4 h-4" />
               Associer un autre tag

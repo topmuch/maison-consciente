@@ -16,13 +16,13 @@ import {
   Sun,
   Moon,
   Menu,
-  LogOut,
   ChevronRight,
   Home,
   Sparkles,
   Crown,
   CreditCard,
   Brain,
+  MessageSquare,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,6 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-  SheetClose,
 } from '@/components/ui/sheet';
 import { Separator } from '@/components/ui/separator';
 import { TemplateProvider } from '@/components/themes/TemplateProvider';
@@ -41,12 +40,15 @@ import { SessionSync } from '@/components/auth/session-sync';
 import { cn } from '@/lib/utils';
 
 /* ═══════════════════════════════════════════════════════
-   MAELLIS — Dashboard Client Shell
+   MAELLIS — Neon Dashboard Shell
 
    Client wrapper providing TemplateProvider, sidebar,
-   header with dark mode toggle, and responsive layout.
+   header with dark/light mode toggle, breadcrumb and
+   responsive layout.
 
-   Theme: warm amber/gold luxury palette with semantic tokens.
+   Design: neon purple dashboard — deep violet surfaces,
+   electric cyan brand, coral/orange active states, with
+   full light & dark mode support.
    ═══════════════════════════════════════════════════════ */
 
 /* ─── Types ─── */
@@ -100,6 +102,15 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
+function getBreadcrumbLabel(pathname: string): string {
+  if (pathname === '/dashboard') return 'Accueil';
+  if (pathname.startsWith('/dashboard/widgets')) return 'Widgets';
+  if (pathname.startsWith('/dashboard/settings')) return 'Paramètres';
+  if (pathname.startsWith('/dashboard/family')) return 'Famille';
+  if (pathname.startsWith('/dashboard/admin')) return 'Superadmin';
+  return 'Accueil';
+}
+
 /* ─── Theme Toggle Button ─── */
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -116,7 +127,7 @@ function ThemeToggle() {
       <Button
         variant="ghost"
         size="icon"
-        className="h-9 w-9 rounded-lg text-muted-foreground hover:bg-muted"
+        className="h-9 w-9 rounded-full text-muted-foreground hover:bg-muted"
       >
         <Sun className="h-4 w-4" />
       </Button>
@@ -128,8 +139,9 @@ function ThemeToggle() {
       variant="ghost"
       size="icon"
       onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-      className="h-9 w-9 rounded-lg text-muted-foreground hover:bg-muted transition-colors"
+      className="h-9 w-9 rounded-full text-muted-foreground hover:text-[#00e5d0] hover:bg-[#00e5d0]/10 transition-colors"
       title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+      aria-label={theme === 'dark' ? 'Activer le mode clair' : 'Activer le mode sombre'}
     >
       {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </Button>
@@ -149,7 +161,12 @@ function SidebarNav({
   const showSettingsSubNav = pathname.startsWith('/dashboard/settings');
 
   return (
-    <nav className="flex flex-col gap-1 px-3">
+    <nav className="flex flex-col gap-1 px-3" aria-label="Navigation principale">
+      {/* Section label — style "PROJECTS" de la référence */}
+      <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold tracking-[0.22em] text-white/30 uppercase select-none">
+        Navigation
+      </p>
+
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
         const active = isActive(pathname, item.href);
@@ -159,23 +176,27 @@ function SidebarNav({
             <Link
               href={item.href}
               onClick={onItemClick}
+              aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150',
+                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
                 active
-                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground dark:text-muted-foreground dark:hover:bg-muted dark:hover:text-foreground'
+                  ? 'neon-nav-active'
+                  : 'text-[#c9bce4] hover:text-white hover:bg-[rgba(255,255,255,0.07)]'
               )}
             >
-              <Icon className={cn('h-5 w-5 shrink-0', active && 'text-amber-700 dark:text-amber-300')} />
+              <Icon
+                className={cn(
+                  'h-5 w-5 shrink-0 transition-colors duration-200',
+                  active ? 'text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.4)]' : 'text-[#9d8ec4] group-hover:text-white'
+                )}
+              />
               <span>{item.label}</span>
-              {active && (
-                <ChevronRight className="ml-auto h-4 w-4 text-amber-700 dark:text-amber-300" />
-              )}
+              {active && <ChevronRight className="ml-auto h-4 w-4 text-white/90" />}
             </Link>
 
             {/* Settings sub-navigation */}
             {item.href === '/dashboard/settings' && showSettingsSubNav && (
-              <div className="ml-8 mt-1 flex flex-col gap-0.5 border-l-2 border-border pl-3">
+              <div className="ml-8 mt-1 flex flex-col gap-0.5 border-l-2 border-white/10 pl-3">
                 {SETTINGS_SUB_ITEMS.map((sub) => {
                   const subActive = pathname === sub.href;
                   return (
@@ -186,8 +207,8 @@ function SidebarNav({
                       className={cn(
                         'px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150',
                         subActive
-                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground dark:text-muted-foreground dark:hover:bg-muted dark:hover:text-foreground'
+                          ? 'text-[#00e5d0] bg-[#00e5d0]/10'
+                          : 'text-[#c9bce4]/70 hover:text-[#00e5d0] hover:bg-[rgba(255,255,255,0.05)]'
                       )}
                     >
                       {sub.label}
@@ -203,24 +224,31 @@ function SidebarNav({
       {/* Admin — only for superadmin */}
       {userRole === 'superadmin' && (
         <>
-          <Separator className="my-2 bg-border" />
+          <p className="px-3 pt-4 pb-1.5 text-[10px] font-bold tracking-[0.22em] text-white/30 uppercase select-none">
+            Administration
+          </p>
           <Link
             href="/dashboard/admin"
             onClick={onItemClick}
             className={cn(
-              'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150',
+              'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
               isActive(pathname, '/dashboard/admin')
-                ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground dark:text-muted-foreground dark:hover:bg-muted dark:hover:text-foreground'
+                ? 'neon-nav-active'
+                : 'text-[#c9bce4] hover:text-white hover:bg-[rgba(255,255,255,0.07)]'
             )}
           >
-            <Crown className={cn('h-5 w-5 shrink-0', isActive(pathname, '/dashboard/admin') && 'text-amber-600 dark:text-amber-400')} />
+            <Crown
+              className={cn(
+                'h-5 w-5 shrink-0',
+                isActive(pathname, '/dashboard/admin') ? 'text-white' : 'text-[#fbbf24]'
+              )}
+            />
             <span>Superadmin</span>
           </Link>
 
           {/* Admin sub-navigation — shown when on admin page */}
           {isActive(pathname, '/dashboard/admin') && (
-            <div className="ml-8 mt-1 flex flex-col gap-0.5 border-l-2 border-amber-500/30 pl-3">
+            <div className="ml-8 mt-1 flex flex-col gap-0.5 border-l-2 border-white/10 pl-3">
               {ADMIN_SUB_ITEMS.map((sub) => {
                 const SubIcon = sub.icon;
                 return (
@@ -230,7 +258,7 @@ function SidebarNav({
                     onClick={onItemClick}
                     className={cn(
                       'flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150',
-                      'text-amber-600/70 dark:text-amber-400/70 hover:bg-amber-50 dark:hover:bg-amber-900/20 hover:text-amber-700 dark:hover:text-amber-300'
+                      'text-[#c9bce4]/70 hover:text-[#00e5d0] hover:bg-[rgba(255,255,255,0.05)]'
                     )}
                   >
                     <SubIcon className="h-3 w-3" />
@@ -266,61 +294,54 @@ function SidebarContent({
 
   return (
     <div className="flex flex-col h-full">
-      {/* Gold accent line */}
-      <div className="h-1 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500" />
+      {/* Néon multi-color accent line */}
+      <div className="h-1 bg-gradient-to-r from-[#00e5d0] via-[#a855f7] to-[#ff6b4a]" />
 
-      {/* Brand header */}
+      {/* Brand header — cyan glow comme le logo de la référence */}
       <div className="px-4 pt-5 pb-3 flex items-center gap-2.5">
-        <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-white">
-          <Sparkles className="h-4 w-4" />
+        <div className="flex items-center justify-center h-9 w-9 rounded-xl bg-gradient-to-br from-[#00e5d0]/15 to-[#a855f7]/15 border border-[#00e5d0]/30">
+          <Sparkles className="h-4 w-4 text-[#00e5d0] drop-shadow-[0_0_6px_rgba(0,229,208,0.7)]" />
         </div>
         <div>
-          <h1 className="text-sm font-bold tracking-wide text-foreground">MAELLIS</h1>
-          <p className="text-[10px] text-muted-foreground tracking-widest uppercase">Maison Consciente</p>
+          <h1 className="text-sm font-bold tracking-[0.18em] text-[#00e5d0] drop-shadow-[0_0_10px_rgba(0,229,208,0.45)]">
+            MAELLIS
+          </h1>
+          <p className="text-[10px] text-white/40 tracking-widest uppercase">Maison Consciente</p>
         </div>
       </div>
 
       {/* User Profile Section */}
       <div className="px-4 py-3">
-        <div className="flex items-center gap-3">
-          <Avatar className="h-10 w-10">
+        <div className="flex items-center gap-3 rounded-xl bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.08)] px-3 py-2.5">
+          <Avatar className="h-10 w-10 ring-2 ring-[#00e5d0]/30">
             {userAvatar && <AvatarImage src={userAvatar} alt={userName} />}
-            <AvatarFallback className="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-sm font-semibold">
+            <AvatarFallback className="bg-gradient-to-br from-[#00e5d0]/20 to-[#a855f7]/20 text-[#00e5d0] text-sm font-semibold">
               {initials}
             </AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-foreground truncate">
-              {userName}
-            </p>
-            <p className="text-xs text-muted-foreground truncate">
-              {userRole || householdName}
-            </p>
+            <p className="text-sm font-semibold text-white truncate">{userName}</p>
+            <p className="text-xs text-[#00e5d0]/70 truncate">{userRole || householdName}</p>
           </div>
         </div>
       </div>
 
-      <Separator className="bg-border" />
-
       {/* Household indicator */}
-      <div className="px-4 py-3">
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted">
-          <Home className="h-4 w-4 text-muted-foreground" />
-          <span className="text-xs text-muted-foreground truncate">
-            {householdName}
-          </span>
+      <div className="px-4 pb-3">
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.07)]">
+          <Home className="h-3.5 w-3.5 text-[#00e5d0]/70 shrink-0" />
+          <span className="text-xs text-white/60 truncate">{householdName}</span>
         </div>
       </div>
 
       {/* Navigation */}
-      <div className="flex-1 overflow-y-auto px-1 py-2">
+      <div className="flex-1 overflow-y-auto px-1 py-2 scrollbar-luxe">
         <SidebarNav pathname={pathname} onItemClick={onItemClick} userRole={userRole} />
       </div>
 
       {/* Footer */}
-      <Separator className="bg-border" />
-      <div className="px-4 py-3">
-        <p className="text-[10px] text-muted-foreground text-center">
+      <div className="px-4 py-3 border-t border-[rgba(255,255,255,0.08)]">
+        <p className="text-[10px] text-white/30 text-center">
           Maellis &copy; {new Date().getFullYear()}
         </p>
       </div>
@@ -340,9 +361,22 @@ export function DashboardClientShell({
   initialTemplateSlug,
 }: DashboardShellProps) {
   const pathname = usePathname();
+  const { setTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const initials = getInitials(userName);
   const { setAuth, isAuthenticated } = useAuthStore();
+
+  // Neon dashboard opens in dark mode by default (like the reference design),
+  // unless the visitor already chose an explicit theme.
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem('theme')) {
+        setTheme('dark');
+      }
+    } catch {
+      // localStorage unavailable — keep current theme
+    }
+  }, []);
 
   // Propagate server-side auth data to client store on mount
   useEffect(() => {
@@ -359,12 +393,16 @@ export function DashboardClientShell({
     }
   }, []); // Set server-side auth on mount
 
+  const breadcrumbLabel = getBreadcrumbLabel(pathname);
+
   return (
     <TemplateProvider initialSlug={initialTemplateSlug}>
       <SessionSync />
-      <div className="flex h-screen overflow-hidden bg-muted/50 transition-colors duration-200">
+      <div className="theme-neon flex h-screen overflow-hidden neon-bg transition-colors duration-200">
         {/* ─── Desktop Sidebar (hidden on mobile) ─── */}
-        <aside className="hidden lg:flex lg:w-[260px] lg:flex-col lg:fixed lg:inset-y-0 border-r border-border bg-card transition-colors duration-200">
+        <aside
+          className="hidden lg:flex lg:w-[260px] lg:flex-col lg:fixed lg:inset-y-0 neon-sidebar border-r border-[#a855f7]/20 shadow-[2px_0_30px_rgba(0,0,0,0.35)] transition-colors duration-200 z-40"
+        >
           <SidebarContent
             userName={userName}
             userRole={userRole}
@@ -374,46 +412,63 @@ export function DashboardClientShell({
           />
         </aside>
 
-        {/* ─── Mobile Sidebar (Sheet) ─── */}
-        <div className="lg:hidden">
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetContent side="left" className="w-[280px] p-0 bg-card transition-colors duration-200">
-              <SheetHeader className="sr-only">
-                <SheetTitle>Navigation</SheetTitle>
-              </SheetHeader>
-              <SidebarContent
-                userName={userName}
-                userRole={userRole}
-                userAvatar={userAvatar}
-                householdName={householdName}
-                pathname={pathname}
-                onItemClick={() => setMobileOpen(false)}
-              />
-            </SheetContent>
-          </Sheet>
-        </div>
+        {/* ─── Mobile Sidebar (Sheet) — trigger lives in the header ─── */}
+        <div className="lg:hidden" />
 
         {/* ─── Main Area ─── */}
         <div className="flex-1 flex flex-col lg:pl-[260px] min-w-0">
           {/* ─── Top Header Bar ─── */}
-          <header className="sticky top-0 z-30 flex items-center gap-3 h-16 px-4 sm:px-6 border-b border-border bg-card transition-colors duration-200">
-            {/* Mobile hamburger */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden h-9 w-9 rounded-lg text-muted-foreground hover:bg-muted"
-              onClick={() => setMobileOpen(true)}
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
+          <header className="sticky top-0 z-30 flex items-center gap-3 h-16 px-4 sm:px-6 border-b border-border bg-background/70 backdrop-blur-xl transition-colors duration-200">
+            {/* Mobile hamburger trigger (hidden lg+) — positioned in flow */}
+            <div className="lg:hidden">
+              <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+                <SheetTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9 rounded-full text-muted-foreground hover:bg-muted"
+                    aria-label="Ouvrir la navigation"
+                  >
+                    <Menu className="h-5 w-5" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent
+                  side="left"
+                  className="w-[280px] p-0 neon-sidebar border-r border-[#a855f7]/20 transition-colors duration-200"
+                >
+                  <SheetHeader className="sr-only">
+                    <SheetTitle>Navigation</SheetTitle>
+                  </SheetHeader>
+                  <SidebarContent
+                    userName={userName}
+                    userRole={userRole}
+                    userAvatar={userAvatar}
+                    householdName={householdName}
+                    pathname={pathname}
+                    onItemClick={() => setMobileOpen(false)}
+                  />
+                </SheetContent>
+              </Sheet>
+            </div>
 
-            {/* Search */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Rechercher..."
-                className="pl-9 h-9 bg-muted border-border text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-primary focus-visible:border-primary transition-colors"
-              />
+            {/* Néon search pill — dégradé violet avec bouton cyan */}
+            <div className="relative flex-1 max-w-md ml-11 lg:ml-0">
+              <div className="neon-search flex items-center rounded-full h-10 pl-4 pr-1.5 transition-all duration-300">
+                <Search className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                <Input
+                  type="search"
+                  placeholder="Rechercher..."
+                  aria-label="Rechercher"
+                  className="flex-1 h-10 bg-transparent border-0 shadow-none text-sm text-foreground placeholder:text-muted-foreground/70 focus-visible:ring-0 focus-visible:shadow-none px-2.5 rounded-full"
+                />
+                <button
+                  type="button"
+                  aria-label="Lancer la recherche"
+                  className="flex items-center justify-center h-7 w-7 rounded-full bg-[#00e5d0]/15 text-[#00e5d0] hover:bg-[#00e5d0]/25 hover:shadow-[0_0_10px_rgba(0,229,208,0.4)] transition-all duration-200 shrink-0"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             {/* Right actions */}
@@ -421,41 +476,86 @@ export function DashboardClientShell({
               {/* Theme Toggle */}
               <ThemeToggle />
 
-              {/* Notifications */}
+              {/* Messages — orange dot */}
               <Button
                 variant="ghost"
                 size="icon"
-                className="relative h-9 w-9 rounded-lg text-muted-foreground hover:bg-muted transition-colors"
+                className="relative h-9 w-9 rounded-full text-muted-foreground hover:text-[#ff6b4a] hover:bg-[#ff6b4a]/10 transition-colors"
+                aria-label="Messages du foyer"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#ff6b4a] shadow-[0_0_6px_rgba(255,107,74,0.8)]" />
+              </Button>
+
+              {/* Notifications — pink dot */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative h-9 w-9 rounded-full text-muted-foreground hover:text-[#ff4f81] hover:bg-[#ff4f81]/10 transition-colors"
+                aria-label="Notifications"
               >
                 <Bell className="h-4 w-4" />
-                {/* Notification dot */}
-                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white dark:ring-card" />
+                <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#ff4f81] shadow-[0_0_6px_rgba(255,79,129,0.8)]" />
+              </Button>
+
+              {/* Settings — green dot */}
+              <Button
+                variant="ghost"
+                size="icon"
+                asChild
+                className="relative h-9 w-9 rounded-full text-muted-foreground hover:text-[#3ee6a0] hover:bg-[#3ee6a0]/10 transition-colors"
+              >
+                <Link href="/dashboard/settings" aria-label="Paramètres">
+                  <Settings className="h-4 w-4" />
+                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#3ee6a0] shadow-[0_0_6px_rgba(62,230,160,0.8)]" />
+                </Link>
               </Button>
 
               {/* Separator */}
               <Separator orientation="vertical" className="mx-1 h-6 bg-border" />
 
-              {/* User Avatar Dropdown */}
-              <Avatar className="h-8 w-8 cursor-pointer ring-2 ring-transparent hover:ring-border transition-all">
-                {userAvatar && <AvatarImage src={userAvatar} alt={userName} />}
-                <AvatarFallback className="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-xs font-semibold">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
+              {/* User Avatar with green presence dot */}
+              <div className="relative">
+                <Avatar
+                  className="h-9 w-9 cursor-pointer ring-2 ring-[#00e5d0]/30 hover:ring-[#00e5d0]/60 transition-all"
+                  aria-label={`Profil de ${userName}`}
+                >
+                  {userAvatar && <AvatarImage src={userAvatar} alt={userName} />}
+                  <AvatarFallback className="bg-gradient-to-br from-[#00e5d0]/20 to-[#a855f7]/20 text-[#00e5d0] text-xs font-semibold">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                <span
+                  className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[#3ee6a0] ring-2 ring-background shadow-[0_0_8px_rgba(62,230,160,0.9)]"
+                  title="En ligne"
+                />
+              </div>
             </div>
           </header>
 
           {/* ─── Content Area ─── */}
-          <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-muted/30 transition-colors duration-200">
-            <div className="max-w-7xl mx-auto">
+          <main className="flex-1 overflow-y-auto neon-bg transition-colors duration-200">
+            <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+              {/* Breadcrumb — "DASHBOARD / ACCUEIL" comme la référence */}
+              <nav
+                aria-label="Fil d'Ariane"
+                className="flex items-center gap-2 mb-5 text-[11px] font-bold tracking-[0.2em] uppercase"
+              >
+                <span className="text-[#ff6b4a]">Dashboard</span>
+                <span className="text-muted-foreground/50 font-normal" aria-hidden="true">/</span>
+                <span className="text-foreground">{breadcrumbLabel}</span>
+              </nav>
+
               {children}
             </div>
 
             {/* Footer inside main content area */}
-            <footer className="mt-8 pt-4 border-t border-border transition-colors">
-              <p className="text-center text-xs text-muted-foreground">
-                Maellis — Maison Consciente &copy; {new Date().getFullYear()}
-              </p>
+            <footer className="px-4 sm:px-6 lg:px-8 pb-8">
+              <div className="max-w-7xl mx-auto mt-6 pt-4 border-t border-border">
+                <p className="text-center text-xs text-muted-foreground">
+                  Maellis — Maison Consciente &copy; {new Date().getFullYear()}
+                </p>
+              </div>
             </footer>
           </main>
         </div>

@@ -379,8 +379,8 @@ export function SettingsPage() {
             {/* Section header */}
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#c77d5a]/10 flex items-center justify-center">
-                  <Home className="w-4 h-4 text-[#c77d5a]" />
+                <div className="w-8 h-8 rounded-lg bg-[#ff6b4a]/10 flex items-center justify-center">
+                  <Home className="w-4 h-4 text-[#ff6b4a]" />
                 </div>
                 <div>
                   <h2 className="font-serif font-semibold text-[#e2e8f0] text-sm">Mon foyer</h2>
@@ -484,7 +484,7 @@ export function SettingsPage() {
                   variant="outline"
                   onClick={handleGenerateInvite}
                   disabled={generatingInvite}
-                  className="border-[var(--accent-primary)]/25 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/10 hover:border-[var(--accent-primary)]/40 hover:shadow-[0_0_12px_rgba(212,168,83,0.1)] transition-all duration-300"
+                  className="border-[var(--accent-primary)]/25 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/10 hover:border-[var(--accent-primary)]/40 hover:shadow-[0_0_12px_rgba(0,229,208,0.1)] transition-all duration-300"
                 >
                   {generatingInvite ? (
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -778,7 +778,7 @@ export function SettingsPage() {
                       className={`
                         flex flex-col items-center gap-2.5 p-4 rounded-xl border transition-all duration-300
                         ${isSelected
-                          ? 'border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/10 shadow-[0_0_16px_rgba(212,168,83,0.15)]'
+                          ? 'border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/10 shadow-[0_0_16px_rgba(0,229,208,0.15)]'
                           : 'border-white/[0.06] hover:border-white/[0.15] hover:bg-white/[0.03]'
                         }
                       `}
@@ -955,9 +955,9 @@ export function SettingsPage() {
             <Button
               onClick={handleSaveHouseholdName}
               disabled={savingHousehold || !newHouseholdName.trim()}
-              className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_16px_rgba(212,168,83,0.2)] hover:shadow-[0_0_24px_rgba(212,168,83,0.3)] transition-all duration-400 disabled:opacity-50"
+              className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_rgba(0,229,208,0.2)] hover:shadow-[0_0_24px_rgba(0,229,208,0.3)] transition-all duration-400 disabled:opacity-50"
             >
-              {savingHousehold && <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#0a0a12]" />}
+              {savingHousehold && <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#04201c]" />}
               Enregistrer
             </Button>
           </DialogFooter>

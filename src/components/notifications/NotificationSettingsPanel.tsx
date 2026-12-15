@@ -434,7 +434,7 @@ export function NotificationSettingsPanel() {
           initial="hidden"
           animate="visible"
           custom={0.5}
-          className="rounded-xl border border-border p-4 mb-5 bg-gradient-to-r from-[var(--accent-primary, #d4a853)]/5 to-transparent"
+          className="rounded-xl border border-border p-4 mb-5 bg-gradient-to-r from-[var(--accent-primary, #00e5d0)]/5 to-transparent"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -474,7 +474,7 @@ export function NotificationSettingsPanel() {
                     else toast.error('Impossible d\'activer les notifications');
                   }}
                   disabled={pushSubscribing}
-                  className="bg-gradient-to-r from-[var(--accent-primary, #d4a853)] to-[var(--accent-primary, #d4a853)]/80 text-[#0a0a12] font-semibold text-xs shadow-[0_0_12px_rgba(212,168,83,0.2)] hover:shadow-[0_0_20px_rgba(212,168,83,0.3)] transition-all duration-300 disabled:opacity-50"
+                  className="bg-gradient-to-r from-[var(--accent-primary, #00e5d0)] to-[var(--accent-primary, #00e5d0)]/80 text-[#04201c] font-semibold text-xs shadow-[0_0_12px_rgba(0,229,208,0.2)] hover:shadow-[0_0_20px_rgba(0,229,208,0.3)] transition-all duration-300 disabled:opacity-50"
                 >
                   {pushSubscribing
                     ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
@@ -529,26 +529,29 @@ export function NotificationSettingsPanel() {
                 custom={idx + 1}
                 className="rounded-xl border border-border overflow-hidden transition-colors duration-300 hover:border-border"
               >
-                {/* Category header row */}
-                <button
-                  type="button"
-                  onClick={() => toggleExpanded(cat.key)}
-                  className="w-full flex items-center gap-3 p-3 hover:bg-muted/20 transition-colors duration-200"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-[var(--accent-primary)]/10 flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4 text-[var(--accent-primary)]" />
-                  </div>
-                  <div className="flex-1 text-left min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-foreground">
-                        {cat.emoji} {cat.label}
-                      </span>
-                      <span className="text-[9px] font-mono text-[var(--accent-primary)]/60 bg-[var(--accent-primary)]/5 px-1.5 py-0.5 rounded-full">
-                        {enabledInCat}/{cat.items.length}
-                      </span>
+                {/* Category header row — div (pas <button>) car il contient un Switch */}
+                <div className="w-full flex items-center gap-3 p-3 hover:bg-muted/20 transition-colors duration-200">
+                  <button
+                    type="button"
+                    onClick={() => toggleExpanded(cat.key)}
+                    aria-expanded={isExpanded}
+                    className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-[var(--accent-primary)]/10 flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4 text-[var(--accent-primary)]" />
                     </div>
-                    <p className="text-[10px] text-muted-foreground truncate">{cat.description}</p>
-                  </div>
+                    <div className="flex-1 text-left min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium text-foreground">
+                          {cat.emoji} {cat.label}
+                        </span>
+                        <span className="text-[9px] font-mono text-[var(--accent-primary)]/60 bg-[var(--accent-primary)]/5 px-1.5 py-0.5 rounded-full">
+                          {enabledInCat}/{cat.items.length}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-muted-foreground truncate">{cat.description}</p>
+                    </div>
+                  </button>
                   {/* Category toggle (all on/off) */}
                   <div
                     className="shrink-0"
@@ -570,7 +573,7 @@ export function NotificationSettingsPanel() {
                   >
                     <ChevronDown className="w-4 h-4 text-muted-foreground" />
                   </motion.div>
-                </button>
+                </div>
 
                 {/* Expanded items */}
                 <AnimatePresence initial={false}>
@@ -742,8 +745,8 @@ export function NotificationSettingsPanel() {
           className="flex items-center justify-between"
         >
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#f59e0b]/10 flex items-center justify-center">
-              <Sparkles className="w-4 h-4 text-[#f59e0b]" />
+            <div className="w-8 h-8 rounded-lg bg-[#fbbf24]/10 flex items-center justify-center">
+              <Sparkles className="w-4 h-4 text-[#fbbf24]" />
             </div>
             <div>
               <p className="text-sm font-medium text-foreground">Tester une notification</p>
@@ -806,7 +809,7 @@ export function NotificationSettingsPanel() {
                             : 'border-border'
                           }
                         `}>
-                          {isSelected && <Check className="w-2.5 h-2.5 text-[#0a0a12]" />}
+                          {isSelected && <Check className="w-2.5 h-2.5 text-[#04201c]" />}
                         </div>
                         <span className={`text-[11px] font-medium truncate transition-colors duration-200 ${isSelected ? 'text-[var(--accent-primary)]' : 'text-muted-foreground'}`}>
                           {item.label}
@@ -831,9 +834,9 @@ export function NotificationSettingsPanel() {
             <Button
               onClick={handleTestNotification}
               disabled={testing || !testType}
-              className="bg-gradient-gold text-[#0a0a12] font-semibold shadow-[0_0_16px_rgba(212,168,83,0.2)] hover:shadow-[0_0_24px_rgba(212,168,83,0.3)] transition-all duration-400 disabled:opacity-50"
+              className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_rgba(0,229,208,0.2)] hover:shadow-[0_0_24px_rgba(0,229,208,0.3)] transition-all duration-400 disabled:opacity-50"
             >
-              {testing && <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#0a0a12]" />}
+              {testing && <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#04201c]" />}
               Envoyer le test
             </Button>
           </DialogFooter>

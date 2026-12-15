@@ -116,11 +116,11 @@ function RecipeDetailDialog({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full bg-gradient-to-br from-[var(--accent-primary)]/10 via-[#8b5cf6]/5 to-[#c77d5a]/10 flex items-center justify-center">
+              <div className="w-full h-full bg-gradient-to-br from-[var(--accent-primary)]/10 via-[#8b5cf6]/5 to-[#ff6b4a]/10 flex items-center justify-center">
                 <ChefHat className="w-16 h-16 text-[var(--accent-primary)]/30" />
               </div>
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a12] via-[#0a0a12]/20 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#04201c] via-[#04201c]/20 to-transparent" />
           </div>
 
           <div className="flex items-start justify-between gap-4">
@@ -184,7 +184,7 @@ function RecipeDetailDialog({
         {steps.length > 0 && (
           <div className="mt-5">
             <h3 className="text-sm font-serif font-semibold text-[#e2e8f0] mb-2.5 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#c77d5a]" />
+              <Sparkles className="w-4 h-4 text-[#ff6b4a]" />
               Préparation
             </h3>
             <ol className="space-y-3">

@@ -60,8 +60,8 @@ const typeConfig: Record<
   },
   banking: {
     icon: Landmark,
-    color: "text-amber-400",
-    bg: "bg-amber-500/10",
+    color: "text-cyan-400",
+    bg: "bg-cyan-500/10",
     label: "Banque",
   },
   other: {
@@ -194,11 +194,11 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
       <div className="p-5 pb-4 border-b border-white/[0.06]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-amber-500/10 rounded-lg">
-              <Shield className="text-amber-400 w-5 h-5" />
+            <div className="p-2 bg-cyan-500/10 rounded-lg">
+              <Shield className="text-cyan-400 w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-serif font-semibold tracking-tight text-amber-50">
+              <h2 className="text-lg font-serif font-semibold tracking-tight text-cyan-50">
                 Coffre-Fort
               </h2>
               {secrets.length > 0 && (
@@ -212,7 +212,7 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setShowAddModal(true)}
-            className="p-2 bg-amber-500/10 rounded-lg text-amber-400 hover:bg-amber-500/20 transition-colors duration-300 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="p-2 bg-cyan-500/10 rounded-lg text-cyan-400 hover:bg-cyan-500/20 transition-colors duration-300 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
             aria-label="Ajouter un secret"
           >
             <Plus className="w-4 h-4" />
@@ -287,7 +287,7 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
                       </button>
                       <button
                         onClick={() => copyToClip(secret.password, secret.id)}
-                        className="p-1.5 rounded-lg text-[oklch(0.40_0.02_260)] hover:text-amber-400 hover:bg-amber-500/10 transition-all duration-200 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+                        className="p-1.5 rounded-lg text-[oklch(0.40_0.02_260)] hover:text-cyan-400 hover:bg-cyan-500/10 transition-all duration-200 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
                         title="Copier le mot de passe"
                         aria-label="Copier le mot de passe"
                       >
@@ -344,7 +344,7 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
               className="glass rounded-2xl p-6 w-full max-w-md"
             >
               <div className="flex items-center justify-between mb-5">
-                <h3 className="text-lg font-serif text-amber-50">
+                <h3 className="text-lg font-serif text-cyan-50">
                   Ajouter un secret
                 </h3>
                 <button
@@ -364,7 +364,7 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
                     onClick={() => setNewType(opt.value)}
                     className={`flex-1 py-2 rounded-lg text-xs border transition-all duration-200 cursor-pointer ${
                       newType === opt.value
-                        ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                        ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-400"
                         : "border-white/[0.06] text-[oklch(0.50_0.02_260)] hover:border-white/[0.12]"
                     }`}
                   >
@@ -379,20 +379,20 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="Titre (ex: WiFi Salon)"
-                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-amber-500/30 transition-colors"
+                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
                 />
                 <input
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
                   placeholder="Identifiant (optionnel)"
-                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-amber-500/30 transition-colors"
+                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
                 />
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Mot de passe"
-                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-amber-500/30 transition-colors"
+                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
                 />
 
                 {/* Public toggle */}
@@ -414,7 +414,7 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
                 whileTap={{ scale: 0.98 }}
                 onClick={handleAdd}
                 disabled={!newTitle.trim() || !newPassword.trim() || adding}
-                className="w-full mt-5 bg-gradient-gold text-[#0a0a12] font-semibold rounded-xl px-4 py-2.5 text-sm disabled:opacity-40 transition-opacity cursor-pointer"
+                className="w-full mt-5 bg-gradient-gold text-[#04201c] font-semibold rounded-xl px-4 py-2.5 text-sm disabled:opacity-40 transition-opacity cursor-pointer"
               >
                 {adding ? (
                   <Loader2 className="w-4 h-4 animate-spin mx-auto" />

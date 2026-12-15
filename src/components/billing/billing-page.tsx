@@ -48,7 +48,7 @@ interface SubscriptionStatus {
 
 const invoiceStatusConfig: Record<string, { label: string; icon: typeof CheckCircle2; className: string }> = {
   paid: { label: 'Payée', icon: CheckCircle2, className: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20' },
-  open: { label: 'En attente', icon: Clock, className: 'bg-amber-500/15 text-amber-400 border-amber-500/20' },
+  open: { label: 'En attente', icon: Clock, className: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20' },
   past_due: { label: 'En retard', icon: AlertCircle, className: 'bg-rose-500/15 text-rose-400 border-rose-500/20' },
   void: { label: 'Annulée', icon: XCircle, className: 'bg-slate-500/15 text-slate-400 border-slate-500/20' },
 };

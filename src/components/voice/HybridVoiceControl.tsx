@@ -60,9 +60,9 @@ interface HybridVoiceControlProps {
 const idleGlow: Variants = {
   animate: {
     boxShadow: [
-      '0 0 20px oklch(0.78 0.14 85 / 15%), 0 0 60px oklch(0.78 0.14 85 / 5%)',
-      '0 0 30px oklch(0.78 0.14 85 / 25%), 0 0 80px oklch(0.78 0.14 85 / 10%)',
-      '0 0 20px oklch(0.78 0.14 85 / 15%), 0 0 60px oklch(0.78 0.14 85 / 5%)',
+      '0 0 20px oklch(0.82 0.13 190 / 15%), 0 0 60px oklch(0.82 0.13 190 / 5%)',
+      '0 0 30px oklch(0.82 0.13 190 / 25%), 0 0 80px oklch(0.82 0.13 190 / 10%)',
+      '0 0 20px oklch(0.82 0.13 190 / 15%), 0 0 60px oklch(0.82 0.13 190 / 5%)',
     ],
     transition: { duration: 3, repeat: Infinity, ease: 'easeInOut' },
   },
@@ -120,7 +120,7 @@ function SoundWaveBars({ compact }: { compact: boolean }) {
       {Array.from({ length: barCount }).map((_, i) => (
         <motion.div
           key={i}
-          className={cn(barHeight, 'w-[3px] rounded-full bg-gradient-to-t from-amber-600 to-amber-400')}
+          className={cn(barHeight, 'w-[3px] rounded-full bg-gradient-to-t from-cyan-600 to-cyan-400')}
           animate={{
             scaleY: [0.4, 1, 0.4],
             opacity: [0.5, 1, 0.5],
@@ -211,34 +211,34 @@ export function HybridVoiceControl({
         return cn(
           orbSize,
           'rounded-full cursor-pointer select-none touch-manipulation',
-          'bg-gradient-to-br from-amber-500/80 via-amber-600/70 to-amber-800/80',
-          'border border-amber-400/30',
-          'hover:from-amber-400/90 hover:via-amber-500/80 hover:to-amber-700/90',
-          'hover:border-amber-400/50',
+          'bg-gradient-to-br from-cyan-500/80 via-cyan-600/70 to-cyan-800/80',
+          'border border-cyan-400/30',
+          'hover:from-cyan-400/90 hover:via-cyan-500/80 hover:to-cyan-700/90',
+          'hover:border-cyan-400/50',
           'transition-all duration-300',
         );
       case 'listening':
         return cn(
           orbSize,
           'rounded-full cursor-pointer select-none touch-manipulation',
-          'bg-gradient-to-br from-amber-400/90 via-amber-500/80 to-amber-700/90',
-          'border-2 border-amber-300/60',
-          'shadow-[0_0_40px_oklch(0.78_0.14_85_/_30%),_0_0_80px_oklch(0.78_0.14_85_/_15%)]',
+          'bg-gradient-to-br from-cyan-400/90 via-cyan-500/80 to-cyan-700/90',
+          'border-2 border-cyan-300/60',
+          'shadow-[0_0_40px_oklch(0.82_0.13_190_/_30%),_0_0_80px_oklch(0.82_0.13_190_/_15%)]',
         );
       case 'processing':
         return cn(
           orbSize,
           'rounded-full cursor-wait select-none',
-          'bg-gradient-to-br from-amber-700/50 via-amber-800/40 to-amber-900/50',
-          'border border-amber-600/30',
+          'bg-gradient-to-br from-cyan-700/50 via-cyan-800/40 to-cyan-900/50',
+          'border border-cyan-600/30',
           'opacity-70',
         );
       case 'speaking':
         return cn(
           orbSize,
           'rounded-full cursor-pointer select-none touch-manipulation',
-          'bg-gradient-to-br from-amber-400/80 via-amber-500/70 to-amber-700/80',
-          'border border-amber-400/40',
+          'bg-gradient-to-br from-cyan-400/80 via-cyan-500/70 to-cyan-700/80',
+          'border border-cyan-400/40',
         );
       default:
         return cn(orbSize, 'rounded-full');
@@ -248,7 +248,7 @@ export function HybridVoiceControl({
   // Icon based on state
   const renderIcon = (state: VoiceState) => {
     const iconColor =
-      state === 'idle' ? 'text-amber-100' : 'text-white';
+      state === 'idle' ? 'text-cyan-100' : 'text-white';
 
     switch (state) {
       case 'idle':
@@ -258,7 +258,7 @@ export function HybridVoiceControl({
       case 'processing':
         return (
           <motion.div variants={processingSpin} animate="animate">
-            <Sparkles className={cn(iconSize, 'text-amber-300/70')} />
+            <Sparkles className={cn(iconSize, 'text-cyan-300/70')} />
           </motion.div>
         );
       case 'speaking':
@@ -298,7 +298,7 @@ export function HybridVoiceControl({
             className={cn(
               'flex items-center gap-1.5',
               'px-3 py-1 rounded-full',
-              'glass-gold text-amber-300/80',
+              'glass-gold text-cyan-300/80',
               'text-xs font-medium',
             )}
           >
@@ -315,7 +315,7 @@ export function HybridVoiceControl({
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
-            className="text-amber-400 text-sm font-semibold"
+            className="text-cyan-400 text-sm font-semibold"
           >
             ✓ {wakeWord} détecté
           </motion.div>
@@ -336,7 +336,7 @@ export function HybridVoiceControl({
                 exit="exit"
                 className={cn(
                   'absolute rounded-full',
-                  'border-2 border-amber-400/40',
+                  'border-2 border-cyan-400/40',
                   compact ? 'w-20 h-20' : 'w-32 h-32',
                 )}
               />
@@ -348,7 +348,7 @@ export function HybridVoiceControl({
                 exit="exit"
                 className={cn(
                   'absolute rounded-full',
-                  'border border-amber-400/20',
+                  'border border-cyan-400/20',
                   compact ? 'w-24 h-24' : 'w-40 h-40',
                 )}
               />
@@ -365,7 +365,7 @@ export function HybridVoiceControl({
           whileHover={voice.state === 'idle' ? { scale: 1.05 } : undefined}
           className={cn(
             'relative z-10 flex items-center justify-center',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#020617]',
+            'focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#020617]',
             getOrbClasses(voice.state),
           )}
           onPointerDown={handlePointerDown}
@@ -401,8 +401,8 @@ export function HybridVoiceControl({
             className={cn(
               'absolute inset-0 rounded-full',
               voice.state === 'listening'
-                ? 'bg-gradient-radial from-amber-300/20 to-transparent'
-                : 'bg-gradient-radial from-amber-400/10 to-transparent',
+                ? 'bg-gradient-radial from-cyan-300/20 to-transparent'
+                : 'bg-gradient-radial from-cyan-400/10 to-transparent',
             )}
           />
 
@@ -435,9 +435,9 @@ export function HybridVoiceControl({
             className={cn(
               'text-sm font-medium text-center',
               voice.state === 'listening'
-                ? 'text-amber-400'
+                ? 'text-cyan-400'
                 : voice.state === 'processing'
-                  ? 'text-amber-300/60'
+                  ? 'text-cyan-300/60'
                   : 'text-muted-foreground',
             )}
           >
@@ -460,8 +460,8 @@ export function HybridVoiceControl({
               'glass-gold',
             )}
           >
-            <p className="text-xs text-amber-200/70 mb-0.5">Vous avez dit :</p>
-            <p className="text-sm text-amber-100 font-medium leading-snug">
+            <p className="text-xs text-cyan-200/70 mb-0.5">Vous avez dit :</p>
+            <p className="text-sm text-cyan-100 font-medium leading-snug">
               &quot;{voice.transcript}&quot;
             </p>
           </motion.div>

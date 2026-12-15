@@ -76,7 +76,7 @@ const DEFAULT_CHECKLIST: ChecklistCategory[] = [
     id: 'resilience',
     icon: <HardDrive className="w-5 h-5" />,
     title: 'Résilience',
-    color: 'text-amber-400',
+    color: 'text-cyan-400',
     items: [
       { id: 'res-1', label: 'Backup cron fonctionnel', detail: 'docker compose --profile backup up -d', checked: false },
       { id: 'res-2', label: 'Healthcheck /api/health répond 200', detail: 'wget --spider http://localhost:3000/api/health', checked: false },
@@ -173,8 +173,8 @@ export function DeploymentChecklist() {
       {/* Header */}
       <div className="glass-strong rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 flex items-center justify-center">
-            <Shield className="w-5 h-5 text-amber-400" />
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-cyan-600/10 flex items-center justify-center">
+            <Shield className="w-5 h-5 text-cyan-400" />
           </div>
           <div>
             <h2 className="text-lg font-serif font-semibold text-white">
@@ -192,13 +192,13 @@ export function DeploymentChecklist() {
             <span className="text-slate-300">
               {checkedItems}/{totalItems} vérifié{checkedItems !== 1 ? 's' : ''}
             </span>
-            <span className={`font-medium ${allDone ? 'text-emerald-400' : 'text-amber-400'}`}>
+            <span className={`font-medium ${allDone ? 'text-emerald-400' : 'text-cyan-400'}`}>
               {progress}%
             </span>
           </div>
           <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
             <motion.div
-              className={`h-full rounded-full ${allDone ? 'bg-emerald-500' : 'bg-gradient-to-r from-amber-500 to-amber-400'}`}
+              className={`h-full rounded-full ${allDone ? 'bg-emerald-500' : 'bg-gradient-to-r from-cyan-500 to-cyan-400'}`}
               initial={{ width: 0 }}
               animate={{ width: `${progress}%` }}
               transition={{ duration: 0.5, ease: 'easeOut' }}
@@ -285,29 +285,29 @@ export function DeploymentChecklist() {
       {/* Quick Commands */}
       <div className="glass-strong rounded-2xl p-6">
         <div className="flex items-center gap-2 mb-4">
-          <AlertTriangle className="w-4 h-4 text-amber-400" />
+          <AlertTriangle className="w-4 h-4 text-cyan-400" />
           <h3 className="text-sm font-medium text-white">Commandes Rapides</h3>
         </div>
         <div className="space-y-2 font-mono text-xs">
           <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-900/50">
             <span className="text-slate-500">$</span>
-            <span className="text-amber-300">cp .env.production.example .env.production</span>
+            <span className="text-cyan-300">cp .env.production.example .env.production</span>
           </div>
           <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-900/50">
             <span className="text-slate-500">$</span>
-            <span className="text-amber-300">openssl rand -base64 32</span>
+            <span className="text-cyan-300">openssl rand -base64 32</span>
           </div>
           <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-900/50">
             <span className="text-slate-500">$</span>
-            <span className="text-amber-300">docker compose -f docker-compose.prod.yml up -d --build</span>
+            <span className="text-cyan-300">docker compose -f docker-compose.prod.yml up -d --build</span>
           </div>
           <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-900/50">
             <span className="text-slate-500">$</span>
-            <span className="text-amber-300">docker compose --profile backup up -d</span>
+            <span className="text-cyan-300">docker compose --profile backup up -d</span>
           </div>
           <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-900/50">
             <span className="text-slate-500">$</span>
-            <span className="text-amber-300">./scripts/backup.sh ./backups</span>
+            <span className="text-cyan-300">./scripts/backup.sh ./backups</span>
           </div>
         </div>
       </div>

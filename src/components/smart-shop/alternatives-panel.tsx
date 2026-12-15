@@ -65,7 +65,7 @@ export function AlternativesPanel({ item }: AlternativesPanelProps) {
     <div className="glass rounded-xl overflow-hidden inner-glow">
       <button onClick={handleShow} className="w-full flex items-center justify-between p-3 hover:bg-white/[0.02] transition-colors">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-amber-400" />
+          <Sparkles className="w-4 h-4 text-cyan-400" />
           <span className="text-xs font-medium text-foreground">Alternatives moins chères</span>
           {savings > 0 && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-medium">Jusqu&apos;à -{Math.round((savings / item.priceCents) * 100)}%</span>}
         </div>

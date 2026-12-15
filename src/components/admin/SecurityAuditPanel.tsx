@@ -128,9 +128,9 @@ function getActionBadgeClasses(action: string): string {
     case 'settings_update':
       return 'bg-violet-500/10 text-violet-400 border-violet-500/20';
     case 'vault_access':
-      return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
+      return 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
     case 'subscription_change':
-      return 'bg-[#d4a853]/10 text-[#d4a853] border-[#d4a853]/20';
+      return 'bg-[#00e5d0]/10 text-[#00e5d0] border-[#00e5d0]/20';
     case 'emergency_call':
       return 'bg-red-500/10 text-red-400 border-red-500/20';
     case 'api_config_update':
@@ -535,8 +535,8 @@ export function SecurityAuditPanel() {
       {/* ═══ HEADER ═══ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#d4a853]/15 border border-[#d4a853]/20 flex items-center justify-center">
-            <Shield className="w-5 h-5 text-[#d4a853]" />
+          <div className="w-10 h-10 rounded-xl bg-[#00e5d0]/15 border border-[#00e5d0]/20 flex items-center justify-center">
+            <Shield className="w-5 h-5 text-[#00e5d0]" />
           </div>
           <div>
             <h2 className="text-lg font-serif font-semibold tracking-tight text-foreground">
@@ -570,7 +570,7 @@ export function SecurityAuditPanel() {
             size="sm"
             onClick={handleExportCsv}
             disabled={exporting}
-            className="text-xs gap-1.5 h-8 px-3 rounded-lg text-[#d4a853] hover:text-[#d4a853] hover:bg-[#d4a853]/10"
+            className="text-xs gap-1.5 h-8 px-3 rounded-lg text-[#00e5d0] hover:text-[#00e5d0] hover:bg-[#00e5d0]/10"
           >
             {exporting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -617,10 +617,10 @@ export function SecurityAuditPanel() {
       {/* ═══ FILTER BAR ═══ */}
       <div className="bg-muted/40 border border-border rounded-xl p-4">
         <div className="flex items-center gap-2 mb-3">
-          <Filter className="w-4 h-4 text-[#d4a853]" />
+          <Filter className="w-4 h-4 text-[#00e5d0]" />
           <span className="text-sm font-medium text-muted-foreground">Filtres</span>
           {hasActiveFilters && (
-            <Badge className="bg-[#d4a853]/10 text-[#d4a853] border-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ml-1">
+            <Badge className="bg-[#00e5d0]/10 text-[#00e5d0] border-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ml-1">
               Actifs
             </Badge>
           )}
@@ -708,7 +708,7 @@ export function SecurityAuditPanel() {
               variant="ghost"
               size="sm"
               onClick={() => fetchLogs()}
-              className="text-xs h-7 px-2.5 text-muted-foreground hover:text-[#d4a853] hover:bg-[#d4a853]/10"
+              className="text-xs h-7 px-2.5 text-muted-foreground hover:text-[#00e5d0] hover:bg-[#00e5d0]/10"
             >
               <RefreshCw className={`w-3 h-3 mr-1 ${loading ? 'animate-spin' : ''}`} />
               Rafraîchir
@@ -729,8 +729,8 @@ export function SecurityAuditPanel() {
         {/* Table header */}
         <div className="px-5 py-4 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#d4a853]/10 flex items-center justify-center">
-              <Activity className="w-4 h-4 text-[#d4a853]" />
+            <div className="w-8 h-8 rounded-lg bg-[#00e5d0]/10 flex items-center justify-center">
+              <Activity className="w-4 h-4 text-[#00e5d0]" />
             </div>
             <div>
               <h3 className="text-sm font-semibold text-foreground">Résultats</h3>
@@ -845,7 +845,7 @@ export function SecurityAuditPanel() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 text-muted-foreground/70 hover:text-[#d4a853] hover:bg-[#d4a853]/10"
+                        className="h-7 w-7 text-muted-foreground/70 hover:text-[#00e5d0] hover:bg-[#00e5d0]/10"
                         onClick={() => setSelectedLog(log)}
                       >
                         <Eye className="w-3.5 h-3.5" />
@@ -878,7 +878,7 @@ export function SecurityAuditPanel() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 text-muted-foreground hover:text-[#d4a853] hover:bg-[#d4a853]/10 disabled:opacity-30"
+                className="h-7 w-7 text-muted-foreground hover:text-[#00e5d0] hover:bg-[#00e5d0]/10 disabled:opacity-30"
                 disabled={page <= 1}
                 onClick={() => goToPage(page - 1)}
               >
@@ -896,7 +896,7 @@ export function SecurityAuditPanel() {
                     size="icon"
                     className={`h-7 w-7 text-xs font-medium rounded-lg ${
                       p === page
-                        ? 'bg-[#d4a853]/15 text-[#d4a853] hover:bg-[#d4a853]/20'
+                        ? 'bg-[#00e5d0]/15 text-[#00e5d0] hover:bg-[#00e5d0]/20'
                         : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                     }`}
                     onClick={() => goToPage(p)}
@@ -908,7 +908,7 @@ export function SecurityAuditPanel() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 text-muted-foreground hover:text-[#d4a853] hover:bg-[#d4a853]/10 disabled:opacity-30"
+                className="h-7 w-7 text-muted-foreground hover:text-[#00e5d0] hover:bg-[#00e5d0]/10 disabled:opacity-30"
                 disabled={page >= totalPages}
                 onClick={() => goToPage(page + 1)}
               >
@@ -948,7 +948,7 @@ export function SecurityAuditPanel() {
               size="sm"
               disabled={page <= 1}
               onClick={() => goToPage(page - 1)}
-              className="text-xs text-muted-foreground hover:text-[#d4a853] hover:bg-[#d4a853]/10"
+              className="text-xs text-muted-foreground hover:text-[#00e5d0] hover:bg-[#00e5d0]/10"
             >
               <ChevronLeft className="w-4 h-4 mr-1" />
               Préc.
@@ -961,7 +961,7 @@ export function SecurityAuditPanel() {
               size="sm"
               disabled={page >= totalPages}
               onClick={() => goToPage(page + 1)}
-              className="text-xs text-muted-foreground hover:text-[#d4a853] hover:bg-[#d4a853]/10"
+              className="text-xs text-muted-foreground hover:text-[#00e5d0] hover:bg-[#00e5d0]/10"
             >
               Suiv.
               <ChevronRight className="w-4 h-4 ml-1" />
@@ -991,8 +991,8 @@ export function SecurityAuditPanel() {
               {/* Header */}
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-[#d4a853]/10 flex items-center justify-center">
-                    <Eye className="w-4.5 h-4.5 text-[#d4a853]" />
+                  <div className="w-9 h-9 rounded-lg bg-[#00e5d0]/10 flex items-center justify-center">
+                    <Eye className="w-4.5 h-4.5 text-[#00e5d0]" />
                   </div>
                   <h3 className="text-base font-serif font-semibold text-foreground">
                     Détails de l&apos;événement

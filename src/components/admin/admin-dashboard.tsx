@@ -101,7 +101,7 @@ const adminTabs: Array<{ key: AdminTab; label: string; icon: typeof BarChart3 }>
 const getRoleBadgeStyle = (role: string) => {
   switch (role) {
     case 'superadmin': return 'bg-red-500/10 text-red-500';
-    case 'owner': return 'bg-amber-500/10 text-amber-500';
+    case 'owner': return 'bg-cyan-500/10 text-cyan-500';
     default: return 'bg-muted/80 text-muted-foreground';
   }
 };
@@ -112,7 +112,7 @@ const getActionBadge = (action: string) => {
     case 'scan': return 'bg-blue-500/10 text-blue-500';
     case 'settings_update': return 'bg-violet-500/10 text-violet-500';
     case 'vault_access': return 'bg-red-500/10 text-red-500';
-    case 'subscription_change': return 'bg-amber-500/10 text-amber-500';
+    case 'subscription_change': return 'bg-cyan-500/10 text-cyan-500';
     default: return 'bg-muted/80 text-muted-foreground';
   }
 };
@@ -494,7 +494,7 @@ export function AdminDashboard() {
   if (loading && !user?.role) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+        <Loader2 className="w-8 h-8 animate-spin text-cyan-500" />
       </div>
     );
   }
@@ -542,8 +542,8 @@ export function AdminDashboard() {
       {/* ═══ HEADER ═══ */}
       <motion.div custom={0} variants={fadeUp} initial="hidden" animate="visible">
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-amber-500/20 flex items-center justify-center glow-gold">
-            <Crown className="w-5 h-5 text-amber-500" />
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-cyan-600/10 border border-cyan-500/20 flex items-center justify-center glow-gold">
+            <Crown className="w-5 h-5 text-cyan-500" />
           </div>
           <div>
             <h1 className="text-2xl md:text-3xl font-serif font-bold text-gradient-gold">
@@ -569,7 +569,7 @@ export function AdminDashboard() {
                 className={`
                   inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-300 whitespace-nowrap
                   ${isActive
-                    ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/30'
+                    ? 'bg-cyan-500/15 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300 border border-cyan-500/30'
                     : 'text-muted-foreground hover:text-muted-foreground hover:bg-muted/50 border border-transparent'
                   }
                 `}
@@ -585,7 +585,7 @@ export function AdminDashboard() {
       {/* ═══ TAB CONTENT ═══ */}
       {loading && activeTab === 'overview' ? (
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+          <Loader2 className="w-8 h-8 animate-spin text-cyan-500" />
         </div>
       ) : (
         <>

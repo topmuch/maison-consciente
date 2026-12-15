@@ -71,7 +71,7 @@ const getActionColor = (action: string) => {
   switch (action) {
     case 'login': return 'bg-emerald-500/10 text-emerald-500';
     case 'settings_update': return 'bg-violet-500/10 text-violet-500';
-    case 'subscription_change': return 'bg-amber-500/10 text-amber-500';
+    case 'subscription_change': return 'bg-cyan-500/10 text-cyan-500';
     case 'vault_access': return 'bg-red-500/10 text-red-500';
     default: return 'bg-muted/80 text-muted-foreground';
   }
@@ -82,7 +82,7 @@ const getActionColor = (action: string) => {
    ═══════════════════════════════════════════════════════ */
 
 const statCards = [
-  { key: 'totalHouseholds', label: 'Foyers actifs', icon: Home, color: 'text-amber-500', bg: 'bg-amber-500/10', format: false },
+  { key: 'totalHouseholds', label: 'Foyers actifs', icon: Home, color: 'text-cyan-500', bg: 'bg-cyan-500/10', format: false },
   { key: 'totalUsers', label: 'Utilisateurs', icon: Users, color: 'text-copper', bg: 'bg-copper/10', format: false },
   { key: 'activeSubscriptions', label: 'Abonnements actifs', icon: TrendingUp, color: 'text-emerald-500', bg: 'bg-emerald-500/10', format: false },
   { key: 'totalRevenueCents', label: 'Revenus totaux', icon: CreditCard, color: 'text-[var(--accent-primary)]', bg: 'bg-[var(--accent-primary)]/10', format: true },

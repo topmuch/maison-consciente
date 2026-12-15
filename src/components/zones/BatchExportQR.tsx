@@ -49,7 +49,7 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
           value: url,
           size: 200,
           bgColor: '#ffffff',
-          fgColor: '#0a0a12',
+          fgColor: '#04201c',
           level: 'H' as const,
         });
         const svgString = ReactDOMServer.renderToStaticMarkup(qrElement);
@@ -233,7 +233,7 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
           whileTap={{ scale: 0.97 }}
           onClick={handleExport}
           disabled={exporting || zones.length === 0}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-gold text-[#0a0a12] text-sm font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-gold text-[#04201c] text-sm font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
         >
           {exporting ? (
             <Loader2 className="w-4 h-4 animate-spin" />

@@ -145,7 +145,7 @@ function StatCard({
 
   return (
     <motion.div custom={delay} variants={fadeUp} initial="hidden" animate="visible">
-      <Card className="glass border-white/[0.06] bg-black/20 backdrop-blur-xl inner-glow hover:shadow-[0_0_24px_oklch(0.78_0.14_85/10%)] transition-shadow duration-500">
+      <Card className="glass border-white/[0.06] bg-black/20 backdrop-blur-xl inner-glow hover:shadow-[0_0_24px_oklch(0.82_0.13_190/10%)] transition-shadow duration-500">
         <CardContent className="p-5">
           <div className="flex items-center justify-between mb-4">
             <div className={`inline-flex items-center justify-center h-11 w-11 rounded-xl ${iconBg}`}>
@@ -237,7 +237,7 @@ function TopIntentsList({ intents }: { intents: Array<{ intent: string; count: n
               initial={{ width: 0 }}
               animate={{ width: `${(item.count / maxCount) * 100}%` }}
               transition={{ delay: 0.4 + i * 0.05, duration: 0.6, ease: 'easeOut' }}
-              className="h-full rounded-full bg-gradient-to-r from-amber-500/70 to-amber-400/40"
+              className="h-full rounded-full bg-gradient-to-r from-cyan-500/70 to-cyan-400/40"
             />
           </div>
           <span className="text-xs font-mono font-semibold text-[oklch(0.70_0.02_260)] w-8 text-right">
@@ -508,8 +508,8 @@ export function AnalyticsPanel() {
           value={stats.avgPerDay}
           decimals={1}
           icon={BarChart3}
-          iconBg="bg-amber-500/15"
-          iconColor="text-amber-500"
+          iconBg="bg-cyan-500/15"
+          iconColor="text-cyan-500"
           delay={0.15}
         />
         <StatCard
@@ -531,7 +531,7 @@ export function AnalyticsPanel() {
             <CardHeader className="pb-4">
               <div className="flex items-center gap-2.5">
                 <BarChart3 className="w-5 h-5 text-[var(--accent-primary)]" />
-                <CardTitle className="text-base font-serif text-amber-50">
+                <CardTitle className="text-base font-serif text-cyan-50">
                   Questions par jour
                 </CardTitle>
               </div>
@@ -557,7 +557,7 @@ export function AnalyticsPanel() {
             <CardHeader className="pb-4">
               <div className="flex items-center gap-2.5">
                 <Mic className="w-5 h-5 text-[var(--accent-primary)]" />
-                <CardTitle className="text-base font-serif text-amber-50">
+                <CardTitle className="text-base font-serif text-cyan-50">
                   Intentions les plus posées
                 </CardTitle>
               </div>
@@ -585,7 +585,7 @@ export function AnalyticsPanel() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <MessageSquare className="w-5 h-5 text-[var(--accent-primary)]" />
-                <CardTitle className="text-base font-serif text-amber-50">
+                <CardTitle className="text-base font-serif text-cyan-50">
                   Questions récentes
                 </CardTitle>
               </div>

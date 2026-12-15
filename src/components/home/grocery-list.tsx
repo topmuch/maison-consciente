@@ -28,7 +28,7 @@ interface GroceryListProps {
 }
 
 const categoryColors: Record<string, { bg: string; dot: string }> = {
-  food: { bg: 'bg-amber-500/10', dot: 'bg-amber-500' },
+  food: { bg: 'bg-cyan-500/10', dot: 'bg-cyan-500' },
   dairy: { bg: 'bg-sky-500/10', dot: 'bg-sky-500' },
   bakery: { bg: 'bg-orange-500/10', dot: 'bg-orange-500' },
   meat: { bg: 'bg-red-500/10', dot: 'bg-red-500' },
@@ -234,7 +234,7 @@ export default function GroceryList({ items, onRefresh }: GroceryListProps) {
               <ShoppingCart className="text-emerald-400 w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-serif font-semibold tracking-tight text-amber-50">
+              <h2 className="text-lg font-serif font-semibold tracking-tight text-cyan-50">
                 Courses
               </h2>
               {unboughtCount > 0 && (
@@ -263,7 +263,7 @@ export default function GroceryList({ items, onRefresh }: GroceryListProps) {
               className="overflow-hidden"
             >
               <div className="flex items-center gap-2 mb-2">
-                <Zap className="w-3 h-3 text-amber-400" />
+                <Zap className="w-3 h-3 text-cyan-400" />
                 <span className="text-[10px] text-[oklch(0.50_0.02_260)] uppercase tracking-widest font-medium">
                   Suggestions rapides
                 </span>
@@ -275,12 +275,12 @@ export default function GroceryList({ items, onRefresh }: GroceryListProps) {
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => handleAddSuggestion(s.name)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs whitespace-nowrap hover:bg-amber-500/20 transition-colors cursor-pointer shrink-0"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs whitespace-nowrap hover:bg-cyan-500/20 transition-colors cursor-pointer shrink-0"
                   >
                     <Sparkles className="w-3 h-3" />
                     {s.name}
                     {s.count > 1 && (
-                      <span className="text-[9px] text-amber-400/50">x{s.count}</span>
+                      <span className="text-[9px] text-cyan-400/50">x{s.count}</span>
                     )}
                   </motion.button>
                 ))}

@@ -27,7 +27,7 @@ const sizeMap: Record<string, string> = {
 
 const variantMap: Record<string, string> = {
   primary:
-    'bg-gradient-gold text-[#0a0a12] font-semibold shadow-lg shadow-[oklch(0.78_0.14_85/15%)] hover:shadow-[oklch(0.78_0.14_85/30%)]',
+    'bg-gradient-gold text-[#04201c] font-semibold shadow-lg shadow-[oklch(0.82_0.13_190/15%)] hover:shadow-[oklch(0.82_0.13_190/30%)]',
   outline:
     'bg-transparent border border-[var(--accent-primary)]/25 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/[0.08] hover:border-[var(--accent-primary)]/40',
   ghost:

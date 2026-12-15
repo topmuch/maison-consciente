@@ -51,8 +51,8 @@ const ICON_MAP: Record<string, React.ElementType> = {
 };
 
 const COLOR_MAP: Record<string, { bg: string; text: string; hex: string }> = {
-  gold: { bg: 'bg-[var(--accent-primary)]/15', text: 'text-[var(--accent-primary)]', hex: '#d4a853' },
-  copper: { bg: 'bg-[#c77d5a]/15', text: 'text-[#c77d5a]', hex: '#c77d5a' },
+  gold: { bg: 'bg-[var(--accent-primary)]/15', text: 'text-[var(--accent-primary)]', hex: '#00e5d0' },
+  copper: { bg: 'bg-[#ff6b4a]/15', text: 'text-[#ff6b4a]', hex: '#ff6b4a' },
   violet: { bg: 'bg-[#8b5cf6]/15', text: 'text-[#8b5cf6]', hex: '#8b5cf6' },
   emerald: { bg: 'bg-[#34d399]/15', text: 'text-[#34d399]', hex: '#34d399' },
   rose: { bg: 'bg-[#fb7185]/15', text: 'text-[#fb7185]', hex: '#fb7185' },
@@ -79,7 +79,7 @@ interface Suggestion {
 
 const PRIORITY_COLORS = {
   high: { border: 'border-l-[#fb7185]', bg: 'bg-[#fb7185]/5', label: 'Haute', labelColor: 'text-[#fb7185]' },
-  medium: { border: 'border-l-[#f59e0b]', bg: 'bg-[#f59e0b]/5', label: 'Moyenne', labelColor: 'text-[#f59e0b]' },
+  medium: { border: 'border-l-[#fbbf24]', bg: 'bg-[#fbbf24]/5', label: 'Moyenne', labelColor: 'text-[#fbbf24]' },
   low: { border: 'border-l-[#34d399]', bg: 'bg-[#34d399]/5', label: 'Basse', labelColor: 'text-[#34d399]' },
 };
 
@@ -196,7 +196,7 @@ export function ZoneDetail() {
     printWindow.document.write(`
       <html>
         <head><title>QR Code — ${escapedName}</title></head>
-        <body style="display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:Georgia,serif;background:#0a0a12;color:#e2e8f0;">
+        <body style="display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:Georgia,serif;background:#04201c;color:#e2e8f0;">
           <div style="text-align:center;">
             <h1 style="margin-bottom:16px;font-size:24px;color:var(--accent-primary);">${escapedName}</h1>
             <div style="background:white;padding:24px;border-radius:16px;display:inline-block;margin-bottom:16px;">${sanitizedQr}</div>
@@ -422,8 +422,8 @@ export function ZoneDetail() {
                     </p>
                   </div>
                   <div className="glass rounded-xl p-4 text-center">
-                    <Clock className="w-5 h-5 text-[#c77d5a] mx-auto mb-2" />
-                    <p className="text-lg font-serif font-semibold text-[#c77d5a]">
+                    <Clock className="w-5 h-5 text-[#ff6b4a] mx-auto mb-2" />
+                    <p className="text-lg font-serif font-semibold text-[#ff6b4a]">
                       {zone?.createdAt ? relativeTime(zone.createdAt) : '—'}
                     </p>
                     <p className="text-[10px] text-[#64748b] uppercase tracking-wider mt-0.5">

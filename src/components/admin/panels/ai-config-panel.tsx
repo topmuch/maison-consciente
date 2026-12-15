@@ -209,7 +209,7 @@ export function AIConfigPanel() {
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2">
                     {field.key === 'ai_model' && <Sparkles className="w-4 h-4 text-violet-500" />}
-                    {field.key === 'ai_temperature' && <Thermometer className="w-4 h-4 text-amber-500" />}
+                    {field.key === 'ai_temperature' && <Thermometer className="w-4 h-4 text-cyan-500" />}
                     {field.key === 'ai_language' && <Globe className="w-4 h-4 text-blue-500" />}
                     {field.key === 'ai_voice_enabled' && <Mic className="w-4 h-4 text-emerald-500" />}
                     {field.key === 'ai_max_tokens' && <Settings className="w-4 h-4 text-muted-foreground" />}
