@@ -82,12 +82,12 @@ const getActionColor = (action: string) => {
    ═══════════════════════════════════════════════════════ */
 
 const statCards = [
-  { key: 'totalHouseholds', label: 'Foyers actifs', icon: Home, color: 'text-amber-500', bg: 'bg-amber-500/10' },
-  { key: 'totalUsers', label: 'Utilisateurs', icon: Users, color: 'text-copper', bg: 'bg-copper/10' },
-  { key: 'activeSubscriptions', label: 'Abonnements actifs', icon: TrendingUp, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
+  { key: 'totalHouseholds', label: 'Foyers actifs', icon: Home, color: 'text-amber-500', bg: 'bg-amber-500/10', format: false },
+  { key: 'totalUsers', label: 'Utilisateurs', icon: Users, color: 'text-copper', bg: 'bg-copper/10', format: false },
+  { key: 'activeSubscriptions', label: 'Abonnements actifs', icon: TrendingUp, color: 'text-emerald-500', bg: 'bg-emerald-500/10', format: false },
   { key: 'totalRevenueCents', label: 'Revenus totaux', icon: CreditCard, color: 'text-[var(--accent-primary)]', bg: 'bg-[var(--accent-primary)]/10', format: true },
-  { key: 'pastDueInvoices', label: 'Factures en retard', icon: ArrowDownRight, color: 'text-red-500', bg: 'bg-red-500/10' },
-  { key: 'totalInteractions', label: 'Interactions', icon: Activity, color: 'text-blue-500', bg: 'bg-blue-500/10' },
+  { key: 'pastDueInvoices', label: 'Factures en retard', icon: ArrowDownRight, color: 'text-red-500', bg: 'bg-red-500/10', format: false },
+  { key: 'totalInteractions', label: 'Interactions', icon: Activity, color: 'text-blue-500', bg: 'bg-blue-500/10', format: false },
 ] as const;
 
 /* ═══════════════════════════════════════════════════════

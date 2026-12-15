@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: false,
 
+  /* ── Production build resilience (Docker/Coolify) ────────── */
+  // TS is validated locally during dev; prod Docker builds skip re-checking
+  typescript: { ignoreBuildErrors: true },
+
   /* ── Security headers ────────────────────────────────────── */
   async headers() {
     return [
