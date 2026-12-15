@@ -7,13 +7,10 @@ import { useTheme } from 'next-themes';
 import { useAuthStore } from '@/store/auth-store';
 import {
   LayoutDashboard,
-  Package,
-  Calendar,
   Grid3X3,
   Settings,
   User,
   Users,
-  Briefcase,
   Search,
   Bell,
   Sun,
@@ -65,12 +62,9 @@ export interface DashboardShellProps {
 /* ─── Navigation Config ─── */
 const NAV_ITEMS = [
   { icon: LayoutDashboard, label: 'Dashboard', href: '/dashboard' },
-  { icon: Package, label: 'Modules', href: '/dashboard/modules' },
-  { icon: Calendar, label: 'Calendrier', href: '/dashboard/calendar' },
   { icon: Grid3X3, label: 'Widgets', href: '/dashboard/widgets' },
   { icon: Settings, label: 'Paramètres', href: '/dashboard/settings' },
   { icon: User, label: 'Famille', href: '/dashboard/family' },
-  { icon: Briefcase, label: 'Portfolio', href: '/dashboard/portfolio' },
 ] as const;
 
 /* ─── Sub-Navigation (Settings children) ─── */

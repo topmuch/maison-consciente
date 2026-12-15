@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/core/db";
 import { requireHousehold } from "@/core/auth/guards";
-import { randomUUID } from "crypto";
 
 /* ═══════════════════════════════════════════════════════
    MAISON CONSCIENTE — Enrichment API
@@ -11,7 +10,7 @@ import { randomUUID } from "crypto";
    
    POST /api/enrichment
    Actions: submit-mood, add-grocery, toggle-grocery,
-            delete-grocery, toggle-ritual, create-guest-link,
+            delete-grocery, toggle-ritual,
             late-arrival, add-contact, delete-contact,
             toggle-maintenance
    ═══════════════════════════════════════════════════════ */
@@ -177,29 +176,6 @@ export async function POST(request: NextRequest) {
           data: { isCompleted: !existing.isCompleted },
         });
         return NextResponse.json({ success: true, data: task });
-      }
-
-      /* ── Create Guest Link ── */
-      case "create-guest-link": {
-        const { name, daysValid } = body;
-        if (!name || !name.trim()) {
-          return NextResponse.json(
-            { success: false, error: "Nom requis" },
-            { status: 400 }
-          );
-        }
-        const days = typeof daysValid === "number" ? daysValid : 3;
-        const token = randomUUID().replace(/-/g, "").slice(0, 24);
-        const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-        const guest = await db.guestAccess.create({
-          data: {
-            householdId: householdId!,
-            name: name.trim().slice(0, 100),
-            token,
-            expiresAt,
-          },
-        });
-        return NextResponse.json({ success: true, data: guest });
       }
 
       /* ── Late Arrival Alert ── */

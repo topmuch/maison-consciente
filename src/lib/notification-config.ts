@@ -32,10 +32,6 @@ export type NotificationType =
   | 'medication'
   | 'emergency'
   | 'airQuality'
-  | 'welcome'
-  | 'checkoutReminder'
-  | 'localTip'
-  | 'supportAlert'
   | 'updateDone'
   | 'lowBattery'
   | 'connectivity'
@@ -52,7 +48,6 @@ export type NotificationCategory =
   | 'inventory'
   | 'ambiance'
   | 'health'
-  | 'hospitality'
   | 'system'
   | 'engagement';
 
@@ -108,13 +103,6 @@ export interface HealthPrefs {
   airQuality: boolean;
 }
 
-export interface HospitalityPrefs {
-  welcome: boolean;
-  checkoutReminder: boolean;
-  localTip: boolean;
-  supportAlert: boolean;
-}
-
 export interface SystemPrefs {
   updateDone: boolean;
   lowBattery: boolean;
@@ -142,7 +130,6 @@ export interface NotificationPrefs {
   inventory: InventoryPrefs;
   ambiance: AmbiancePrefs;
   health: HealthPrefs;
-  hospitality: HospitalityPrefs;
   system: SystemPrefs;
   engagement: EngagementPrefs;
   quietHours: QuietHoursConfig;
@@ -189,7 +176,6 @@ export const NOTIFICATION_CATEGORIES: Record<NotificationCategory, readonly Noti
   inventory: ['stockLow', 'deals', 'autoReorder'],
   ambiance: ['routineStart', 'phaseChange', 'sleepMode'],
   health: ['medication', 'emergency', 'airQuality'],
-  hospitality: ['welcome', 'checkoutReminder', 'localTip', 'supportAlert'],
   system: ['updateDone', 'lowBattery', 'connectivity'],
   engagement: ['dailyTip', 'quote', 'wellnessChallenge'],
 };
@@ -304,7 +290,7 @@ export const NOTIFICATION_TEMPLATES: Record<NotificationType, NotificationTempla
     template: 'Rappel : votre départ est prévu à {checkoutTime}.',
     priority: 'high',
     category: 'calendar',
-    description: 'Rappel de check-out hôtelier',
+    description: 'Rappel de départ prévu',
   },
   holiday: {
     template: 'Aujourd\'hui est {holidayName}. {holidayWish}',
@@ -397,32 +383,6 @@ export const NOTIFICATION_TEMPLATES: Record<NotificationType, NotificationTempla
     priority: 'normal',
     category: 'health',
     description: 'Information qualité de l\'air',
-  },
-
-  // ── Hospitality ──
-  welcome: {
-    template: 'Bienvenue {guestName} ! Nous sommes ravis de vous accueillir.',
-    priority: 'normal',
-    category: 'hospitality',
-    description: 'Message de bienvenue invité',
-  },
-  checkoutReminder: {
-    template: 'Rappel : votre départ est prévu à {checkoutTime}.',
-    priority: 'high',
-    category: 'hospitality',
-    description: 'Rappel de check-out',
-  },
-  localTip: {
-    template: 'Conseil local : {tipText}',
-    priority: 'low',
-    category: 'hospitality',
-    description: 'Conseil découverte locale',
-  },
-  supportAlert: {
-    template: 'Nouveau message de support : {supportSummary}.',
-    priority: 'high',
-    category: 'hospitality',
-    description: 'Nouveau ticket support reçu',
   },
 
   // ── System ──
@@ -520,12 +480,6 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
     medication: false,
     emergency: true,
     airQuality: false,
-  },
-  hospitality: {
-    welcome: true,
-    checkoutReminder: true,
-    localTip: true,
-    supportAlert: true,
   },
   system: {
     updateDone: true,

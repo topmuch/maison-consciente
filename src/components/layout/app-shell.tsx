@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import Image from 'next/image';
 import {
   Diamond,
-  Globe,
   LayoutDashboard,
   MapPin,
   ScanLine,
@@ -21,10 +20,7 @@ import {
   Menu,
   Sun,
   Moon,
-  Compass,
-  Key,
   Tablet,
-  BarChart3,
   ShoppingCart,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -60,18 +56,6 @@ const HOME_NAV_ITEMS: NavItem[] = [
   { label: 'Historique', view: 'interactions', icon: Clock },
   { label: 'Messages', view: 'messages', icon: MessageSquare, badge: 'unread' },
   { label: 'Recettes', view: 'recipes', icon: BookOpen },
-  { label: 'Tablette', view: 'display', icon: Tablet },
-  { label: 'Abonnement', view: 'pricing', icon: CreditCard },
-  { label: 'Paramètres', view: 'settings', icon: Settings },
-];
-
-const HOSPITALITY_NAV_ITEMS: NavItem[] = [
-  { label: 'Accueil', view: 'dashboard', icon: LayoutDashboard },
-  { label: 'Analytics & Avis', view: 'hospitality-analytics', icon: BarChart3 },
-  { label: 'Guide Local', view: 'local-guide', icon: Compass },
-  { label: 'Enregistrement', view: 'guest-checkin', icon: Key },
-  { label: 'Scanner', view: 'scan', icon: ScanLine },
-  { label: 'Messages', view: 'messages', icon: MessageSquare, badge: 'unread' },
   { label: 'Tablette', view: 'display', icon: Tablet },
   { label: 'Abonnement', view: 'pricing', icon: CreditCard },
   { label: 'Paramètres', view: 'settings', icon: Settings },
@@ -130,15 +114,14 @@ function SidebarContent({ onItemClick }: { onItemClick?: () => void }) {
     userName,
     userAvatar,
     householdName,
-    householdType,
     isAuthenticated,
     user,
     clearAuth,
   } = useAuthStore();
   const [unreadCount, setUnreadCount] = useState(0);
 
-  // Choose nav items based on household type
-  const navItems = householdType === 'hospitality' ? HOSPITALITY_NAV_ITEMS : HOME_NAV_ITEMS;
+  // Navigation — foyer particulier (Maison Consciente)
+  const navItems = HOME_NAV_ITEMS;
 
   /* ── Unread messages polling ── */
   useEffect(() => {
@@ -212,22 +195,18 @@ function SidebarContent({ onItemClick }: { onItemClick?: () => void }) {
           <div className="relative shrink-0">
             <div className="w-11 h-11 rounded-full bg-gradient-gold flex items-center justify-center glow-gold">
               <span className="text-[#0a0a12] font-serif font-bold text-lg leading-none select-none">
-                {householdType === 'hospitality' ? 'EV' : 'MC'}
+                MC
               </span>
             </div>
-            {householdType === 'hospitality' ? (
-              <Globe className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 text-[var(--accent-primary)] drop-shadow-[0_0_6px_rgba(212,168,83,0.6)]" />
-            ) : (
-              <Diamond className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 text-[var(--accent-primary)] drop-shadow-[0_0_6px_rgba(212,168,83,0.6)]" />
-            )}
+            <Diamond className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 text-[var(--accent-primary)] drop-shadow-[0_0_6px_rgba(212,168,83,0.6)]" />
           </div>
           {/* Brand Name */}
           <div className="flex flex-col min-w-0">
             <span className="font-serif text-gradient-gold text-[15px] font-semibold tracking-wide leading-tight">
-              {householdType === 'hospitality' ? 'Espace' : 'Maison'}
+              Maison
             </span>
             <span className="font-serif text-gradient-gold text-[13px] font-medium tracking-widest uppercase leading-tight opacity-90">
-              {householdType === 'hospitality' ? 'Voyageur' : 'Consciente'}
+              Consciente
             </span>
           </div>
         </div>
@@ -435,7 +414,7 @@ function SidebarContent({ onItemClick }: { onItemClick?: () => void }) {
       {/* ── Footer ── */}
       <div className="px-5 pb-4 pt-1">
         <p className="text-[10px] text-[#475569]/60 tracking-wider uppercase">
-          v2.1 · {householdType === 'hospitality' ? 'Espace Voyageur' : 'Maison Consciente'} · {householdType === 'hospitality' ? 'Mode Hospitalité' : 'Mode Personnel'}
+          v2.1 · Maison Consciente · Mode Personnel
         </p>
       </div>
     </motion.div>
@@ -468,7 +447,6 @@ function MobileSidebar() {
 
 function AppHeader() {
   const { setSidebarOpen } = useAppStore();
-  const { householdType } = useAuthStore();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const mountedRef = useRef(false);
   const [mounted, setMounted] = useState(false);
@@ -520,14 +498,10 @@ function AppHeader() {
         {/* Mobile brand */}
         <div className="flex items-center gap-2 md:hidden">
           <div className="w-7 h-7 rounded-full bg-gradient-gold flex items-center justify-center">
-            {householdType === 'hospitality' ? (
-              <Globe className="w-3.5 h-3.5 text-[#0a0a12]" />
-            ) : (
-              <Diamond className="w-3.5 h-3.5 text-[#0a0a12]" />
-            )}
+            <Diamond className="w-3.5 h-3.5 text-[#0a0a12]" />
           </div>
           <span className="font-serif text-gradient-gold text-sm font-semibold tracking-wide">
-            {householdType === 'hospitality' ? 'Espace Voyageur' : 'Maison Consciente'}
+            Maison Consciente
           </span>
         </div>
       </div>

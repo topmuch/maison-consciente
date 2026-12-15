@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { Sparkles, Mail, Lock, User, Eye, EyeOff, Home, Hotel, ArrowLeft } from 'lucide-react';
+import { Sparkles, Mail, Lock, User, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -71,7 +71,7 @@ function AmberSpinner() {
 }
 
 /* ─── Main Auth Page ─── */
-export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: () => void; prefillType?: 'home' | 'hospitality' | null; onRegisterSuccess?: (householdType: string) => void } = {}) {
+export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: () => void; prefillType?: 'home' | null; onRegisterSuccess?: (householdType: string) => void } = {}) {
   const [activeTab, setActiveTab] = useState<'login' | 'register' | null>(prefillType ? 'register' : null);
   const [direction, setDirection] = useState(0);
 
@@ -88,7 +88,6 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
 
   // Register form
   const [regName, setRegName] = useState('');
-  const [regHouseholdType, setRegHouseholdType] = useState<'home' | 'hospitality'>(prefillType || 'home');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
@@ -212,7 +211,8 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
           name: regName.trim(),
           email: regEmail.trim(),
           password: regPassword,
-          householdType: regHouseholdType,
+          // Foyer particulier uniquement
+          householdType: 'home' as const,
         }),
       });
 
@@ -447,49 +447,6 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
                         disabled={isLoading}
                         className="h-11 pl-10 rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:border-amber-500 focus:ring-amber-500/20 transition-all duration-300"
                       />
-                    </div>
-                  </div>
-
-                  {/* Household Type Selector */}
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Type de foyer
-                    </Label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setRegHouseholdType('home')}
-                        className={`relative flex flex-col items-center gap-2 p-3.5 rounded-xl border transition-all duration-300 cursor-pointer ${
-                          regHouseholdType === 'home'
-                            ? 'border-amber-500/40 bg-amber-50 dark:bg-amber-900/20'
-                            : 'border-border bg-background hover:bg-muted'
-                        }`}
-                      >
-                        <Home className={`w-5 h-5 ${regHouseholdType === 'home' ? 'text-amber-500' : 'text-muted-foreground'} transition-colors duration-300`} />
-                        <span className={`text-xs font-medium ${regHouseholdType === 'home' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'} transition-colors duration-300`}>
-                          Personnel
-                        </span>
-                        {regHouseholdType === 'home' && (
-                          <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRegHouseholdType('hospitality')}
-                        className={`relative flex flex-col items-center gap-2 p-3.5 rounded-xl border transition-all duration-300 cursor-pointer ${
-                          regHouseholdType === 'hospitality'
-                            ? 'border-amber-500/40 bg-amber-50 dark:bg-amber-900/20'
-                            : 'border-border bg-background hover:bg-muted'
-                        }`}
-                      >
-                        <Hotel className={`w-5 h-5 ${regHouseholdType === 'hospitality' ? 'text-amber-500' : 'text-muted-foreground'} transition-colors duration-300`} />
-                        <span className={`text-xs font-medium ${regHouseholdType === 'hospitality' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'} transition-colors duration-300`}>
-                          Hospitalité
-                        </span>
-                        {regHouseholdType === 'hospitality' && (
-                          <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
-                        )}
-                      </button>
                     </div>
                   </div>
 

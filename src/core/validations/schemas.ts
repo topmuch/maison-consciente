@@ -10,7 +10,8 @@ export const registerSchema = z.object({
   name: z.string().min(2, "Minimum 2 caractères").max(50),
   password: z.string().min(8, "Minimum 8 caractères").max(100),
   householdName: z.string().min(1).max(100).optional(),
-  householdType: z.enum(["home", "hospitality"]).optional().default("home"),
+  // Foyer particulier uniquement
+  householdType: z.literal("home").optional().default("home"),
 });
 
 export const loginSchema = z.object({
@@ -42,7 +43,8 @@ export const createMessageSchema = z.object({
 // ─── Household ───
 export const updateHouseholdSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  type: z.enum(["home", "hospitality"]).optional(),
+  // Foyer particulier uniquement
+  type: z.literal("home").optional(),
   settings: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -85,40 +87,6 @@ export const updateSettingsSchema = z.object({
   lang: z.string().length(2).optional(),
   accent: z.enum(["gold", "silver", "copper", "emerald"]).optional(),
   quietHours: z.tuple([z.number().min(0).max(23), z.number().min(0).max(23)]).optional(),
-});
-
-// ─── Hospitality: Guest Access ───
-export const createGuestAccessSchema = z.object({
-  name: z.string().min(1, "Nom requis").max(100),
-  expiresAt: z.string().datetime().transform(s => new Date(s)),
-});
-
-export const updateGuestAccessSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
-  expiresAt: z.string().datetime().transform(s => new Date(s)).optional(),
-  isActive: z.boolean().optional(),
-});
-
-// ─── Hospitality: Point of Interest ───
-export const createPOISchema = z.object({
-  name: z.string().min(1, "Nom requis").max(100),
-  category: z.enum(["coffee", "restaurant", "pharmacy", "activity"]),
-  distanceMin: z.number().int().min(0).max(999),
-  description: z.string().max(500).optional().default(""),
-  rating: z.number().min(0).max(5).optional(),
-  imageUrl: z.string().url().optional().nullable(),
-  address: z.string().max(200).optional().default(""),
-});
-
-export const updatePOISchema = z.object({
-  name: z.string().min(1).max(100).optional(),
-  category: z.enum(["coffee", "restaurant", "pharmacy", "activity"]).optional(),
-  distanceMin: z.number().int().min(0).max(999).optional(),
-  description: z.string().max(500).optional(),
-  rating: z.number().min(0).max(5).optional(),
-  imageUrl: z.string().url().optional().nullable(),
-  address: z.string().max(200).optional(),
-  isActive: z.boolean().optional(),
 });
 
 // ─── Household Settings V2: Identity / SEO / Preferences ───

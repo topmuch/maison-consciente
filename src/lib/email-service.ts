@@ -1,11 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // MAISON CONSCIENTE — Email Notification Service
 //
-// Comprehensive email service providing 16 notification functions
-// organized into 4 categories:
+// Comprehensive email service providing 12 notification functions
+// organized into 3 categories:
 //   - Sécurité & Safe Arrival (4)
 //   - Facturation & Abonnement (4)
-//   - Hospitality (4)
 //   - Compte & Admin (4)
 //
 // Each function is self-contained, handles errors gracefully,
@@ -517,271 +516,11 @@ export async function sendTrialEndingReminder(
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   HOSPITALITY (4)
-   ═══════════════════════════════════════════════════════════════ */
-
-/**
- * 9. Send a warm welcome email to a guest with property details and access info.
- * Uses infoContent with warm hospitality styling.
- */
-export async function sendWelcomeGuestEmail(
-  email: string,
-  params: {
-    guestName: string;
-    propertyName: string;
-    accessCodes: string;
-    checkInTime: string;
-    wifiPassword: string;
-  }
-): Promise<void> {
-  try {
-    if (!isEmailConfigured()) return;
-
-    const content = `
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-        <tr>
-          <td style="padding:8px 0;">
-            <p style="margin:0 0 24px 0;color:#64748b;font-size:14px;line-height:1.5;">
-              Bonjour ${params.guestName},
-            </p>
-            <h2 style="margin:0 0 12px 0;color:#1a1a2e;font-size:20px;font-weight:700;line-height:1.3;">
-              Bienvenue au ${params.propertyName}
-            </h2>
-            <p style="margin:0 0 24px 0;color:#1a1a2e;font-size:15px;line-height:1.7;">
-              Nous sommes ravis de vous accueillir ! Voici toutes les informations dont vous aurez besoin pour votre séjour.
-            </p>
-            ${listContent([
-              { label: "🔑 Code d'accès", value: params.accessCodes },
-              { label: "🕐 Arrivée", value: params.checkInTime },
-              { label: "📶 Wi-Fi", value: `Maison Consciente — ${params.wifiPassword}` },
-            ])}
-            <p style="margin:24px 0 0 0;color:#64748b;font-size:14px;line-height:1.6;">
-              Notre équipe est à votre disposition 24h/24. N'hésitez pas à nous contacter pour toute demande.
-            </p>
-          </td>
-        </tr>
-      </table>`;
-
-    const html = generateEmailTemplate({
-      subject: `Bienvenue au ${params.propertyName}`,
-      preheader: `Vos informations d'accès pour ${params.propertyName}.`,
-      content,
-      ctaUrl: "/contact",
-      ctaText: "Contacter la réception",
-      footerText:
-        "Nous vous souhaitons un excellent séjour au cœur de la conscience et du bien-être.",
-    });
-
-    await sendMail({
-      to: email,
-      subject: `Bienvenue au ${params.propertyName}`,
-      html,
-      priority: "normal",
-      headers: { "X-MC-Type": "guest-welcome" },
-    });
-  } catch (err) {
-    console.error("[EmailService] sendWelcomeGuestEmail error:", err);
-  }
-}
-
-/**
- * 10. Send a check-out reminder to a departing guest.
- * Uses infoContent with departure instructions styling.
- */
-export async function sendCheckOutReminderEmail(
-  email: string,
-  params: {
-    guestName: string;
-    checkOutTime: string;
-    instructions: string;
-  }
-): Promise<void> {
-  try {
-    if (!isEmailConfigured()) return;
-
-    const content = `
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-        <tr>
-          <td style="padding:8px 0;">
-            <p style="margin:0 0 24px 0;color:#64748b;font-size:14px;line-height:1.5;">
-              Bonjour ${params.guestName},
-            </p>
-            <h2 style="margin:0 0 12px 0;color:#1a1a2e;font-size:20px;font-weight:700;line-height:1.3;">
-              Rappel de départ
-            </h2>
-            <p style="margin:0 0 8px 0;color:#1a1a2e;font-size:15px;line-height:1.7;">
-              Nous espérons que vous avez passé un merveilleux séjour. N'oubliez pas que votre départ est prévu à <strong>${params.checkOutTime}</strong>.
-            </p>
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f8fafc;border-radius:8px;padding:16px;margin:16px 0;">
-              <tr>
-                <td style="padding:16px;">
-                  <p style="margin:0 0 8px 0;color:#1a1a2e;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">
-                    Instructions de départ
-                  </p>
-                  <p style="margin:0;color:#1a1a2e;font-size:14px;line-height:1.7;">
-                    ${params.instructions}
-                  </p>
-                </td>
-              </tr>
-            </table>
-            <p style="margin:16px 0 0 0;color:#64748b;font-size:14px;line-height:1.6;">
-              Merci de votre confiance et à très bientôt !
-            </p>
-          </td>
-        </tr>
-      </table>`;
-
-    const html = generateEmailTemplate({
-      subject: "Rappel de départ — Nous espérons vous revoir bientôt",
-      preheader: `Votre départ est prévu à ${params.checkOutTime}.`,
-      content,
-    });
-
-    await sendMail({
-      to: email,
-      subject: "Rappel de départ — Nous espérons vous revoir bientôt",
-      html,
-      priority: "normal",
-      headers: { "X-MC-Type": "checkout-reminder" },
-    });
-  } catch (err) {
-    console.error("[EmailService] sendCheckOutReminderEmail error:", err);
-  }
-}
-
-/**
- * 11. Send a notification when a support ticket receives a new reply.
- * Uses infoContent with support notification styling.
- */
-export async function sendSupportTicketReplyEmail(
-  email: string,
-  params: {
-    ticketId: string;
-    message: string;
-    senderRole: string;
-  }
-): Promise<void> {
-  try {
-    if (!isEmailConfigured()) return;
-
-    const roleLabel =
-      params.senderRole === "agent"
-        ? "Un membre de notre équipe"
-        : params.senderRole === "system"
-          ? "Le système"
-          : params.senderRole;
-
-    const content = `
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-        <tr>
-          <td style="padding:8px 0;">
-            <p style="margin:0 0 20px 0;color:#64748b;font-size:14px;line-height:1.5;">
-              ${roleLabel} a répondu à votre ticket.
-            </p>
-            <h2 style="margin:0 0 16px 0;color:#1a1a2e;font-size:20px;font-weight:700;line-height:1.3;">
-              Nouvelle réponse — Ticket #${params.ticketId}
-            </h2>
-            ${listContent([
-              { label: "Ticket", value: `#${params.ticketId}` },
-              { label: "Réponse de", value: roleLabel },
-            ])}
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f8fafc;border-radius:8px;margin:16px 0;">
-              <tr>
-                <td style="padding:20px;">
-                  <p style="margin:0;color:#1a1a2e;font-size:15px;line-height:1.7;">
-                    ${params.message}
-                  </p>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-      </table>`;
-
-    const html = generateEmailTemplate({
-      subject: `Réponse au ticket #${params.ticketId}`,
-      preheader: `${roleLabel} a répondu à votre ticket #${params.ticketId}.`,
-      content,
-      ctaUrl: `/support/tickets/${params.ticketId}`,
-      ctaText: "Voir la conversation",
-    });
-
-    await sendMail({
-      to: email,
-      subject: `Réponse au ticket #${params.ticketId}`,
-      html,
-      priority: "normal",
-      headers: { "X-MC-Type": "support-reply" },
-    });
-  } catch (err) {
-    console.error("[EmailService] sendSupportTicketReplyEmail error:", err);
-  }
-}
-
-/**
- * 12. Send a post-stay summary email with a review request.
- * Uses ctaContent with review prompt styling.
- */
-export async function sendStaySummaryEmail(
-  email: string,
-  params: {
-    guestName: string;
-    propertyName: string;
-    stayDuration: string;
-    reviewLink: string;
-  }
-): Promise<void> {
-  try {
-    if (!isEmailConfigured()) return;
-
-    const content = `
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-        <tr>
-          <td style="padding:8px 0;">
-            <p style="margin:0 0 24px 0;color:#64748b;font-size:14px;line-height:1.5;">
-              Bonjour ${params.guestName},
-            </p>
-            <h2 style="margin:0 0 12px 0;color:#1a1a2e;font-size:20px;font-weight:700;line-height:1.3;">
-              Merci pour votre séjour au ${params.propertyName}
-            </h2>
-            <p style="margin:0 0 16px 0;color:#1a1a2e;font-size:15px;line-height:1.7;">
-              Nous espérons que vous avez apprécié vos <strong>${params.stayDuration}</strong> au sein de notre propriété. Votre confort et votre bien-être sont au cœur de notre engagement.
-            </p>
-            <p style="margin:0 0 24px 0;color:#1a1a2e;font-size:15px;line-height:1.7;">
-              Votre avis compte énormément pour nous. Prenez quelques instants pour partager votre expérience — cela nous aide à améliorer continuellement notre service.
-            </p>
-          </td>
-        </tr>
-      </table>`;
-
-    const html = generateEmailTemplate({
-      subject: `Votre séjour au ${params.propertyName} — Partagez votre avis`,
-      preheader: `Comment s'est passé votre séjour de ${params.stayDuration} ?`,
-      content,
-      ctaUrl: params.reviewLink,
-      ctaText: "Laisser un avis",
-      footerText:
-        "Nous serions ravis de vous accueillir à nouveau. Consultez nos offres spéciales pour vos prochaines vacances.",
-    });
-
-    await sendMail({
-      to: email,
-      subject: `Votre séjour au ${params.propertyName} — Partagez votre avis`,
-      html,
-      priority: "low",
-      headers: { "X-MC-Type": "stay-review" },
-    });
-  } catch (err) {
-    console.error("[EmailService] sendStaySummaryEmail error:", err);
-  }
-}
-
-/* ═══════════════════════════════════════════════════════════════
    COMPTE & ADMIN (4)
    ═══════════════════════════════════════════════════════════════ */
 
 /**
- * 13. Send a welcome email to a new user with a link to their dashboard.
+ * 9. Send a welcome email to a new user with a link to their dashboard.
  * Uses ctaContent with warm welcome styling.
  */
 export async function sendWelcomeEmail(
@@ -814,7 +553,7 @@ export async function sendWelcomeEmail(
               <li>Sécurité avancée et Safe Arrival</li>
               <li>Commandes vocales et automatisation</li>
               <li>Suivi de consommation et bien-être</li>
-              <li>Hospitalité intelligente pour vos invités</li>
+              <li>Mur familial et partage du foyer</li>
             </ul>
           </td>
         </tr>
@@ -841,7 +580,7 @@ export async function sendWelcomeEmail(
 }
 
 /**
- * 14. Send a password reset email with a time-limited reset link.
+ * 10. Send a password reset email with a time-limited reset link.
  * Uses ctaContent with security-focused styling.
  */
 export async function sendPasswordResetEmail(
@@ -902,7 +641,7 @@ export async function sendPasswordResetEmail(
 }
 
 /**
- * 15. Send a security alert for suspicious login activity.
+ * 11. Send a security alert for suspicious login activity.
  * Uses alertContent with security warning styling.
  */
 export async function sendSecurityAlertEmail(
@@ -963,7 +702,7 @@ export async function sendSecurityAlertEmail(
 }
 
 /**
- * 16. Send a weekly activity report with key usage statistics.
+ * 12. Send a weekly activity report with key usage statistics.
  * Uses listContent for structured statistics display.
  */
 export async function sendWeeklyReportEmail(

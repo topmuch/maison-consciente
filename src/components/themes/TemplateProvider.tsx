@@ -104,7 +104,6 @@ const TEMPLATES_BY_SLUG: Record<string, boolean> = {
   'nexus-modern': true,
   'luxury-gold': true,
   'family-warmth': true,
-  'airbnb-pro': true,
   'noel-festif': true,
   'halloween-spooky': true,
 };

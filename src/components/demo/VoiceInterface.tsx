@@ -8,7 +8,7 @@ import { useMaellisVoice, type VoiceState, type VoiceProfile } from '@/hooks/use
 /* ═══════════════════════════════════════════════════════════════
    VOICE INTERFACE — Interface vocale Maellis
 
-   Composant visuel pour les démos Famille & Airbnb :
+   Composant visuel pour la démo Particulier :
    - Cercle animé avec couleur selon l'état
    - Bouton micro tactile
    - Affichage du transcript utilisateur + réponse Maellis
@@ -16,8 +16,8 @@ import { useMaellisVoice, type VoiceState, type VoiceProfile } from '@/hooks/use
    ═══════════════════════════════════════════════════════════════ */
 
 interface VoiceInterfaceProps {
-  /** Contexte : "particulier" ou "airbnb" */
-  mode: 'particulier' | 'airbnb';
+  /** Contexte de la démo (particulier par défaut) */
+  mode?: 'particulier';
   /** Fonction appelée quand le transcript final est reçu */
   onUserMessage?: (text: string) => string | void;
   /** Position : "bottom" (fixé en bas) ou "inline" (dans le flux) */
@@ -66,7 +66,7 @@ const STATE_COLORS: Record<VoiceState, { bg: string; ring: string; glow: string;
 };
 
 export function VoiceInterface({
-  mode,
+  mode = 'particulier',
   onUserMessage,
   position = 'bottom',
   welcomeText,
@@ -75,8 +75,8 @@ export function VoiceInterface({
   const [keyboardInput, setKeyboardInput] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // Map mode to voice profile
-  const voiceProfile: VoiceProfile = mode === 'airbnb' ? 'airbnb' : mode === 'particulier' ? 'particulier' : 'default';
+  // Profil vocal de la démo Particulier
+  const voiceProfile: VoiceProfile = mode === 'particulier' ? 'particulier' : 'default';
 
   const {
     voiceState,
@@ -485,7 +485,7 @@ export function VoiceInterface({
             }}
           />
           <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
-            {mode === 'particulier' ? 'Famille Martin' : 'Villa Azur — Airbnb'}
+            Famille Martin
           </span>
           <span className="text-[10px] text-slate-300">|</span>
           <span className={`text-[10px] ${colors.labelColor}`}>

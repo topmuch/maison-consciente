@@ -29,7 +29,6 @@ export async function POST(request: NextRequest) {
     const {
       householdId,
       householdName,
-      householdType,
       selectedModules,
       pushEnabled,
       quietHoursEnabled,
@@ -38,7 +37,7 @@ export async function POST(request: NextRequest) {
     } = body as {
       householdId?: string;
       householdName?: string;
-      householdType?: 'home' | 'hospitality';
+      // Foyer particulier uniquement — householdType ignoré, toujours "home"
       selectedModules?: string[];
       pushEnabled?: boolean;
       quietHoursEnabled?: boolean;
@@ -87,7 +86,8 @@ export async function POST(request: NextRequest) {
       where: { id: householdId },
       data: {
         ...(householdName?.trim() ? { name: householdName.trim() } : {}),
-        ...(householdType ? { type: householdType } : {}),
+        // Foyer particulier uniquement
+        type: 'home',
         ...(templateSlug ? { templateSlug } : {}),
         ...(Object.keys(modulesConfig).length > 0
           ? { modulesConfig }

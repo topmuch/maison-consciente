@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   Home,
-  Building2,
   ArrowRight,
   ArrowLeft,
   Sparkles,
@@ -81,7 +80,6 @@ const TEMPLATES: TemplateOption[] = [
   { slug: 'nexus-modern', name: 'Nexus Modern', gradient: 'linear-gradient(135deg, #020617 0%, #0f172a 100%)', preview: '🌐' },
   { slug: 'luxury-gold', name: 'Luxury Gold', gradient: 'linear-gradient(135deg, #0a0a0f 0%, #1a1a2e 100%)', preview: '✨' },
   { slug: 'family-warmth', name: 'Chaleur Familiale', gradient: 'linear-gradient(135deg, #fefce8 0%, #fef9c3 100%)', preview: '🏠' },
-  { slug: 'airbnb-pro', name: 'Airbnb Pro', gradient: 'linear-gradient(135deg, #ffffff 0%, #f5f5f5 100%)', preview: '🏨' },
 ];
 
 const ASSISTANT_NAMES: AssistantOption[] = [
@@ -160,7 +158,6 @@ export function OnboardingFlow({
 
   // Step 2 state
   const [householdName, setHouseholdName] = useState(currentHouseholdName);
-  const [householdType, setHouseholdType] = useState<'home' | 'hospitality'>('home');
 
   // Step 3 state
   const [selectedModules, setSelectedModules] = useState<Set<string>>(new Set());
@@ -244,7 +241,8 @@ export function OnboardingFlow({
       const payload = {
         householdId,
         householdName: householdName.trim() || 'Mon Foyer',
-        householdType,
+        // Foyer particulier uniquement
+        householdType: 'home' as const,
         selectedModules: Array.from(selectedModules),
         pushEnabled,
         quietHoursEnabled,
@@ -270,7 +268,7 @@ export function OnboardingFlow({
       toast.error('Erreur de connexion');
       setIsSubmitting(false);
     }
-  }, [householdId, householdName, householdType, selectedModules, pushEnabled, quietHoursEnabled, selectedTemplate, assistantName, onComplete]);
+  }, [householdId, householdName, selectedModules, pushEnabled, quietHoursEnabled, selectedTemplate, assistantName, onComplete]);
 
   /* ─── Navigation Footer ─── */
   const renderNavFooter = (showSkip = false) => (
@@ -417,48 +415,8 @@ export function OnboardingFlow({
         />
       </motion.div>
 
-      {/* Type Selector */}
-      <motion.div variants={fadeUp} custom={0.35} initial="hidden" animate="visible">
-        <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">
-          Type de logement
-        </p>
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            onClick={() => setHouseholdType('home')}
-            className={cn(
-              'flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300',
-              householdType === 'home'
-                ? 'border-amber-500/50 bg-amber-500/10 shadow-lg shadow-amber-500/10'
-                : 'border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05]'
-            )}
-          >
-            <Home className={cn('w-6 h-6', householdType === 'home' ? 'text-amber-500' : 'text-slate-500')} />
-            <span className={cn('text-sm font-medium', householdType === 'home' ? 'text-amber-400' : 'text-slate-400')}>
-              Maison
-            </span>
-            <span className="text-[10px] text-slate-600">Résidence principale</span>
-          </button>
-
-          <button
-            onClick={() => setHouseholdType('hospitality')}
-            className={cn(
-              'flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300',
-              householdType === 'hospitality'
-                ? 'border-amber-500/50 bg-amber-500/10 shadow-lg shadow-amber-500/10'
-                : 'border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05]'
-            )}
-          >
-            <Building2 className={cn('w-6 h-6', householdType === 'hospitality' ? 'text-amber-500' : 'text-slate-500')} />
-            <span className={cn('text-sm font-medium', householdType === 'hospitality' ? 'text-amber-400' : 'text-slate-400')}>
-              Location Airbnb
-            </span>
-            <span className="text-[10px] text-slate-600">Hospitalité</span>
-          </button>
-        </div>
-      </motion.div>
-
       {/* Avatar Upload Placeholder */}
-      <motion.div variants={fadeUp} custom={0.45} initial="hidden" animate="visible">
+      <motion.div variants={fadeUp} custom={0.35} initial="hidden" animate="visible">
         <button className="mx-auto flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04] transition-all duration-300">
           <Upload className="w-4 h-4 text-slate-500" />
           <span className="text-xs text-slate-500">Ajouter un avatar (optionnel)</span>

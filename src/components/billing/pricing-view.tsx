@@ -4,16 +4,12 @@ import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Check,
-  Star,
   Zap,
   Crown,
-  Building2,
-  Loader2,
   ExternalLink,
   Shield,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuthStore } from '@/store/auth-store';
 import { GoldenButton } from '@/components/shared/golden-button';
 import { Badge } from '@/components/ui/badge';
 import { trackEvent } from '@/lib/analytics';
@@ -35,7 +31,7 @@ interface PlanCardData {
   icon: React.ElementType;
   features: string[];
   popular?: boolean;
-  category: 'free' | 'home' | 'hospitality';
+  category: 'free' | 'home';
 }
 
 const ALL_PLANS: PlanCardData[] = [
@@ -73,34 +69,6 @@ const ALL_PLANS: PlanCardData[] = [
       'Support prioritaire',
       'Accès bêta',
       'Export données',
-    ],
-  },
-  {
-    key: 'starter',
-    name: 'Starter',
-    price: '12€/mois',
-    icon: Building2,
-    category: 'hospitality',
-    features: [
-      'Check-in digital',
-      'Guide local',
-      'Multi-langue',
-      '5 chambres',
-    ],
-  },
-  {
-    key: 'pro',
-    name: 'Pro',
-    price: '29€/mois',
-    icon: Star,
-    category: 'hospitality',
-    popular: true,
-    features: [
-      'Tout Starter',
-      'Chambres illimitées',
-      'Analytics',
-      'API',
-      'White-label',
     ],
   },
 ];
@@ -362,7 +330,6 @@ function PlanCard({
    ═══════════════════════════════════════════════════════ */
 
 export function PricingView() {
-  const { householdType } = useAuthStore();
   const [subscription, setSubscription] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [choosingPlan, setChoosingPlan] = useState<string | null>(null);
@@ -386,11 +353,10 @@ export function PricingView() {
     fetchStatus();
   }, [fetchStatus]);
 
-  /* ── Filter plans by household type ── */
+  /* ── Filter plans — formule particulier ── */
   const visiblePlans = ALL_PLANS.filter((p) => {
     if (p.category === 'free') return true;
-    if (p.category === 'home' && householdType === 'home') return true;
-    if (p.category === 'hospitality' && householdType === 'hospitality') return true;
+    if (p.category === 'home') return true;
     return false;
   });
 

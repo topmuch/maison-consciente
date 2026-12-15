@@ -28,7 +28,8 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    if (type && ["home", "hospitality"].includes(type)) {
+    // Foyer particulier uniquement — filtre par type "home"
+    if (type === "home") {
       where.type = type;
     }
 

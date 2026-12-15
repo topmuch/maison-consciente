@@ -3,8 +3,6 @@ import type { UserRole } from '@/core/types';
 
 /* ═══════════════════════════════════════════════════════
    MAISON CONSCIENTE — Auth Store
-   
-   Added householdType to support Domicile / Hospitality split.
    ═══════════════════════════════════════════════════════ */
 
 interface AuthUser {
@@ -22,13 +20,12 @@ interface AuthState {
   userEmail: string | null;
   userAvatar: string | null;
   householdName: string | null;
-  householdType: 'home' | 'hospitality';
+  householdType: 'home';
   isAuthenticated: boolean;
   isLoading: boolean;
   setAuth: (data: AuthUser & { householdName?: string; householdType?: string }) => void;
   clearAuth: () => void;
   setLoading: (loading: boolean) => void;
-  setHouseholdType: (type: 'home' | 'hospitality') => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -54,7 +51,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       userEmail: data.email || null,
       userAvatar: data.avatar || null,
       householdName: data.householdName || null,
-      householdType: (data.householdType === 'hospitality' ? 'hospitality' : 'home') as 'home' | 'hospitality',
+      // Foyer particulier uniquement — le type "home" est figé
+      householdType: 'home',
       isAuthenticated: true,
       isLoading: false,
     }),
@@ -70,5 +68,4 @@ export const useAuthStore = create<AuthState>((set) => ({
       isLoading: false,
     }),
   setLoading: (isLoading) => set({ isLoading }),
-  setHouseholdType: (householdType) => set({ householdType }),
 }));

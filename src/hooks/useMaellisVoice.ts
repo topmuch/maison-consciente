@@ -21,7 +21,7 @@ export interface VoiceCapabilities {
 }
 
 /* ── Voice Profile Presets ── */
-export type VoiceProfile = 'particulier' | 'airbnb' | 'default';
+export type VoiceProfile = 'particulier' | 'default';
 
 export interface VoiceProfileConfig {
   /** Pitch: lower = warmer, higher = brighter */
@@ -46,12 +46,6 @@ const VOICE_PROFILES: Record<VoiceProfile, VoiceProfileConfig> = {
     rate: 0.95,   // Plus lent = plus doux
     voicePreference: ['Google', 'Microsoft'],
     description: 'Voix chaleureuse et familiale',
-  },
-  airbnb: {
-    pitch: 1.1,   // Plus aigu = plus dynamique
-    rate: 1.1,    // Plus rapide = plus pro
-    voicePreference: ['Microsoft', 'Google'],
-    description: 'Voix professionnelle et dynamique',
   },
 };
 

@@ -53,11 +53,4 @@ export const GRADIENTS = {
     badge: 'bg-blue-100 text-blue-800 border-blue-200',
     accent: 'blue',
   },
-  airbnb: {
-    primary: 'from-amber-500 to-orange-600',
-    primaryHover: 'from-amber-600 to-orange-700',
-    subtle: 'from-amber-50 to-orange-50',
-    badge: 'bg-amber-100 text-amber-800 border-amber-200',
-    accent: 'amber',
-  },
 } as const;

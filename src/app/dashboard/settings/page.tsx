@@ -5,7 +5,6 @@ import { motion } from 'framer-motion';
 import {
   Settings,
   Home,
-  Building2,
   Volume2,
   HeartPulse,
   BookOpen,
@@ -153,24 +152,15 @@ export default function SettingsPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-xl bg-primary/15 flex items-center justify-center">
-                    {household.type === 'hospitality' ? (
-                      <Building2 className="w-6 h-6 text-primary" />
-                    ) : (
-                      <Home className="w-6 h-6 text-primary" />
-                    )}
+                    <Home className="w-6 h-6 text-primary" />
                   </div>
                   <div>
                     <h3 className="text-base font-semibold text-foreground">
                       {household.name}
                     </h3>
                     <div className="flex items-center gap-2 mt-1">
-                      <span className={cn(
-                        'px-2 py-0.5 rounded-full text-[10px] font-medium',
-                        household.type === 'hospitality'
-                          ? 'bg-rose-500/10 text-rose-400'
-                          : 'bg-emerald-500/10 text-emerald-400'
-                      )}>
-                        {household.type === 'hospitality' ? 'Hospitalité' : 'Maison'}
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-400">
+                        Maison
                       </span>
                       <span className="text-[10px] text-muted-foreground">
                         {household.templateSlug}

@@ -102,42 +102,11 @@ export async function searchRestaurants(
   category: string,
   lat: number,
   lon: number
-): Promise<{
-  success: boolean;
-  data: YelpBusiness[] | Array<{ id: string; name: string; category: string; address: string; distanceMin: number; description: string; rating?: number }>;
-  fallback: boolean;
-}> {
+): Promise<{ success: boolean; data: YelpBusiness[]; fallback: boolean }> {
   const serviceKey = 'YELP' as ApiKey;
   const config = await getApiConfig(serviceKey);
 
   if (!config.active || !config.apiKey) {
-    // Fallback: query local PointOfInterest database
-    try {
-      const pois = await db.pointOfInterest.findMany({
-        where: {
-          category: { contains: category },
-          isActive: true,
-        },
-        take: 20,
-        orderBy: { distanceMin: 'asc' },
-      });
-
-      if (pois.length > 0) {
-        const data = pois.map((poi) => ({
-          id: poi.id,
-          name: poi.name,
-          category: poi.category,
-          address: poi.address,
-          distanceMin: poi.distanceMin,
-          description: poi.description,
-          rating: poi.rating ?? undefined,
-        }));
-        return { success: true, data, fallback: true };
-      }
-    } catch {
-      // DB query failed, return empty
-    }
-
     return { success: false, data: [], fallback: true };
   }
 
@@ -161,66 +130,12 @@ export async function searchRestaurants(
     );
 
     if (result.fallback || !result.data?.businesses) {
-      // Fallback to local POI
-      try {
-        const pois = await db.pointOfInterest.findMany({
-          where: {
-            category: { contains: category },
-            isActive: true,
-          },
-          take: 20,
-          orderBy: { distanceMin: 'asc' },
-        });
-
-        if (pois.length > 0) {
-          const data = pois.map((poi) => ({
-            id: poi.id,
-            name: poi.name,
-            category: poi.category,
-            address: poi.address,
-            distanceMin: poi.distanceMin,
-            description: poi.description,
-            rating: poi.rating ?? undefined,
-          }));
-          return { success: true, data, fallback: true };
-        }
-      } catch {
-        // DB query failed
-      }
-
       return { success: false, data: [], fallback: true };
     }
 
     const businesses: YelpBusiness[] = result.data.businesses;
     return { success: true, data: businesses, fallback: false };
   } catch {
-    // Fallback to local POI
-    try {
-      const pois = await db.pointOfInterest.findMany({
-        where: {
-          category: { contains: category },
-          isActive: true,
-        },
-        take: 20,
-        orderBy: { distanceMin: 'asc' },
-      });
-
-      if (pois.length > 0) {
-        const data = pois.map((poi) => ({
-          id: poi.id,
-          name: poi.name,
-          category: poi.category,
-          address: poi.address,
-          distanceMin: poi.distanceMin,
-          description: poi.description,
-          rating: poi.rating ?? undefined,
-        }));
-        return { success: true, data, fallback: true };
-      }
-    } catch {
-      // DB query failed
-    }
-
     return { success: false, data: [], fallback: true };
   }
 }

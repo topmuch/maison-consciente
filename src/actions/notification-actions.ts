@@ -38,7 +38,6 @@ const VALID_TYPES = new Set<string>([
   'stockLow', 'deals', 'autoReorder',
   'routineStart', 'phaseChange', 'sleepMode',
   'medication', 'emergency', 'airQuality',
-  'welcome', 'checkoutReminder', 'localTip', 'supportAlert',
   'updateDone', 'lowBattery', 'connectivity',
   'dailyTip', 'quote', 'wellnessChallenge',
 ]);
@@ -66,7 +65,6 @@ function mergeWithDefaults(partial: Partial<NotificationPrefs>): NotificationPre
     inventory: { ...d.inventory, ...partial.inventory },
     ambiance: { ...d.ambiance, ...partial.ambiance },
     health: { ...d.health, ...partial.health },
-    hospitality: { ...d.hospitality, ...partial.hospitality },
     system: { ...d.system, ...partial.system },
     engagement: { ...d.engagement, ...partial.engagement },
     quietHours: { ...d.quietHours, ...partial.quietHours },

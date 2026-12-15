@@ -57,17 +57,12 @@ model Household {
   messages            Message[]
   recipes             Recipe[]
   soundscapes         Soundscape[]
-  pointsOfInterest    PointOfInterest[]
   emergencyContacts   EmergencyContact[]
-  guestAccesses       GuestAccess[]
   maintenanceTasks    MaintenanceTask[]
   groceryItems        GroceryItem[]
   secretVaults        SecretVault[]
   purchaseHistory     PurchaseHistory[]
   ritualTasks         RitualTask[]
-  checkInStates       CheckInState[]
-  travelJournals      TravelJournal[]
-  stayFeedbacks       StayFeedback[]
   userLogs            UserLog[]
   invoices            Invoice[]
   supportTickets      SupportTicket[]
@@ -88,13 +83,7 @@ model Household {
   reviewSettings      String   @default("{}")
   contactSettings     String   @default("{}")
   /* ═══ HOSPITALITY MODULES PAID ═══ */
-  dailyChecks         DailyCheck[]
-  stayReviewReports   StayReviewReport[]
-  hostAlerts          HostAlert[]
   guestProfiles       GuestProfile[]
-  /* ═══ CALENDRIER INTELLIGENT ═══ */
-  calendarSources      CalendarSource[]
-  syncedBookings       SyncedBooking[]
   /* ═══ GÉOLOCALISATION FAMILLE ═══ */
   familyMembers        FamilyMember[]
   geoFences            GeoFence[]
@@ -131,52 +120,6 @@ model GuestProfile {
   @@index([householdId, guestName])
   @@index([nationality])
   @@index([lastVisitAt(sort: Desc)])
-}
-
-/* ═══ CHECK-IN / CHECK-OUT DIGITAL (Hospitalité) ═══ */
-model CheckInState {
-  id          String    @id @default(uuid())
-  householdId String
-  guestName   String
-  checkInAt   DateTime  @default(now())
-  checkOutAt  DateTime?
-  status      String    @default("checked-in") // "checked-in" | "checked-out" | "pending"
-  notes       String?
-  createdAt   DateTime  @default(now())
-  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, status])
-  @@index([checkInAt(sort: Desc)])
-}
-
-/* ═══ CARNET DE SÉJOUR (Hospitalité) ═══ */
-model TravelJournal {
-  id          String   @id @default(uuid())
-  householdId String
-  guestId     String?                      // null si accès invité
-  title       String
-  content     String                        // Markdown
-  photos      String   @default("[]")      // JSON array of URLs
-  createdAt   DateTime @default(now())
-  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, createdAt(sort: Desc)])
-}
-
-/* ═══ AVIS POST-SÉJOUR (Hospitalité) ═══ */
-model StayFeedback {
-  id          String   @id @default(uuid())
-  householdId String
-  stayRef     String                        // Référence booking ou CheckInState ID
-  rating      Int                            // 1-5 global
-  cleanliness Int                            // 1-5
-  comfort     Int                            // 1-5
-  location    Int                            // 1-5
-  comment     String?
-  submittedAt DateTime @default(now())
-  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, submittedAt(sort: Desc)])
 }
 
 /* ═══ UTILISATEUR ═══ */
@@ -282,26 +225,6 @@ model Recipe {
   @@index([isActive, householdId])
 }
 
-/* ═══ POINT D'INTÉRÊT (Hospitalité) ═══ */
-model PointOfInterest {
-  id           String   @id @default(uuid())
-  householdId  String
-  name         String
-  category     String                      // "coffee" | "restaurant" | "pharmacy" | "activity" | "museum" | "spa" | "bar" | "nightlife" | "market" | "park" | "cafe" | "transport"
-  distanceMin  Int                          // en minutes à pied
-  description  String   @default("")
-  rating       Float?
-  imageUrl     String?
-  address      String   @default("")
-  tags         String   @default("[]")      // JSON array: ["indoor", "rainy-day", "family", "romantic"]
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, category])
-}
-
 /* ═══ CONTACT URGENCE ═══ */
 model EmergencyContact {
   id          String    @id @default(uuid())
@@ -311,20 +234,6 @@ model EmergencyContact {
   type        String    @default("emergency") // "emergency" | "service" | "family"
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
-  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId])
-}
-
-/* ═══ ACCÈS INVITÉ ═══ */
-model GuestAccess {
-  id          String   @id @default(uuid())
-  householdId String
-  token       String   @unique
-  name        String
-  expiresAt   DateTime
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId])
@@ -480,61 +389,6 @@ model Soundscape {
   household   Household? @relation(fields: [householdId], references: [id])
 
   @@index([isActive, householdId])
-}
-
-/* ═══ CALENDRIER INTELLIGENT — Source de synchronisation ═══ */
-model CalendarSource {
-  id            String           @id @default(uuid())
-  householdId   String
-  name          String                              // e.g. "Airbnb", "Booking.com", "Google Calendar"
-  type          String                              // "ical" | "airbnb" | "booking" | "google"
-  url           String?                             // iCal URL (pour type ical)
-  syncToken     String?                             // OAuth token (chiffré, pour types API)
-  syncSecret    String?                             // OAuth secret (chiffré, pour types API)
-  lastSyncAt    DateTime?
-  syncStatus    String           @default("idle")  // "idle" | "syncing" | "error"
-  lastError     String?
-  isActive      Boolean          @default(true)
-  autoSync      Boolean          @default(true)
-  syncInterval  Int              @default(60)       // minutes entre les syncs
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
-
-  calendarEvents SyncedBooking[]
-  household     Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, isActive])
-}
-
-/* ═══ CALENDRIER INTELLIGENT — Réservation synchronisée ═══ */
-model SyncedBooking {
-  id               String    @id @default(uuid())
-  householdId      String
-  calendarSourceId String
-  externalId       String                           // ID externe (Airbnb/Booking)
-  guestName        String
-  guestEmail       String?
-  guestPhone       String?
-  checkInDate      DateTime
-  checkOutDate     DateTime
-  numberOfGuests   Int?
-  source           String                           // "airbnb" | "booking" | "google" | "ical"
-  status           String    @default("confirmed")  // "confirmed" | "cancelled" | "completed" | "pending"
-  notes            String?
-  totalPrice       Float?
-  currency         String?
-  listingName      String?                          // Nom du logement sur la plateforme
-  lastSyncedAt     DateTime  @default(now())
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-
-  calendarSource   CalendarSource @relation(fields: [calendarSourceId], references: [id], onDelete: Cascade)
-  household        Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, status])
-  @@index([householdId, checkInDate])
-  @@index([calendarSourceId, externalId])
-  @@unique([calendarSourceId, externalId])
 }
 
 /* ═══ CALENDRIER D'ÉVÉNEMENTS ═══ */
@@ -797,108 +651,6 @@ model LocationLog {
   @@index([householdId, createdAt(sort: Desc)])
   @@index([event])
   @@index([expiresAt])
-}
-
-/* ═══ DAILY CHECK — Audit Quotidien Concierge (Hospitalité) ═══ */
-model DailyCheck {
-  id             String    @id @default(uuid())
-  householdId    String
-  checkInStateId String?                          // Lien vers le CheckInState actif
-  guestName      String                           // Nom de l'invité interrogé
-  checkDate      DateTime  @default(now())        // Date/heure du check
-  checkType      String    @default("daily")      // "arrival" | "daily" | "departure"
-  status         String    @default("pending")    // "pending" | "calling" | "completed" | "no_answer" | "failed"
-  /* ═══ RÉSULTATS DE L'APPEL ═══ */
-  callId         String?                          // Retell AI call ID
-  durationSec    Int?                             // Durée de l'appel en secondes
-  transcription  String?                          // Transcription brute de Retell
-  answeredAt     DateTime?                        // Moment où l'invité a répondu
-  /* ═══ DÉTECTION DE PROBLÈMES ═══ */
-  overallScore   Int?                             // Note globale 1-5 extraite par Gemini
-  sentiment      String?   @default("neutral")    // "positive" | "neutral" | "negative" | "critical"
-  issues         String    @default("[]")         // JSON array: ["climatisation défaillante", "bruit extérieur"]
-  keywords       String    @default("[]")         // JSON array: mots-clés extraits
-  aiSummary      String?                          // Résumé généré par Gemini
-  /* ═══ FLAGS ═══ */
-  hostAlerted    Boolean   @default(false)        // Alerte hôte déclenchée?
-  resolved       Boolean   @default(false)        // Problème résolu par l'hôte?
-  resolvedAt     DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, checkDate(sort: Desc)])
-  @@index([checkInStateId])
-  @@index([status])
-  @@index([sentiment])
-}
-
-/* ═══ STAY REVIEW REPORT — Rapport IA Complet (Hospitalité) ═══ */
-model StayReviewReport {
-  id             String    @id @default(uuid())
-  householdId    String
-  checkInStateId String    @unique                // Un rapport par séjour
-  guestName      String
-  checkInAt      DateTime
-  checkOutAt     DateTime?
-  /* ═══ NOTES PAR CATÉGORIE (extraites par Gemini) ═══ */
-  cleanliness    Int?                             // 1-5 Propreté
-  comfort        Int?                             // 1-5 Confort (lit, literie)
-  equipment      Int?                             // 1-5 Équipement (WiFi, clim, TV)
-  location       Int?                             // 1-5 Emplacement / Accessibilité
-  hostContact    Int?                             // 1-5 Contact avec l'hôte
-  valueForMoney  Int?                             // 1-5 Rapport qualité-prix
-  overallScore   Float?                           // Note moyenne pondérée
-  /* ═══ ANALYSE SENTIMENT ═══ */
-  sentiment      String    @default("neutral")    // "positive" | "neutral" | "negative" | "critical"
-  sentimentScore Float?                           // -1.0 à 1.0 (négatif à positif)
-  verbatim       String?                          // Citation directe la plus marquante
-  highlights     String    @default("[]")         // JSON array: points positifs
-  painPoints     String    @default("[]")         // JSON array: points négatifs / problèmes
-  keywords       String    @default("[]")         // JSON array: mots-clés fréquents
-  /* ═══ RAPPORT IA ═══ */
-  aiSummary      String?                          // Résumé narratif généré par Gemini
-  recommendation String?                          // Suggestion d'amélioration
-  publicReview   String?                          // Brouillon d'avis public positif
-  /* ═══ MÉTADONNÉES ═══ */
-  dailyCheckCount Int      @default(0)            // Nombre de daily checks effectués
-  totalAlerts    Int       @default(0)            // Nombre d'alertes déclenchées
-  resolvedAlerts Int       @default(0)            // Alertes résolues
-  generatedAt    DateTime  @default(now())
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, generatedAt(sort: Desc)])
-  @@index([checkInStateId])
-  @@index([sentiment])
-}
-
-/* ═══ HOST ALERT — Alerte Hôte en Temps Réel ═══ */
-model HostAlert {
-  id             String    @id @default(uuid())
-  householdId    String
-  dailyCheckId   String?                          // Check ayant déclenché l'alerte
-  checkInStateId String?                          // Séjour concerné
-  guestName      String
-  severity       String    @default("medium")     // "low" | "medium" | "high" | "critical"
-  category       String                           // "cleanliness" | "equipment" | "noise" | "safety" | "comfort" | "other"
-  message        String                           // Description du problème détecté
-  transcription  String?                          // Transcription source
-  status         String    @default("pending")    // "pending" | "sent" | "acknowledged" | "resolved" | "dismissed"
-  /* ═══ NOTIFICATION ═══ */
-  notifiedVia    String?                          // "retell_call" | "push" | "email"
-  notifiedAt     DateTime?
-  acknowledgedAt DateTime?
-  resolvedAt     DateTime?
-  resolution     String?                          // Commentaire de résolution
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-
-  @@index([householdId, createdAt(sort: Desc)])
-  @@index([status])
-  @@index([severity])
 }
 
 /* ═══ SMART SHOP — Liste de courses intelligente ═══ */

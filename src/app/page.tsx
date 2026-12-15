@@ -10,11 +10,9 @@ import {
   MessageSquare,
   BarChart3,
   Home,
-  Building2,
   ChevronRight,
   Star,
   Check,
-  Heart,
   PhoneCall,
   Clock,
   Globe,
@@ -109,7 +107,7 @@ function Hero() {
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 tracking-wide">
-              Conciergerie IA pour particuliers &amp; hôtes Airbnb
+              Conciergerie IA pour particuliers
             </span>
           </motion.div>
 
@@ -124,15 +122,15 @@ function Hero() {
 
           {/* Subtitle */}
           <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 leading-relaxed">
-            Maellis transforme votre espace en assistant intelligent. Réponse vocale IA,
-            gestion des séjours, sécurité, et bien plus — tout depuis une tablette ou un QR code.
+            Maellis transforme votre maison en assistant intelligent. Réponse vocale IA,
+            sécurité, organisation familiale, et bien plus — tout depuis une tablette ou un QR code.
           </p>
 
           {/* CTAs */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link href="/demo">
               <Button size="lg" className="bg-amber-500 hover:bg-amber-600 text-white font-semibold px-8 h-12 shadow-lg shadow-amber-500/25 hover:shadow-xl hover:shadow-amber-500/30 text-base transition-all duration-300">
-                Découvrir les démos
+                Découvrir la démo
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             </Link>
@@ -168,26 +166,26 @@ function Hero() {
   );
 }
 
-/* ═══ TWO TARGETS — Particulier & Airbnb ═══ */
+/* ═══ POUR LES PARTICULIERS ═══ */
 
-function DualAudience() {
+function ParticulierSection() {
   return (
     <section className="py-16 sm:py-24 bg-muted/50">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <motion.div {...fadeUp} className="text-center mb-12">
           <Badge variant="outline" className="border-amber-200 dark:border-amber-700 text-amber-600 dark:text-amber-400 mb-4 bg-background">
-            <Star className="w-3 h-3 mr-1" /> Deux expériences, une plateforme
+            <Star className="w-3 h-3 mr-1" /> Une expérience, toute la famille
           </Badge>
           <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">
-            Pour chaque usage, une solution
+            Pensé pour votre maison
           </h2>
           <p className="text-muted-foreground max-w-xl mx-auto">
-            Maellis s&apos;adapte à votre profil — famille moderne ou hôte Airbnb professionnel.
+            Santé, recettes, courses, sécurité et moments en famille : un seul assistant pour tout le quotidien.
           </p>
         </motion.div>
 
         <motion.div variants={stagger} initial="initial" whileInView="animate" viewport={{ once: true, amount: 0.15 }}
-          className="grid md:grid-cols-2 gap-6 lg:gap-8">
+          className="max-w-xl mx-auto">
           {/* Particulier Card */}
           <motion.div variants={staggerItem}>
             <Link href="/demo" className="group block">
@@ -210,37 +208,7 @@ function DualAudience() {
                     ))}
                   </div>
                   <div className="flex items-center gap-2 text-sm font-semibold text-amber-500 dark:text-amber-400 group-hover:gap-3 transition-all duration-300">
-                    <span>Essayer la démo famille</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </div>
-                </div>
-              </Card>
-            </Link>
-          </motion.div>
-
-          {/* Airbnb Card */}
-          <motion.div variants={staggerItem}>
-            <Link href="/demo" className="group block">
-              <Card className="relative overflow-hidden border-border bg-card hover:border-emerald-300 dark:hover:border-emerald-600 transition-all duration-500 hover:shadow-xl hover:shadow-emerald-500/5 hover:-translate-y-1 h-full py-0">
-                <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/0 via-transparent to-emerald-500/0 group-hover:from-emerald-500/5 group-hover:to-emerald-500/5 transition-all duration-500 pointer-events-none rounded-lg" />
-                <div className="relative p-8 sm:p-10">
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center mb-6 group-hover:scale-110 group-hover:shadow-md group-hover:shadow-emerald-500/10 transition-all duration-500">
-                    <Building2 className="w-7 h-7 text-emerald-500 dark:text-emerald-400" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-foreground mb-3">Hôte Airbnb Pro</h3>
-                  <p className="text-muted-foreground mb-6 leading-relaxed">
-                    Conciergerie IA complète : check-in digital, audit quotidien, sauvetage de réputation,
-                    upsell automatique et mémoire voyageurs.
-                  </p>
-                  <div className="flex flex-wrap gap-2 mb-6">
-                    {['Check-in QR', 'Audit 22h', 'Sauvetage avis', 'Upsell IA', '7 langues'].map((tag) => (
-                      <span key={tag} className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium border border-emerald-100 dark:border-emerald-800/40 group-hover:border-emerald-200 dark:group-hover:border-emerald-700 transition-colors duration-300">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2 text-sm font-semibold text-emerald-500 dark:text-emerald-400 group-hover:gap-3 transition-all duration-300">
-                    <span>Essayer la démo Airbnb</span>
+                    <span>Essayer la démo</span>
                     <ChevronRight className="w-4 h-4" />
                   </div>
                 </div>
@@ -265,14 +233,14 @@ function Features() {
     },
     {
       icon: PhoneCall,
-      title: 'Appels vocaux automatisés',
-      desc: 'Audit quotidien, sauvetage de réputation et check-out intelligent via Retell AI.',
+      title: 'Appels IA automatiques',
+      desc: 'Appel IA aux secours, rappels importants et alertes automatiques via Retell AI.',
       color: 'bg-rose-50 dark:bg-rose-900/30 text-rose-500',
     },
     {
       icon: Globe,
-      title: 'Polyglotte automatique',
-      desc: 'Détection instantanée de la langue du voyageur et adaptation du guide et de la voix.',
+      title: 'Assistant multilingue',
+      desc: 'Maellis comprend et répond dans 7 langues et adapte automatiquement sa voix.',
       color: 'bg-orange-50 dark:bg-orange-900/30 text-orange-500',
     },
     {
@@ -283,14 +251,14 @@ function Features() {
     },
     {
       icon: BarChart3,
-      title: 'Analytics en temps réel',
-      desc: 'Radar 6 axes, KPIs de satisfaction et rapports hebdomadaires automatisés.',
+      title: 'Suivi & rapports',
+      desc: 'Historique de la maison, suivi des demandes et rapports hebdomadaires automatisés.',
       color: 'bg-yellow-50 dark:bg-yellow-900/30 text-yellow-600 dark:text-yellow-500',
     },
     {
       icon: Users,
-      title: 'Mémoire voyageurs',
-      desc: 'Préférences mémorisées : température, vin, musique, oreiller — et message personnalisé au retour.',
+      title: 'Mémoire familiale',
+      desc: 'Préférences mémorisées pour chacun : musique, température, habitudes — et suggestions personnalisées.',
       color: 'bg-copper/10 dark:bg-copper/10 text-copper',
     },
   ];
@@ -337,19 +305,19 @@ function HowItWorks() {
       icon: ScanLine,
       step: '01',
       title: 'Scannez un QR Code',
-      desc: "Votre voyageur scanne le QR code dans le logement. En 2 secondes, il accède au guide digital multilingue et à l'assistant IA.",
+      desc: "Chacun scanne le QR code et accède en 2 secondes à l'assistant IA et à son interface personnalisée.",
     },
     {
       icon: Brain,
       step: '02',
       title: 'Recevez des suggestions IA',
-      desc: "L'IA Gemini analyse les demandes en temps réel et propose des réponses intelligentes, des recommandations et des upsells contextuels.",
+      desc: "L'IA Gemini analyse les demandes en temps réel et propose des réponses intelligentes, des recommandations et des suggestions contextuelles.",
     },
     {
       icon: Sparkles,
       step: '03',
       title: "Vivez l'expérience connectée",
-      desc: "Profitez d'une conciergerie 24h/24 : audit quotidien, appels automatiques, mémoire voyageurs et satisfaction maximale.",
+      desc: "Profitez d'une assistance 24h/24 : rappels, alertes, appels automatiques et suggestions personnalisées.",
     },
   ];
 
@@ -366,7 +334,7 @@ function HowItWorks() {
             Comment ça marche
           </h2>
           <p className="text-muted-foreground max-w-xl mx-auto">
-            Trois étapes suffisent pour transformer l&apos;expérience de vos voyageurs et simplifier votre quotidien.
+            Trois étapes suffisent pour simplifier le quotidien de toute la famille.
           </p>
         </motion.div>
 
@@ -417,21 +385,20 @@ function DemoCTA() {
                 Testez Maellis maintenant
               </h2>
               <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-8 leading-relaxed">
-                Deux démonstrations complètes avec réponse vocale IA. Découvrez l&apos;expérience
-                Famille ou l&apos;expérience Hôte Airbnb — directement dans votre navigateur.
+                Une démonstration complète avec réponse vocale IA. Découvrez l&apos;expérience
+                Famille — directement dans votre navigateur.
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                 <Link href="/demo">
                   <Button size="lg" className="bg-amber-500 hover:bg-amber-600 text-white font-semibold px-10 h-12 shadow-lg shadow-amber-500/25 hover:shadow-xl hover:shadow-amber-500/30 text-base transition-all duration-300">
                     <Sparkles className="w-4 h-4 mr-2" />
-                    Lancer les démos
+                    Lancer la démo
                   </Button>
                 </Link>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-6 mt-8">
                 {[
                   { icon: Home, label: 'Démo Famille' },
-                  { icon: Building2, label: 'Démo Airbnb' },
                   { icon: MessageSquare, label: 'Réponse vocale' },
                 ].map((item) => (
                   <div key={item.label} className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -464,7 +431,7 @@ function PricingPreview() {
         </motion.div>
 
         <motion.div variants={stagger} initial="initial" whileInView="animate" viewport={{ once: true, amount: 0.1 }}
-          className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 max-w-5xl mx-auto">
+          className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 max-w-4xl mx-auto">
           {/* Free */}
           <motion.div variants={staggerItem}>
             <Card className="h-full border-border bg-card p-6 py-0 hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
@@ -472,7 +439,7 @@ function PricingPreview() {
               <p className="text-3xl font-bold text-foreground mb-1">0€</p>
               <p className="text-xs text-muted-foreground mb-4">pour toujours</p>
               <div className="space-y-2">
-                {['QR code digital', 'Guide logement', 'Tablette connectée'].map(f => (
+                {['Assistant vocal', 'Météo & Actualités', 'Mur familial'].map(f => (
                   <div key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Check className="w-3 h-3 text-emerald-500" />
                     <span>{f}</span>
@@ -489,7 +456,7 @@ function PricingPreview() {
               <p className="text-3xl font-bold text-foreground mb-1">6,90€</p>
               <p className="text-xs text-muted-foreground mb-4">/mois</p>
               <div className="space-y-2">
-                {['Safe Departure', 'Sauvetage avis', 'Analyse sentiment'].map(f => (
+                {['Safe Arrival', 'Appel IA Urgence', 'Détection intrusion & SOS'].map(f => (
                   <div key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Check className="w-3 h-3 text-emerald-500" />
                     <span>{f}</span>
@@ -499,14 +466,14 @@ function PricingPreview() {
             </Card>
           </motion.div>
 
-          {/* Concierge */}
+          {/* Famille Zen */}
           <motion.div variants={staggerItem}>
             <Card className="h-full border-border bg-card p-6 py-0 hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
-              <p className="text-sm font-semibold text-foreground mb-1">Concierge</p>
-              <p className="text-3xl font-bold text-foreground mb-1">9,90€</p>
+              <p className="text-sm font-semibold text-foreground mb-1">Famille Zen</p>
+              <p className="text-3xl font-bold text-foreground mb-1">12,90€</p>
               <p className="text-xs text-muted-foreground mb-4">/mois</p>
               <div className="space-y-2">
-                {['Audit quotidien 22h', 'Daily Concierge', 'Analytics'].map(f => (
+                {['Recettes avancées', 'Agenda familial', 'Contrôle parental'].map(f => (
                   <div key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Check className="w-3 h-3 text-emerald-500" />
                     <span>{f}</span>
@@ -514,32 +481,6 @@ function PricingPreview() {
                 ))}
               </div>
             </Card>
-          </motion.div>
-
-          {/* Global Host Pro */}
-          <motion.div variants={staggerItem}>
-            <div className="relative h-full rounded-lg p-[1.5px] bg-gradient-to-br from-amber-400 via-yellow-500 to-orange-500 shadow-xl shadow-amber-500/10 overflow-hidden">
-              <div className="absolute inset-0 overflow-hidden rounded-lg pointer-events-none">
-                <div className="absolute -inset-full animate-[border-shimmer_4s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent w-1/3" />
-              </div>
-              <Card className="relative h-full bg-card p-6 py-0 border-0 shadow-none overflow-visible rounded-[7px]">
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 via-yellow-500 to-orange-500 rounded-t-[7px]" />
-                <Badge className="bg-amber-500 text-white text-[10px] font-bold px-2 py-0 rounded-full mb-2 shadow-sm shadow-amber-500/25">
-                  Best Value
-                </Badge>
-                <p className="text-sm font-semibold text-foreground mb-1">Global Host Pro</p>
-                <p className="text-3xl font-bold text-amber-600 dark:text-amber-400 mb-1">29,90€</p>
-                <p className="text-xs text-muted-foreground mb-4">/mois — 7 modules inclus</p>
-                <div className="space-y-2">
-                  {['Tous les modules', 'IA Gemini 2.0', 'Mémoire voyageurs', 'TTS Premium'].map(f => (
-                    <div key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Check className="w-3 h-3 text-amber-500" />
-                      <span>{f}</span>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            </div>
           </motion.div>
         </motion.div>
 
@@ -564,7 +505,7 @@ export default function LandingPage() {
       <SiteNavbar activePage="/" />
       <main className="flex-1">
         <Hero />
-        <DualAudience />
+        <ParticulierSection />
         <Features />
         <HowItWorks />
         <DemoCTA />

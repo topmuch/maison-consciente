@@ -127,17 +127,10 @@ export function formatMessage(type: NotificationType, data: TriggerPayload): str
     return `ALERTE URGENCE : ${desc}. Contactez les secours si nécessaire.`;
   }
 
-  // Checkout reminder with checklist
-  if (type === 'checkout' || type === 'checkoutReminder') {
+  // Departure reminder with checklist
+  if (type === 'checkout') {
     const time = data.checkoutTime ?? 'bientôt';
     return `Votre départ est prévu à ${time}. Checklist : clés, fenêtres fermées, poubelles sorties, appareils éteints.`;
-  }
-
-  // Welcome guest with WiFi
-  if (type === 'welcome') {
-    const name = data.guestName ?? '';
-    const wifi = data.wifiCode ?? 'affiché sur le routeur';
-    return `Bienvenue ${name} ! Le code WiFi est ${wifi}. Je suis là pour vous aider.`;
   }
 
   const tmpl = NOTIFICATION_TEMPLATES[type];

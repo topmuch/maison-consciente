@@ -2,7 +2,6 @@
 
 import { motion } from 'framer-motion';
 import {
-  Check,
   Shield,
   Home,
   Heart,
@@ -18,12 +17,6 @@ import {
   MessageSquare,
   ShoppingBag,
   Baby,
-  Crown,
-  Globe,
-  BarChart3,
-  Brain,
-  CreditCard,
-  TrendingUp,
 } from 'lucide-react';
 import Link from 'next/link';
 import { SiteNavbar } from '@/components/layout/SiteNavbar';
@@ -34,7 +27,7 @@ import { Button } from '@/components/ui/button';
 
 /* ═══════════════════════════════════════════════════════
    PRICING PAGE — Maellis (Light SaaS Design System)
-   Modular pricing: Base gratuite + Modules premium + Bundle Global Host Pro
+   Modular pricing: Base gratuite + Modules premium
    ═══════════════════════════════════════════════════════ */
 
 /* ─── Animation Variants ─── */
@@ -132,17 +125,6 @@ const plans = [
   },
 ];
 
-/* ─── Global Host Pro Pack ─── */
-const globalHostProFeatures = [
-  { icon: Shield, text: 'Safe Departure & Security (Sauvetage avis)' },
-  { icon: Clock, text: 'Daily Concierge (Audit quotidien 22h)' },
-  { icon: Brain, text: 'Guest Memory (Mémoire préférences)' },
-  { icon: Sparkles, text: 'Auto Upsell Intelligent (Présentation services)' },
-  { icon: CreditCard, text: 'Smart Late Checkout Seller (Vente heures libres)' },
-  { icon: Globe, text: 'Auto Language Adapt (Polyglotte automatique)' },
-  { icon: BarChart3, text: 'Analytics & Reports complets' },
-];
-
 /* ─── FAQ ─── */
 const faqItems = [
   {
@@ -162,12 +144,12 @@ const faqItems = [
     a: 'Absolument. Toutes les données sont chiffrées AES-256. Nous sommes conformes RGPD et vos données restent sur nos serveurs européens.',
   },
   {
-    q: "Qu'est-ce que le pack Global Host Pro ?",
-    a: "C'est la solution complète pour hôtes Airbnb professionnels. Il inclut TOUS les modules Maellis (Sécurité, Concierge, Upsell, Late Checkout, Memory, Langues, Analytics) à un prix réduit de 29,90\u202F€/mois au lieu de 38,30\u202F€.",
+    q: "Puis-je ajouter des modules plus tard ?",
+    a: "Oui, chaque module est disponible à la carte. Activez le Pack Sécurité ou le Pack Famille Zen quand vous en avez besoin : l'activation est immédiate et la facturation est calculée au prorata.",
   },
   {
-    q: "Comment l'IA vend-elle les services à ma place ?",
-    a: "2 heures après le check-in, l'IA vocale présente automatiquement vos services payants (ménage, chef, transfert). Le jour du départ, elle propose un Late Checkout si le logement est libre. Tout est automatisé via Retell AI.",
+    q: "Comment fonctionne l'assistant vocal ?",
+    a: "Appuyez sur le micro ou scannez le QR code : Maellis écoute, comprend et répond à voix haute, en français comme dans 7 autres langues. Vos échanges restent chiffrés et rien n'est partagé sans votre accord.",
   },
 ];
 
@@ -217,137 +199,12 @@ export default function PricingPage() {
         </motion.div>
       </section>
 
-      {/* ═══════════════════════════════════════════════════════
-         HERO: GLOBAL HOST PRO BUNDLE
-         ═══════════════════════════════════════════════════════ */}
-      <section className="py-8 md:py-12 px-4">
-        <div className="max-w-5xl mx-auto">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.1, ease: easeOut }}
-            className="relative"
-          >
-            {/* Gradient border wrapper */}
-            <div className="absolute -inset-[2px] rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 opacity-80 blur-[1px]" />
-
-            <Card className="relative bg-card rounded-2xl border-0 overflow-hidden shadow-lg">
-              {/* Animated gradient top bar */}
-              <div
-                className="h-1 w-full"
-                style={{
-                  background: 'linear-gradient(90deg, #f59e0b, #f97316, #f59e0b, #f97316)',
-                  backgroundSize: '200% 100%',
-                  animation: 'shimmer 3s linear infinite',
-                }}
-              />
-
-              <CardContent className="p-6 sm:p-10">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
-                  {/* Left: Content */}
-                  <div>
-                    {/* Badges */}
-                    <div className="flex flex-wrap items-center gap-2 mb-4">
-                      <Badge className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white border-0 text-[10px] font-bold uppercase tracking-wider">
-                        <Crown className="w-3 h-3" />
-                        Best Value
-                      </Badge>
-                      <Badge variant="outline" className="px-2.5 py-1 rounded-full border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold">
-                        -22% vs modules séparés
-                      </Badge>
-                    </div>
-
-                    <h2 className="text-2xl sm:text-3xl md:text-4xl font-['--font-playfair'] font-bold mb-3">
-                      <span className="text-amber-600 dark:text-amber-400">Maellis</span>{' '}
-                      <span className="text-foreground">Global Host Pro</span>
-                    </h2>
-
-                    <p className="text-sm sm:text-base text-muted-foreground leading-relaxed mb-6">
-                      La solution ultime pour hôtes professionnels Airbnb. Sécurité, Revenus Passifs et Expérience Client 5 étoiles — le tout piloté par l&apos;IA.
-                    </p>
-
-                    {/* Price */}
-                    <div className="flex items-baseline gap-2 mb-2">
-                      <span className="text-5xl sm:text-6xl font-bold font-['--font-playfair'] text-amber-600 dark:text-amber-400">29,90</span>
-                      <span className="text-xl text-muted-foreground">€/mois</span>
-                    </div>
-                    <p className="text-sm text-muted-foreground mb-6">
-                      ou <span className="text-amber-600 dark:text-amber-400 font-medium">299€/an</span> — économisez 60€
-                    </p>
-
-                    {/* CTA */}
-                    <div className="flex flex-col sm:flex-row gap-3">
-                      <Link href="/connexion">
-                        <Button
-                          size="lg"
-                          className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold shadow-md hover:shadow-lg transition-all duration-300 px-8 py-4 rounded-xl"
-                        >
-                          Choisir Global Host Pro
-                          <ArrowRight size={18} />
-                        </Button>
-                      </Link>
-                      <Link href="/demo">
-                        <Button
-                          variant="outline"
-                          size="lg"
-                          className="text-muted-foreground hover:text-foreground px-6 py-4 rounded-xl"
-                        >
-                          <Sparkles className="w-4 h-4" />
-                          Voir la démo
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-
-                  {/* Right: Features list */}
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-4">
-                      7 modules inclus
-                    </h3>
-                    {globalHostProFeatures.map((feat, i) => (
-                      <motion.div
-                        key={i}
-                        initial={{ opacity: 0, x: 20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.3 + i * 0.08, duration: 0.4 }}
-                        className="flex items-center gap-3 p-3 rounded-xl bg-muted/50 border border-border hover:border-amber-300 dark:hover:border-amber-500/30 transition-all duration-300 group"
-                      >
-                        <div className="shrink-0 w-9 h-9 rounded-lg bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center group-hover:bg-amber-100 dark:group-hover:bg-amber-500/20 transition-colors">
-                          <feat.icon className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                        </div>
-                        <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">
-                          {feat.text}
-                        </span>
-                        <Check className="w-4 h-4 text-emerald-500 shrink-0 ml-auto" />
-                      </motion.div>
-                    ))}
-
-                    {/* Savings callout */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.9 }}
-                      className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20"
-                    >
-                      <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <span className="text-xs text-emerald-700 dark:text-emerald-400">
-                        Valeur totale : <strong className="text-emerald-800 dark:text-emerald-300">38,30€/mois</strong> — vous payez 29,90€
-                      </span>
-                    </motion.div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        </div>
-      </section>
-
       {/* ═══ PRICING GRID (Individual Plans) ═══ */}
       <section className="py-12 md:py-16 px-4">
         <div className="max-w-6xl mx-auto">
           <motion.div {...fadeUp} className="text-center mb-10">
             <h2 className="text-2xl sm:text-3xl font-['--font-playfair'] mb-3 tracking-tight text-foreground">
-              Ou choisissez un{' '}
+              Choisissez un{' '}
               <span className="text-amber-600 dark:text-amber-400">module individuel</span>
             </h2>
             <p className="text-sm text-muted-foreground max-w-lg mx-auto">
@@ -407,180 +264,6 @@ export default function PricingPage() {
                 </Card>
               </motion.div>
             ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ═══ HOSPITALITY MODULES (Airbnb-specific) ═══ */}
-      <section className="py-12 md:py-16 px-4 bg-muted/40">
-        <div className="max-w-5xl mx-auto">
-          <motion.div {...fadeUp} className="text-center mb-10">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-            >
-              <Badge
-                variant="outline"
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-full border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold uppercase tracking-wider mb-4"
-              >
-                <Zap className="w-3 h-3" />
-                Pour hôtes Airbnb
-              </Badge>
-            </motion.div>
-            <h2 className="text-2xl sm:text-3xl font-['--font-playfair'] mb-3 tracking-tight text-foreground">
-              Modules{' '}
-              <span className="text-amber-600 dark:text-amber-400">Hospitality</span>
-            </h2>
-            <p className="text-sm text-muted-foreground max-w-lg mx-auto">
-              Propulsés par Retell AI et Gemini 2.0 Flash pour protéger votre réputation et booster vos revenus.
-            </p>
-          </motion.div>
-
-          <motion.div {...stagger} className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-            {/* Safe Departure */}
-            <motion.div variants={staggerItem}>
-              <Card className="group h-full hover:shadow-md hover:border-emerald-300 dark:hover:border-emerald-500/30 transition-all duration-300 rounded-2xl">
-                <CardHeader>
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center">
-                      <Shield className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-lg font-['--font-playfair'] text-foreground">Safe Departure & Security</CardTitle>
-                      <CardDescription className="text-[10px]">Check-out intelligent + sauvetage de réputation</CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="flex-1">
-                  <div className="mb-6 flex items-baseline gap-1">
-                    <span className="text-3xl font-bold font-['--font-playfair'] text-amber-600 dark:text-amber-400">6,90</span>
-                    <span className="text-sm text-muted-foreground">€/mois</span>
-                  </div>
-
-                  <ul className="space-y-2.5 mb-6">
-                    {[
-                      'Appel vocal Retell AI le jour du départ',
-                      'Détection insatisfaction en temps réel',
-                      "Alerte immédiate à l'hôte",
-                      'Rapport IA StayReview complet',
-                      "Génération automatique d'avis public",
-                    ].map((f, i) => (
-                      <li key={i} className="flex items-start gap-2.5 text-sm">
-                        <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                        <span className="text-muted-foreground leading-relaxed">{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-
-                <CardFooter>
-                  <Link href="/connexion" className="w-full">
-                    <Button
-                      variant="outline"
-                      className="w-full py-3 rounded-xl font-semibold group-hover:bg-emerald-50 dark:group-hover:bg-emerald-500/10 group-hover:border-emerald-300 dark:group-hover:border-emerald-500/30 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-all duration-300 text-sm"
-                    >
-                      Activer <ArrowRight size={14} />
-                    </Button>
-                  </Link>
-                </CardFooter>
-              </Card>
-            </motion.div>
-
-            {/* Daily Concierge */}
-            <motion.div variants={staggerItem}>
-              <Card className="relative group h-full border-amber-300 dark:border-amber-500/30 shadow-md hover:shadow-lg transition-all duration-300 rounded-2xl">
-                {/* Popular badge */}
-                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10">
-                  <Badge className="bg-gradient-to-r from-amber-500 to-orange-500 text-white border-0 px-5 py-1 rounded-full text-xs font-bold shadow-md">
-                    Populaire
-                  </Badge>
-                </div>
-
-                <CardHeader className="pt-8">
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center">
-                      <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-lg font-['--font-playfair'] text-foreground">Daily Concierge & Care</CardTitle>
-                      <CardDescription className="text-[10px]">Audit quotidien à 22h + résolution proactive</CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="flex-1">
-                  <div className="mb-6 flex items-baseline gap-1">
-                    <span className="text-3xl font-bold font-['--font-playfair'] text-amber-600 dark:text-amber-400">9,90</span>
-                    <span className="text-sm text-muted-foreground">€/mois</span>
-                  </div>
-
-                  <ul className="space-y-2.5 mb-6">
-                    {[
-                      'Audit quotidien automatique à 22h',
-                      'Appel vocal respectueux (permission)',
-                      'Gestion du silence + relance 1h',
-                      'Analyse sentiment Gemini 2.0 Flash',
-                      "Alerte hôte si score < 4/5",
-                      'Dashboard analytics avec radar 6 axes',
-                    ].map((f, i) => (
-                      <li key={i} className="flex items-start gap-2.5 text-sm">
-                        <Check className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                        <span className="text-muted-foreground leading-relaxed">{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-
-                <CardFooter>
-                  <Link href="/connexion" className="w-full">
-                    <Button
-                      className="w-full py-3 rounded-xl font-semibold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-md hover:shadow-lg transition-all duration-300 text-sm"
-                    >
-                      Activer <ArrowRight size={14} />
-                    </Button>
-                  </Link>
-                </CardFooter>
-              </Card>
-            </motion.div>
-          </motion.div>
-
-          {/* Bundle offer */}
-          <motion.div {...fadeUp} className="mt-8">
-            <Card className="border-amber-200 dark:border-amber-500/20 rounded-2xl overflow-hidden">
-              <CardContent className="p-6 flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 shrink-0">
-                  <Heart className="w-6 h-6 text-amber-600 dark:text-amber-400" />
-                </div>
-                <div className="flex-1 text-center sm:text-left">
-                  <h3 className="text-sm font-['--font-playfair'] font-semibold text-foreground mb-1">
-                    Bundle Hospitality — Safe Departure + Daily Concierge
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Les deux modules pour une protection complète de votre réputation Airbnb.
-                  </p>
-                </div>
-                <div className="text-center shrink-0">
-                  <div className="flex items-baseline gap-1 justify-center">
-                    <span className="text-2xl font-bold font-['--font-playfair'] text-amber-600 dark:text-amber-400">14,90</span>
-                    <span className="text-sm text-muted-foreground">€/mois</span>
-                  </div>
-                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">
-                    Économisez 1,90€/mois
-                  </p>
-                  <Link href="/connexion">
-                    <Button
-                      size="sm"
-                      className="mt-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-sm hover:shadow-md transition-all duration-300 text-xs font-semibold rounded-xl px-5"
-                    >
-                      Activer le bundle
-                      <ArrowRight className="w-3 h-3" />
-                    </Button>
-                  </Link>
-                </div>
-              </CardContent>
-            </Card>
           </motion.div>
         </div>
       </section>

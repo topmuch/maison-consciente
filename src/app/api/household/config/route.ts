@@ -6,8 +6,7 @@ import { db, parseJson } from "@/core/db";
    GET /api/household/config
    
    Returns lightweight household config (type, name, settings).
-   Used by the client to decide which dashboard to render
-   (home vs hospitality mode).
+   Foyer particulier — le type est toujours "home".
    ═══════════════════════════════════════════════════════ */
 
 export async function GET() {

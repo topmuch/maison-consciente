@@ -30,12 +30,10 @@ import {
 import { HouseholdSettingsPanel } from '@/components/settings/household-settings-panel';
 import { DisplaySettingsPanel } from '@/components/display/display-settings-panel';
 import { VoiceSettingsPanel } from '@/components/voice/VoiceSettingsPanel';
-import { HospitalitySettingsPanel } from '@/components/hospitality/HospitalitySettingsPanel';
 import { NotificationSettingsPanel } from '@/components/notifications/NotificationSettingsPanel';
 import { VoiceSettingsPanel as ExtendedVoicePanel } from '@/components/settings/voice-settings-panel';
 import { NewsSettingsPanel } from '@/components/settings/news-settings-panel';
 import { PreferencesPanel } from '@/components/settings/preferences-panel';
-import { HospitalityExtendedPanel } from '@/components/settings/hospitality-extended-panel';
 import { useVoiceAssistant } from '@/hooks/useVoiceAssistant';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -565,27 +563,13 @@ export function SettingsPage() {
       </motion.div>
 
       {/* ═══════════════════════════════════════════════════════════
-         HOSPITALITY SETTINGS (Review, Contact, POI)
-         ═══════════════════════════════════════════════════════════ */}
-      {(user?.role as string) === 'superadmin' && household?.settings && (
-        <motion.div
-          variants={fadeUp}
-          initial="hidden"
-          animate="visible"
-          custom={6}
-        >
-          <HospitalitySettingsPanel />
-        </motion.div>
-      )}
-
-      {/* ═══════════════════════════════════════════════════════════
          VOICE SETTINGS EXTENDED (Name, Wake Word, TTS, Language)
          ═══════════════════════════════════════════════════════════ */}
       <motion.div
         variants={fadeUp}
         initial="hidden"
         animate="visible"
-        custom={7}
+        custom={6}
       >
         <ExtendedVoicePanel />
       </motion.div>
@@ -597,7 +581,7 @@ export function SettingsPage() {
         variants={fadeUp}
         initial="hidden"
         animate="visible"
-        custom={8}
+        custom={7}
       >
         <NewsSettingsPanel />
       </motion.div>
@@ -609,24 +593,10 @@ export function SettingsPage() {
         variants={fadeUp}
         initial="hidden"
         animate="visible"
-        custom={9}
+        custom={8}
       >
         <PreferencesPanel />
       </motion.div>
-
-      {/* ═══════════════════════════════════════════════════════════
-         HOSPITALITY EXTENDED (WhatsApp, Modules, Alerts, Calendar)
-         ═══════════════════════════════════════════════════════════ */}
-      {(user?.role as string) === 'superadmin' && (
-        <motion.div
-          variants={fadeUp}
-          initial="hidden"
-          animate="visible"
-          custom={10}
-        >
-          <HospitalityExtendedPanel />
-        </motion.div>
-      )}
 
       {/* ═══════════════════════════════════════════════════════════
          ACCENT COLOR SECTION
@@ -635,7 +605,7 @@ export function SettingsPage() {
         variants={fadeUp}
         initial="hidden"
         animate="visible"
-        custom={11}
+        custom={9}
       >
         <Card className="glass rounded-2xl inner-glow border-white/[0.06] overflow-hidden">
           <CardContent className="p-6">
@@ -718,7 +688,7 @@ export function SettingsPage() {
         variants={fadeUp}
         initial="hidden"
         animate="visible"
-        custom={12}
+        custom={10}
       >
         <Card className="glass rounded-2xl inner-glow border-white/[0.06] overflow-hidden">
           <CardContent className="p-6">
@@ -779,7 +749,7 @@ export function SettingsPage() {
         variants={fadeUp}
         initial="hidden"
         animate="visible"
-        custom={13}
+        custom={11}
       >
         <Card className="glass rounded-2xl inner-glow border-white/[0.06] overflow-hidden">
           <CardContent className="p-6">
@@ -905,7 +875,7 @@ export function SettingsPage() {
         variants={fadeUp}
         initial="hidden"
         animate="visible"
-        custom={14}
+        custom={12}
       >
         <Card className="glass rounded-2xl inner-glow border-white/[0.06] overflow-hidden">
           <CardContent className="p-6">

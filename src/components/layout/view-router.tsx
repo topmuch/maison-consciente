@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/auth-store';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Construction, QrCode, History, Palette, Users, Key, MapPin } from 'lucide-react';
+import { Construction, Palette, Users } from 'lucide-react';
 import { Diamond } from 'lucide-react';
 
 /* ── Dynamic imports for heavy views ── */
@@ -56,21 +56,6 @@ const BillingPage = dynamic(
 
 const DisplaySettingsPanel = dynamic(
   () => import('@/components/display/display-settings-panel').then(m => ({ default: m.DisplaySettingsPanel })),
-  { ssr: false, loading: () => <ViewLoader /> },
-);
-
-const HospitalitySettingsPanel = dynamic(
-  () => import('@/components/hospitality/HospitalitySettingsPanel').then(m => ({ default: m.HospitalitySettingsPanel })),
-  { ssr: false, loading: () => <ViewLoader /> },
-);
-
-const HospitalityExtendedPanel = dynamic(
-  () => import('@/components/settings/hospitality-extended-panel').then(m => ({ default: m.HospitalityExtendedPanel })),
-  { ssr: false, loading: () => <ViewLoader /> },
-);
-
-const HospitalityAnalytics = dynamic(
-  () => import('@/components/hospitality/HospitalityAnalytics').then(m => ({ default: m.HospitalityAnalytics })),
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
@@ -197,38 +182,11 @@ export function ViewRouter() {
     case 'display':
       return <DisplaySettingsPanel />;
 
-    case 'hospitality':
-      return <HospitalitySettingsPanel />;
-
-    case 'guest-checkin':
-      return (
-        <ComingSoonView
-          title="Enregistrement invité"
-          icon={Key}
-          description="Gérez l'enregistrement et le départ de vos invités."
-        />
-      );
-
     case 'pricing':
       return <PricingView />;
 
     case 'billing':
       return <BillingPage />;
-
-    case 'local-guide':
-      return (
-        <ComingSoonView
-          title="Guide Local"
-          icon={MapPin}
-          description="Découvrez les points d'intérêt et recommandations autour de votre lieu."
-        />
-      );
-
-    case 'hospitality-settings':
-      return <HospitalityExtendedPanel />;
-
-    case 'hospitality-analytics':
-      return <HospitalityAnalytics />;
 
     case 'smart-shop':
       return <SmartShopView />;

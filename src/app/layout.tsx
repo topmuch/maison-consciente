@@ -17,8 +17,8 @@ const playfair = Playfair_Display({
 
 export const metadata: Metadata = {
   title: "Maellis — L'Assistant Intelligent",
-  description: "Conciergerie IA pour particuliers & hôtes Airbnb. Sécurité, voix, QR codes, suggestions contextuelles et bien plus.",
-  keywords: ["maellis", "assistant intelligent", "conciergerie IA", "airbnb", "smart home", "domotique"],
+  description: "Conciergerie IA pour particuliers. Sécurité, voix, QR codes, suggestions contextuelles et bien plus.",
+  keywords: ["maellis", "assistant intelligent", "conciergerie IA", "smart home", "domotique"],
   authors: [{ name: "Maellis" }],
   icons: {
     icon: "/logo.svg",

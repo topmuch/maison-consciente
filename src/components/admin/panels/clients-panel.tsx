@@ -86,14 +86,12 @@ const getPlanStyle = (plan: string) => {
 
 const getTypeStyle = (type: string) => {
   switch (type) {
-    case 'hospitality': return 'bg-copper/10 text-copper';
     default: return 'bg-emerald-500/10 text-emerald-500';
   }
 };
 
 const getTypeLabel = (type: string) => {
   switch (type) {
-    case 'hospitality': return 'Hospitalité';
     default: return 'Domicile';
   }
 };
@@ -157,7 +155,6 @@ export function ClientsPanel() {
               >
                 <option value="">Type</option>
                 <option value="home">Domicile</option>
-                <option value="hospitality">Hospitalité</option>
               </select>
               <select
                 value={planFilter}

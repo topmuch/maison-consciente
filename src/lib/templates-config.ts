@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════
    MAISON CONSCIENTE — Templates Configuration
 
-   6 visual identity templates including 2 seasonal ones.
+   5 visual identity templates including 2 seasonal ones.
    Each template defines CSS variables, layout mode, and font.
    ═══════════════════════════════════════════════════════ */
 
@@ -87,29 +87,6 @@ export const TEMPLATES: Record<string, TemplateConfig> = {
     fontFamily: "'Inter', sans-serif",
     seasonal: null,
     tags: ["famille", "lumineux", "doux"],
-  },
-  "airbnb-pro": {
-    slug: "airbnb-pro",
-    name: "Airbnb Pro",
-    description: "Professionnel et moderne — optimisé pour l'hospitalité",
-    preview: "🏨",
-    gradient: "linear-gradient(135deg, #ffffff 0%, #f5f5f5 100%)",
-    cssVariables: {
-      "--bg-primary": "#ffffff",
-      "--bg-secondary": "#f5f5f5",
-      "--bg-card": "#ffffff",
-      "--text-primary": "#222222",
-      "--text-secondary": "#717171",
-      "--accent": "#ff385c",
-      "--accent-light": "#ff6b81",
-      "--accent-dark": "#e01e3c",
-      "--border": "rgba(0, 0, 0, 0.08)",
-      "--glow": "rgba(255, 56, 92, 0.3)",
-    },
-    layoutMode: "top-nav",
-    fontFamily: "'Inter', sans-serif",
-    seasonal: null,
-    tags: ["hospitalité", "propre", "airbnb"],
   },
   "noel-festif": {
     slug: "noel-festif",

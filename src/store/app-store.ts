@@ -13,13 +13,8 @@ export type AppView =
   | 'members'
   | 'admin'
   | 'display'
-  | 'hospitality'
-  | 'guest-checkin'
   | 'pricing'
   | 'billing'
-  | 'local-guide'
-  | 'hospitality-settings'
-  | 'hospitality-analytics'
   | 'smart-shop';
 
 interface AppState {

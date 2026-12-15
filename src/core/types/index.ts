@@ -6,7 +6,7 @@
 export type UserRole = "member" | "owner" | "superadmin";
 
 // ─── Household ───
-export type HouseholdType = "home" | "hospitality";
+export type HouseholdType = "home";
 
 export interface HouseholdSettings {
   lang?: string;
