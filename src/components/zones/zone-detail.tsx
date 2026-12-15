@@ -20,6 +20,12 @@ import {
   Sofa,
   DoorOpen,
   Lamp,
+  WashingMachine,
+  Sun,
+  Warehouse,
+  Gamepad2,
+  Flower2,
+  Coffee,
   Loader2,
   Shield,
   Info,
@@ -47,7 +53,7 @@ import { useAuthStore } from '@/store/auth-store';
    ═══════════════════════════════════════════════════════════════ */
 
 const ICON_MAP: Record<string, React.ElementType> = {
-  Utensils, Bed, Bath, Sofa, DoorOpen, Lamp, MapPin,
+  Utensils, Bed, Bath, Sofa, DoorOpen, Lamp, WashingMachine, Sun, Warehouse, Gamepad2, Flower2, Coffee, MapPin,
 };
 
 const COLOR_MAP: Record<string, { bg: string; text: string; hex: string }> = {

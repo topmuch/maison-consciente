@@ -16,6 +16,11 @@ import {
   Sofa,
   DoorOpen,
   Lamp,
+  WashingMachine,
+  Sun,
+  Warehouse,
+  Gamepad2,
+  Wand2,
   Sparkles,
   Loader2,
   CheckCircle2,
@@ -67,6 +72,10 @@ const ZONE_ICONS = [
   { icon: 'Sofa', label: 'Salon', component: Sofa },
   { icon: 'DoorOpen', label: 'Entrée', component: DoorOpen },
   { icon: 'Lamp', label: 'Bureau', component: Lamp },
+  { icon: 'WashingMachine', label: 'Buanderie', component: WashingMachine },
+  { icon: 'Sun', label: 'Terrasse', component: Sun },
+  { icon: 'Warehouse', label: 'Garage', component: Warehouse },
+  { icon: 'Gamepad2', label: 'Salle de jeux', component: Gamepad2 },
 ];
 
 const ZONE_COLORS = [
@@ -263,6 +272,7 @@ type ZoneTab = 'zones' | 'custom-qr' | 'batch-export' | 'nfc' | 'analytics';
 export function ZoneManager() {
   const { setView } = useAppStore();
   const { user } = useAuthStore();
+  const canManage = user?.role === 'owner' || user?.role === 'superadmin';
   const [zones, setZones] = useState<Zone[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<ZoneTab>('zones');
@@ -555,16 +565,30 @@ export function ZoneManager() {
           </p>
         </div>
         {activeTab === 'zones' && (
-          <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-            <Button
-              onClick={openCreateDialog}
-              className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              <span className="hidden sm:inline">Ajouter une Zone</span>
-              <span className="sm:hidden">Ajouter</span>
-            </Button>
-          </motion.div>
+          <div className="flex items-center gap-2.5">
+            {canManage && (
+              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
+                <Button
+                  onClick={() => setView('onboarding')}
+                  className="bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/40 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/25 font-medium shadow-[0_0_16px_var(--accent-primary-glow)] transition-all duration-400"
+                >
+                  <Wand2 className="w-4 h-4 mr-2" />
+                  <span className="hidden sm:inline">Configuration guidée</span>
+                  <span className="sm:hidden">Guidé</span>
+                </Button>
+              </motion.div>
+            )}
+            <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
+              <Button
+                onClick={openCreateDialog}
+                className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_20px_var(--accent-primary-glow)] hover:shadow-[0_0_30px_var(--accent-primary-glow)] transition-all duration-400"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                <span className="hidden sm:inline">Ajouter une Zone</span>
+                <span className="sm:hidden">Ajouter</span>
+              </Button>
+            </motion.div>
+          </div>
         )}
       </motion.div>
 

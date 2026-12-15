@@ -11,6 +11,12 @@ import {
   Sofa,
   DoorOpen,
   Lamp,
+  WashingMachine,
+  Sun,
+  Warehouse,
+  Gamepad2,
+  Flower2,
+  Coffee,
   Droplets,
   Wind,
   ChefHat,
@@ -38,6 +44,12 @@ const ZONE_ICONS: Record<string, React.ElementType> = {
   Sofa,
   DoorOpen,
   Lamp,
+  WashingMachine,
+  Sun,
+  Warehouse,
+  Gamepad2,
+  Flower2,
+  Coffee,
 };
 
 const ZONE_COLORS: Record<string, { hex: string }> = {

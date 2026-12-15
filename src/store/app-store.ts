@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export type AppView =
   | 'dashboard'
+  | 'onboarding'
   | 'zones'
   | 'zone-detail'
   | 'scan'

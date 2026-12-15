@@ -14,6 +14,11 @@ const Dashboard = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const RoomOnboarding = dynamic(
+  () => import('@/components/onboarding/room-onboarding').then(m => ({ default: m.RoomOnboarding })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const AdminDashboard = dynamic(
   () => import('@/components/admin/admin-dashboard').then(m => ({ default: m.AdminDashboard })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -124,6 +129,9 @@ export function ViewRouter() {
   switch (currentView) {
     case 'dashboard':
       return <Dashboard />;
+
+    case 'onboarding':
+      return <RoomOnboarding />;
 
     case 'admin':
       if (user?.role === 'superadmin') {
