@@ -10,11 +10,22 @@ interface CustomQRProps {
   zoneName: string;
   qrCode: string;
   size?: number;
-  color?: string; // hex color for QR
+  color?: string; // accent color (logo + bordure)
   showExport?: boolean;
 }
 
-export function CustomQR({ zoneName, qrCode, size = 280, color = '#fbbf24', showExport = true }: CustomQRProps) {
+/* ═══════════════════════════════════════════════════════════════
+   QR CODE PERSONNALISÉ — avec logo "MC" central
+
+   IMPORTANT (scannabilité) : le QR utilise TOUJOURS le standard
+   modules sombres sur fond blanc. Les QR inversés (clairs sur
+   sombre) ne sont pas reconnus par une majorité d'appareils photo.
+   Le logo central couvre ~15% du code — toléré par le niveau H
+   (30% de correction d'erreur).
+   Export PNG haute résolution (960px) prêt pour l'impression.
+   ═══════════════════════════════════════════════════════════════ */
+
+export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', showExport = true }: CustomQRProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const qrRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
@@ -34,7 +45,11 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#fbbf24', show
       if (!svgEl) return;
 
       const svgData = new XMLSerializer().serializeToString(svgEl);
-      const canvasSize = size + 40; // padding
+
+      // Haute résolution pour l'impression (960px)
+      const exportSize = 960;
+      const quietZone = Math.round(exportSize * 0.08);
+      const canvasSize = exportSize + quietZone * 2;
       const canvas = canvasRef.current;
       if (!canvas) return;
 
@@ -43,41 +58,41 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#fbbf24', show
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // Background
-      ctx.fillStyle = '#020617';
+      // Fond blanc standard — indispensable pour la lecture par les téléphones
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvasSize, canvasSize);
 
-      // QR code
       const img = new Image();
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve();
         img.onerror = reject;
         img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
       });
-      const qrOffset = 20;
-      ctx.drawImage(img, qrOffset, qrOffset, size, size);
+      ctx.drawImage(img, quietZone, quietZone, exportSize, exportSize);
 
-      // Logo overlay ("MC")
-      const logoSize = Math.round(size * 0.22);
-      const logoX = (canvasSize - logoSize) / 2;
-      const logoY = (canvasSize - logoSize) / 2;
+      // Logo central "MC" (toléré par la correction d'erreur niveau H)
+      const logoSize = Math.round(exportSize * 0.2);
+      const logoX = canvasSize / 2;
+      const logoY = canvasSize / 2;
 
-      // Logo background circle
+      // Anneau blanc autour du logo pour détacher le code
       ctx.beginPath();
-      ctx.arc(canvasSize / 2, canvasSize / 2, logoSize / 2 + 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#020617';
+      ctx.arc(logoX, logoY, logoSize / 2 + 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
       ctx.fill();
+
+      // Logo accent
       ctx.beginPath();
-      ctx.arc(canvasSize / 2, canvasSize / 2, logoSize / 2, 0, Math.PI * 2);
+      ctx.arc(logoX, logoY, logoSize / 2, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
 
-      // "MC" text
-      ctx.fillStyle = '#020617';
-      ctx.font = `bold ${Math.round(logoSize * 0.55)}px sans-serif`;
+      // Texte "MC"
+      ctx.fillStyle = '#04201c';
+      ctx.font = `bold ${Math.round(logoSize * 0.5)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('MC', canvasSize / 2, canvasSize / 2 + 1);
+      ctx.fillText('MC', logoX, logoY + 1);
 
       // Download
       const pngUrl = canvas.toDataURL('image/png');
@@ -92,30 +107,30 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#fbbf24', show
     } finally {
       setExporting(false);
     }
-  }, [size, qrCode, zoneName, color, speak]);
+  }, [qrCode, zoneName, color, speak]);
 
   return (
     <div className="flex flex-col items-center gap-4">
       <div className="relative">
-        {/* QR Code with dark background */}
+        {/* QR standard : modules sombres sur fond blanc (scannable partout) */}
         <motion.div
           ref={qrRef}
           initial={{ scale: 0.9, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-          className="p-4 rounded-2xl shadow-lg"
-          style={{ backgroundColor: '#020617' }}
+          className="rounded-2xl overflow-hidden shadow-lg"
+          style={{ border: `3px solid ${color}` }}
         >
           <QRCode
             value={scanUrl}
             size={size}
-            bgColor="#020617"
-            fgColor={color}
+            bgColor="#ffffff"
+            fgColor="#04201c"
             level="H"
           />
         </motion.div>
 
-        {/* Center logo overlay */}
+        {/* Logo central */}
         <div
           className="absolute inset-0 flex items-center justify-center pointer-events-none"
           style={{ padding: '28px' }}
@@ -123,17 +138,18 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#fbbf24', show
           <div
             className="flex items-center justify-center rounded-full"
             style={{
-              width: `${Math.round(size * 0.22)}px`,
-              height: `${Math.round(size * 0.22)}px`,
+              width: `${Math.round(size * 0.2)}px`,
+              height: `${Math.round(size * 0.2)}px`,
               backgroundColor: color,
+              border: '4px solid #ffffff',
               boxShadow: `0 0 12px ${color}40`,
             }}
           >
             <span
               className="font-bold"
               style={{
-                color: '#020617',
-                fontSize: `${Math.round(size * 0.12)}px`,
+                color: '#04201c',
+                fontSize: `${Math.round(size * 0.11)}px`,
                 lineHeight: 1,
               }}
             >
@@ -146,8 +162,11 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#fbbf24', show
       {/* Hidden canvas for export */}
       <canvas ref={canvasRef} className="hidden" />
 
-      {/* Zone name */}
-      <p className="text-sm font-serif font-semibold text-[#e2e8f0]">{zoneName}</p>
+      {/* Zone name + URL */}
+      <div className="text-center">
+        <p className="text-sm font-serif font-semibold text-[#e2e8f0]">{zoneName}</p>
+        <p className="mt-0.5 max-w-[220px] truncate text-[10px] text-[#64748b]">{scanUrl}</p>
+      </div>
 
       {/* Export button */}
       {showExport && (
@@ -163,7 +182,7 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#fbbf24', show
           ) : (
             <Download className="w-4 h-4" />
           )}
-          Télécharger PNG
+          Télécharger PNG (impression)
         </motion.button>
       )}
     </div>

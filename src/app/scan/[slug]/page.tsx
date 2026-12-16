@@ -21,6 +21,7 @@ import {
   Wind,
   ChefHat,
   Music,
+  NotebookPen,
   Sparkles,
   Loader2,
   AlertCircle,
@@ -79,6 +80,19 @@ interface ScanResult {
     greeting?: string;
     suggestion?: string;
     suggestionIcon?: string;
+    recipe?: {
+      id?: string;
+      title: string;
+      description?: string;
+      prepTimeMin?: number | null;
+      imageUrl?: string | null;
+    } | null;
+    soundscape?: {
+      id: string;
+      title: string;
+      category: string;
+      url?: string | null;
+    } | null;
   };
   weather: {
     temperature: number;
@@ -170,7 +184,28 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
       ? ZONE_ICONS[state.data.zone.icon] || MapPin
       : MapPin;
 
-  const greeting = hour !== null ? (hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir') : 'Bonjour';
+  const greeting =
+    hour !== null
+      ? hour < 6
+        ? 'Bonne nuit'
+        : hour < 12
+          ? 'Bonjour'
+          : hour < 18
+            ? 'Bon après-midi'
+            : 'Bonsoir'
+      : 'Bonjour';
+
+  const full = state.status === 'success' ? state.data.fullSuggestion : null;
+  const weatherTip =
+    state.status === 'success' && state.data.weather && state.data.weather.condition !== 'N/A'
+      ? state.data.weather.temperature <= 6
+        ? 'Bien vous couvrir en sortant 🧣'
+        : state.data.weather.temperature >= 28
+          ? 'Pensez à bien vous hydrater 💧'
+          : state.data.weather.windSpeed >= 35
+            ? 'Vent fort dehors — prudence 🌬️'
+            : null
+      : null;
 
   return (
     <div
@@ -311,6 +346,14 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                 {state.data.suggestion.message}
               </p>
 
+              {/* Astuce contextuelle du moteur (fullSuggestion.suggestion) */}
+              {full?.suggestion && (
+                <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-white/[0.05] p-3">
+                  <span className="text-lg leading-none">{full.suggestionIcon || '✨'}</span>
+                  <p className="text-xs leading-relaxed text-white/65">{full.suggestion}</p>
+                </div>
+              )}
+
               {state.data.suggestion.actionType === 'recipe' && (
                 <Link
                   href="/dashboard?view=recipes"
@@ -322,15 +365,97 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                 </Link>
               )}
               {state.data.suggestion.actionType === 'music' && (
-                <div
-                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold"
+                <Link
+                  href="/dashboard"
+                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-transform hover:scale-[1.02]"
                   style={{ background: `${accent}26`, color: accent }}
                 >
                   <Music className="h-4 w-4" />
-                  Ambiance sonore suggérée
-                </div>
+                  Lancer l'ambiance sonore
+                </Link>
+              )}
+              {state.data.suggestion.actionType === 'note' && (
+                <Link
+                  href="/dashboard?view=messages"
+                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-transform hover:scale-[1.02]"
+                  style={{ background: `${accent}26`, color: accent }}
+                >
+                  <NotebookPen className="h-4 w-4" />
+                  Écrire sur le mur du foyer
+                </Link>
               )}
             </motion.div>
+
+            {/* Recette suggérée (si disponible) */}
+            {full?.recipe && (
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.3, duration: 0.45 }}
+                className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
+              >
+                <div className="mb-3 flex items-center gap-2">
+                  <ChefHat className="h-4 w-4" style={{ color: accent }} />
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">
+                    Recette du moment
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  {full.recipe.imageUrl && (
+                     
+                    <img
+                      src={full.recipe.imageUrl}
+                      alt={full.recipe.title}
+                      className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-white">{full.recipe.title}</p>
+                    <p className="text-xs text-white/50">
+                      {full.recipe.prepTimeMin ? `${full.recipe.prepTimeMin} min` : 'Recette maison'}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/dashboard?view=recipes"
+                  className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-white/[0.06] text-xs font-semibold text-white/80 transition-colors hover:bg-white/[0.1]"
+                >
+                  Ouvrir la recette dans le dashboard
+                </Link>
+              </motion.div>
+            )}
+
+            {/* Ambiance sonore suggérée (si disponible) */}
+            {full?.soundscape && (
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.35, duration: 0.45 }}
+                className="mb-4 flex items-center gap-3 rounded-3xl border p-5"
+                style={{ borderColor: `${accent}33`, background: `${accent}0d` }}
+              >
+                <div
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+                  style={{ background: `${accent}1f` }}
+                >
+                  <Music className="h-5 w-5" style={{ color: accent }} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+                    Ambiance suggérée
+                  </p>
+                  <p className="truncate text-sm font-semibold text-white">{full.soundscape.title}</p>
+                  <p className="text-xs capitalize text-white/45">{full.soundscape.category}</p>
+                </div>
+                <Link
+                  href="/dashboard"
+                  className="flex h-10 shrink-0 items-center rounded-xl px-4 text-xs font-semibold transition-transform hover:scale-[1.03]"
+                  style={{ background: `${accent}26`, color: accent }}
+                >
+                  Écouter
+                </Link>
+              </motion.div>
+            )}
 
             {/* Météo */}
             {state.data.weather && state.data.weather.condition !== 'N/A' && (
@@ -361,6 +486,11 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                     </span>
                   </div>
                 </div>
+                {weatherTip && (
+                  <p className="mt-3 border-t border-white/[0.06] pt-3 text-center text-xs text-white/55">
+                    {weatherTip}
+                  </p>
+                )}
               </motion.div>
             )}
 

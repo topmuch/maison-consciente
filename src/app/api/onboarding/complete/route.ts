@@ -14,6 +14,19 @@ import { prisma } from '@/lib/db';
 import { getOptionalAuthUser } from '@/lib/server-auth';
 import { DEFAULT_NOTIFICATION_PREFS } from '@/lib/notification-config';
 
+/* ═══ Modules du produit — TOUS ACTIFS PAR DÉFAUT ═══
+   Le foyer particulier dispose de l'intégralité des modules
+   dès l'onboarding (demande produit : "tous les modules actives"). */
+const ALL_MODULE_IDS = [
+  'voice',
+  'safe-arrival',
+  'recipes',
+  'ambiance',
+  'family-wall',
+  'secret-vault',
+  'qr-zones',
+] as const;
+
 export async function POST(request: NextRequest) {
   try {
     // Authenticate the user
@@ -53,10 +66,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ── Build modulesConfig ──
+    // ── Build modulesConfig — TOUS les modules actifs ──
+    // (les modules sélectionnés dans le wizard sont fusionnés avec le set complet)
     const modulesConfig: Record<string, { active: boolean; status: string }> = {};
-    if (Array.isArray(selectedModules) && selectedModules.length > 0) {
-      for (const modId of selectedModules) {
+    const selected = Array.isArray(selectedModules) ? selectedModules : [];
+    for (const modId of ALL_MODULE_IDS) {
+      modulesConfig[modId] = { active: true, status: 'active' };
+    }
+    for (const modId of selected) {
+      if (typeof modId === 'string' && modId && !(modId in modulesConfig)) {
         modulesConfig[modId] = { active: true, status: 'active' };
       }
     }

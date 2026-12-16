@@ -1,7 +1,31 @@
 import { NextResponse } from "next/server";
-import { db, parseJson } from "@/core/db";
+import { db } from "@/core/db";
 import { requireHousehold } from "@/core/auth/guards";
 import QRCode from "qrcode";
+
+/* ═══════════════════════════════════════════════════════
+   QR CODE API — retourne le SVG du QR + l'URL encodée
+
+   IMPORTANT : le QR encode l'URL COMPLÈTE de scan
+   ({origin}/scan/{slug}) — jamais le slug seul, sinon
+   le téléphone affiche du texte brut et rien ne s'ouvre.
+
+   Réponse JSON : { success, svg, url }
+   SVG standard : modules sombres sur fond blanc (scannable).
+   ═══════════════════════════════════════════════════════ */
+
+function resolveOrigin(request: Request): string {
+  const headers = request.headers;
+  const proto =
+    headers.get("x-forwarded-proto") ||
+    (headers.get("x-forwarded-ssl") === "on" ? "https" : null) ||
+    (process.env.NODE_ENV === "production" ? "https" : "http");
+  const host =
+    headers.get("x-forwarded-host") ||
+    headers.get("host") ||
+    "localhost:3000";
+  return `${proto}://${host}`;
+}
 
 export async function GET(request: Request) {
   try {
@@ -29,21 +53,30 @@ export async function GET(request: Request) {
       );
     }
 
-    // Generate QR code SVG
-    const svgString = await QRCode.toString(zone.qrCode, {
+    // URL complète de scan — le QR doit toujours pointer vers la page publique
+    const origin = resolveOrigin(request);
+    const scanUrl = `${origin}/scan/${zone.qrCode}`;
+
+    // QR standard : sombre sur blanc, niveau H (tolère le logo central)
+    const svgString = await QRCode.toString(scanUrl, {
       type: "svg",
-      width: 256,
+      width: 512,
       margin: 2,
+      errorCorrectionLevel: "H",
       color: {
-        dark: "#000000",
+        dark: "#04201c",
         light: "#ffffff",
       },
     });
 
-    return new NextResponse(svgString, {
-      headers: {
-        "Content-Type": "image/svg+xml",
-        "Cache-Control": "public, max-age=86400",
+    return NextResponse.json({
+      success: true,
+      svg: svgString,
+      url: scanUrl,
+      zone: {
+        id: zone.id,
+        name: zone.name,
+        qrCode: zone.qrCode,
       },
     });
   } catch (error) {

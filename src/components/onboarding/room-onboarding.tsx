@@ -156,7 +156,7 @@ function qrSvgString(svgId: string): string | null {
   return new XMLSerializer().serializeToString(svg);
 }
 
-function svgToPngDataUrl(svgData: string, size = 480): Promise<string> {
+function svgToPngDataUrl(svgData: string, size = 800): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -168,6 +168,7 @@ function svgToPngDataUrl(svgData: string, size = 480): Promise<string> {
         reject(new Error('canvas indisponible'));
         return;
       }
+      // Fond blanc standard — QR scannable et prêt pour l'impression
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, size, size);
       ctx.drawImage(img, size * 0.06, size * 0.06, size * 0.88, size * 0.88);

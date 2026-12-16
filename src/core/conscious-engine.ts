@@ -123,6 +123,13 @@ export async function generateContextSuggestion(
 
   // ─── Cuisine ───
   if (zoneLower.includes("cuisine") || zoneLower.includes("kitchen")) {
+    if (hour >= 22 || hour < 6) {
+      return {
+        title: "Cuisine au repos 🌙",
+        message: "La cuisine se repose — un verre d'eau et bonne nuit !",
+        actionType: "note",
+      };
+    }
     if (hour >= 7 && hour <= 10) {
       return {
         title: "Petit-déjeuner ☕",
@@ -194,12 +201,91 @@ export async function generateContextSuggestion(
     };
   }
 
-  // ─── Default ───
+  // ─── Buanderie / Linge ───
+  if (zoneLower.includes("buanderie") || zoneLower.includes("linge") || zoneLower.includes("lav") || zoneLower.includes("laundry")) {
+    return {
+      title: "Routine linge 🧺",
+      message: hour >= 20 ? "Lancer une machine la veille, c'est la plier fraîche le matin." : "Une machine lancée maintenant sera sèche pour ce soir.",
+      actionType: "note",
+    };
+  }
+
+  // ─── Garage / Cave / Rangement ───
+  if (zoneLower.includes("garage") || zoneLower.includes("cave") || zoneLower.includes("rang") || zoneLower.includes("cellier")) {
+    return {
+      title: "Espace rangement 📦",
+      message: "Pensez à noter ce que vous rangez — la maison garde la liste pour vous.",
+      actionType: "note",
+    };
+  }
+
+  // ─── Salle de jeux / Jeux ───
+  if (zoneLower.includes("jeu") || zoneLower.includes("game")) {
+    if (isWeekendHour(hour)) {
+      return {
+        title: "Temps de jeu 🎲",
+        message: "Parfait pour un jeu en famille — lancez un tournoi !",
+        actionType: "music",
+      };
+    }
+    return {
+      title: "Pause jeu 🎮",
+      message: "Une partie rapide ? Le tournoi familial vous attend.",
+      actionType: "music",
+    };
+  }
+
+  // ─── Atelier / Créativité ───
+  if (zoneLower.includes("atelier") || zoneLower.includes("studio") || zoneLower.includes("workshop")) {
+    return {
+      title: "Moment créatif 🎨",
+      message: "Votre espace est prêt — la musique d'inspiration est suggérée.",
+      actionType: "music",
+    };
+  }
+
+  // ─── Couloir / Passage ───
+  if (zoneLower.includes("couloir") || zoneLower.includes("hall") || zoneLower.includes("passage")) {
+    return {
+      title: "Bon passage ✨",
+      message: "La maison note votre passage — consultez les messages du foyer.",
+      actionType: "note",
+    };
+  }
+
+  // ─── Default — jamais vide : contenu adapté à l'heure et au nom de la zone ───
+  const zoneLabel = zoneName.trim().charAt(0).toUpperCase() + zoneName.trim().slice(1);
+  if (hour >= 22 || hour < 6) {
+    return {
+      title: "Nuit paisible 🌙",
+      message: `${zoneLabel} — la maison passe en mode nuit. Ambiance douce recommandée.`,
+      actionType: "music",
+    };
+  }
+  if (hour >= 18) {
+    return {
+      title: `Bonsoir — ${zoneLabel} 🌆`,
+      message: "Fin de journée : lancez une ambiance sonore et notez vos pensées du jour.",
+      actionType: "music",
+    };
+  }
+  if (hour >= 12) {
+    return {
+      title: `Bienvenue — ${zoneLabel} ✨`,
+      message: "La maison mémorise votre passage et reste à votre écoute pour la suite de l'après-midi.",
+      actionType: "note",
+    };
+  }
   return {
-    title: "Interaction enregistrée ✅",
-    message: "Merci d'être passé. La maison mémorise ce moment.",
-    actionType: "none",
+    title: `Bonjour — ${zoneLabel} ☀️`,
+    message: "Nouvelle journée : la météo est prête et vos rappels vous attendent.",
+    actionType: "note",
   };
+}
+
+function isWeekendHour(hour: number): boolean {
+  const day = new Date().getDay();
+  return day === 0 || day === 6 || hour >= 17;
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -239,16 +325,49 @@ export async function generateSuggestion(
     response.suggestionIcon = picked.icon;
   }
 
-  // Recipe suggestion (evening/morning kitchen)
-  if (isEvening && (zoneName.includes("cuisine") || zoneName.includes("kitchen"))) {
+  // Recipe suggestion (kitchen — tous les moments de repas)
+  if (
+    (zoneName.includes("cuisine") || zoneName.includes("kitchen")) &&
+    ((hour >= 7 && hour < 10) || (hour >= 11 && hour < 14) || (hour >= 17 && hour < 22))
+  ) {
     const recipe = await suggestRecipe(hour, getSeason(new Date()));
     if (recipe) response.recipe = recipe;
   }
 
-  // Soundscape suggestion (living room, bedroom)
-  if (zoneName.includes("salon") || zoneName.includes("chambre") || zoneName.includes("bedroom")) {
+  // Soundscape suggestion (zones de vie — salon, chambre, bureau, bain, terrasse, atelier)
+  if (
+    zoneName.includes("salon") ||
+    zoneName.includes("chambre") ||
+    zoneName.includes("bedroom") ||
+    zoneName.includes("bureau") ||
+    zoneName.includes("bain") ||
+    zoneName.includes("terrasse") ||
+    zoneName.includes("jardin") ||
+    zoneName.includes("atelier") ||
+    zoneName.includes("séjour") ||
+    zoneName.includes("living")
+  ) {
     const soundscape = await suggestSoundscape(config.mood);
     if (soundscape) response.soundscape = soundscape;
+  }
+
+  // Ambiance pour toutes les autres zones — jamais de scan sans contenu
+  if (!response.soundscape && !response.recipe) {
+    const soundscape = await suggestSoundscape(config.mood);
+    if (soundscape) response.soundscape = soundscape;
+  }
+
+  // Astuce par défaut pour les zones sans suggestion spécifique
+  if (!response.suggestion) {
+    const defaults: Record<string, Suggestion> = {
+      morning: { text: "Belle journée qui commence — checkez la météo avant de sortir", icon: "🌅" },
+      afternoon: { text: "Bon après-midi — la maison reste à votre écoute", icon: "🌤️" },
+      evening: { text: "Fin de journée — pensez à noter vos pensées sur le mur du foyer", icon: "🌆" },
+      night: { text: "Bonne nuit — la maison veille en mode silence", icon: "🌙" },
+    };
+    const key = hour < 6 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : hour < 23 ? "evening" : "night";
+    response.suggestion = defaults[key].text;
+    response.suggestionIcon = defaults[key].icon;
   }
 
   return response;
@@ -304,31 +423,75 @@ export async function suggestRecipe(
       take: 20,
     });
 
-    if (recipes.length === 0) return null;
-
     const mealType = hour < 11 ? "petit-déjeuner" : hour < 14 ? "déjeuner" : hour < 18 ? "goûter" : "dîner";
     const seasonTag = season;
 
-    const scored = recipes.map((r) => {
-      const tags = parseJson<string[]>(r.tags, []);
-      let score = Math.random();
-      if (tags.some((t: string) => t.toLowerCase().includes(mealType))) score += 2;
-      if (tags.some((t: string) => t.toLowerCase().includes(seasonTag))) score += 1;
-      return { recipe: r as unknown as RecipeSummary, score };
-    });
+    if (recipes.length > 0) {
+      const scored = recipes.map((r) => {
+        const tags = parseJson<string[]>(r.tags, []);
+        let score = Math.random();
+        if (tags.some((t: string) => t.toLowerCase().includes(mealType))) score += 2;
+        if (tags.some((t: string) => t.toLowerCase().includes(seasonTag))) score += 1;
+        return { recipe: r as unknown as RecipeSummary, score };
+      });
 
-    scored.sort((a, b) => b.score - a.score);
-    return scored[0].recipe;
+      scored.sort((a, b) => b.score - a.score);
+      return scored[0].recipe;
+    }
+
+    // Repli : mini-livre de cuisine intégré (base vide — jamais de page sans contenu)
+    const fallback = FALLBACK_RECIPES[mealType] || FALLBACK_RECIPES["dîner"];
+    return fallback[Math.floor(Math.random() * fallback.length)];
   } catch {
-    return null;
+    const mealType = hour < 11 ? "petit-déjeuner" : hour < 14 ? "déjeuner" : hour < 18 ? "goûter" : "dîner";
+    const fallback = FALLBACK_RECIPES[mealType] || FALLBACK_RECIPES["dîner"];
+    return fallback[Math.floor(Math.random() * fallback.length)];
   }
 }
+
+/* Mini-livre de cuisine intégré — utilisé quand aucune recette n'existe en base */
+const FALLBACK_RECIPES: Record<string, RecipeSummary[]> = {
+  "petit-déjeuner": [
+    { id: "fb-pb-1", title: "Porridge pomme-cannelle", description: "Flocons d'avoine, lait, pomme fondante et une pincée de cannelle.", prepTimeMin: 10, tags: ["petit-déjeuner", "végétarien"] },
+    { id: "fb-pb-2", title: "Toast avocat-œuf poché", description: "Pain complet, avocat écrasé, œuf poché, graines de sésame.", prepTimeMin: 12, tags: ["petit-déjeuner", "protéiné"] },
+    { id: "fb-pb-3", title: "Smoothie tropical", description: "Mangue, banane, lait de coco et citron vert.", prepTimeMin: 5, tags: ["petit-déjeuner", "vitamines"] },
+  ],
+  "déjeuner": [
+    { id: "fb-dj-1", title: "Salade de quinoa croquante", description: "Quinoa, concombre, feta, menthe fraîche et citron.", prepTimeMin: 20, tags: ["déjeuner", "léger"] },
+    { id: "fb-dj-2", title: "Poulet rôti au citron", description: "Filet de poulet mariné, pommes de terre fondantes au four.", prepTimeMin: 40, tags: ["déjeuner", "familial"] },
+    { id: "fb-dj-3", title: "Riz sauté aux légumes", description: "Riz complet, carottes, petits pois, sauce soja et gingembre.", prepTimeMin: 25, tags: ["déjeuner", "express"] },
+  ],
+  "goûter": [
+    { id: "fb-gt-1", title: "Crêpes moelleuses", description: "La pâte qui repose 10 min, le tour est joué.", prepTimeMin: 20, tags: ["goûter", "familial"] },
+    { id: "fb-gt-2", title: "Compote express pomme-vanille", description: "Deux pommes, une gousse de vanille, 8 minutes au micro-ondes.", prepTimeMin: 8, tags: ["goûter", "léger"] },
+  ],
+  "dîner": [
+    { id: "fb-dn-1", title: "Velouté de courge muscade", description: "Courge butternut, crème légère et muscade — réconfortant.", prepTimeMin: 30, tags: ["dîner", "automne", "végétarien"] },
+    { id: "fb-dn-2", title: "Pâtes crémeuses aux champignons", description: "Champignons poêlés, crème, parmesan et thym.", prepTimeMin: 25, tags: ["dîner", "réconfort"] },
+    { id: "fb-dn-3", title: "Dahl de lentilles corail", description: "Lentilles corail, lait de coco, curcuma et coriandre fraîche.", prepTimeMin: 35, tags: ["dîner", "épices", "végétarien"] },
+    { id: "fb-dn-4", title: "Gratin dauphinois maison", description: "Pommes de terre, crème, ail et noix de muscade — le classique.", prepTimeMin: 60, tags: ["dîner", "hiver", "familial"] },
+  ],
+};
 
 /* ═══════════════════════════════════════════════════════
    6. SOUNDSCAPE SUGGESTION
    ═══════════════════════════════════════════════════════ */
 
 async function suggestSoundscape(mood?: string): Promise<SoundscapeSummary | null> {
+  const pickFallback = (): SoundscapeSummary => {
+    const moodMap: Record<string, string> = {
+      relax: "nature",
+      calme: "nature",
+      focus: "instrumental",
+      concentration: "instrumental",
+      energy: "urbain",
+    };
+    const wanted = mood ? moodMap[mood.toLowerCase()] || "nature" : "nature";
+    const pool = FALLBACK_SOUNDSCAPES.filter((s) => s.category === wanted);
+    const list = pool.length > 0 ? pool : FALLBACK_SOUNDSCAPES;
+    return list[Math.floor(Math.random() * list.length)];
+  };
+
   try {
     const where: Record<string, unknown> = { isActive: true };
     if (mood) {
@@ -348,12 +511,24 @@ async function suggestSoundscape(mood?: string): Promise<SoundscapeSummary | nul
       take: 10,
     });
 
-    if (soundscapes.length === 0) return null;
+    if (soundscapes.length === 0) return pickFallback();
     return soundscapes[Math.floor(Math.random() * soundscapes.length)];
   } catch {
-    return null;
+    return pickFallback();
   }
 }
+
+/* Ambiances sonores intégrées — utilisées quand aucune n'existe en base */
+const FALLBACK_SOUNDSCAPES: SoundscapeSummary[] = [
+  { id: "fs-1", title: "Pluie douce sur les feuilles", category: "nature", sourceType: "builtin", url: "" },
+  { id: "fs-2", title: "Vagues de l'océan au crépuscule", category: "nature", sourceType: "builtin", url: "" },
+  { id: "fs-3", title: "Matin dans la forêt", category: "nature", sourceType: "builtin", url: "" },
+  { id: "fs-4", title: "Feu de cheminée crépitant", category: "nature", sourceType: "builtin", url: "" },
+  { id: "fs-5", title: "Piano apaisant", category: "instrumental", sourceType: "builtin", url: "" },
+  { id: "fs-6", title: "Nappe acoustique du soir", category: "instrumental", sourceType: "builtin", url: "" },
+  { id: "fs-7", title: "Jazz feutré de minuit", category: "jazz", sourceType: "builtin", url: "" },
+  { id: "fs-8", title: "Boucles urbaines tranquilles", category: "urbain", sourceType: "builtin", url: "" },
+];
 
 /* ═══════════════════════════════════════════════════════
    HELPERS

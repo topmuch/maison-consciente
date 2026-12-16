@@ -47,17 +47,18 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
         // Create SVG string then convert to canvas
         const qrElement = React.createElement(QRCodeModule.default, {
           value: url,
-          size: 200,
+          size: 240,
           bgColor: '#ffffff',
           fgColor: '#04201c',
           level: 'H' as const,
         });
         const svgString = ReactDOMServer.renderToStaticMarkup(qrElement);
 
-        // Convert SVG to canvas to get data URL
+        // Convert SVG to canvas (haute résolution, fond blanc imprimable)
+        const exportSize = 480;
         const canvas = document.createElement('canvas');
-        canvas.width = 200;
-        canvas.height = 200;
+        canvas.width = exportSize;
+        canvas.height = exportSize;
         const ctx = canvas.getContext('2d');
         if (ctx) {
           const img = new Image();
@@ -66,7 +67,9 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
             img.onerror = reject;
             img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgString)));
           });
-          ctx.drawImage(img, 0, 0, 200, 200);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, exportSize, exportSize);
+          ctx.drawImage(img, 0, 0, exportSize, exportSize);
         }
         qrDataUrls.push({ url: canvas.toDataURL('image/png'), zone });
       }
@@ -77,11 +80,11 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
         pages.push(qrDataUrls.slice(i, i + 4));
       }
 
-      // PDF Styles
+      // PDF Styles — page blanche imprimable (économie d'encre, QR net)
       const styles = StyleSheet.create({
         page: {
           padding: 40,
-          backgroundColor: '#020617',
+          backgroundColor: '#ffffff',
           flexDirection: 'column',
         },
         header: {
@@ -90,17 +93,17 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
           alignItems: 'center',
           marginBottom: 20,
           paddingBottom: 12,
-          borderBottomColor: '#fbbf24',
+          borderBottomColor: '#0f766e',
           borderBottomWidth: 1,
         },
         title: {
           fontSize: 18,
           fontFamily: 'Helvetica-Bold',
-          color: '#fbbf24',
+          color: '#0f172a',
         },
         date: {
           fontSize: 10,
-          color: '#94a3b8',
+          color: '#64748b',
         },
         grid: {
           flexDirection: 'row',
@@ -110,25 +113,25 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
         },
         card: {
           width: '47%',
-          padding: 12,
+          padding: 14,
           marginBottom: 12,
-          backgroundColor: '#0f172a',
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: '#1e293b',
+          backgroundColor: '#ffffff',
+          borderRadius: 10,
+          borderWidth: 1.5,
+          borderColor: '#cbd5e1',
           alignItems: 'center',
         },
         cardTitle: {
-          fontSize: 11,
+          fontSize: 13,
           fontFamily: 'Helvetica-Bold',
-          color: '#e2e8f0',
+          color: '#0f172a',
           marginBottom: 4,
           textAlign: 'center' as const,
         },
         cardSlug: {
           fontSize: 8,
           color: '#64748b',
-          marginBottom: 8,
+          marginBottom: 10,
           textAlign: 'center' as const,
         },
         footer: {
@@ -141,20 +144,22 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
         },
         footerText: {
           fontSize: 8,
-          color: '#475569',
+          color: '#94a3b8',
         },
         cutLine: {
           position: 'absolute',
           bottom: 32,
           left: 30,
           right: 30,
-          borderBottomColor: '#334155',
+          borderBottomColor: '#94a3b8',
           borderBottomWidth: 0.5,
           borderStyle: 'dashed',
         },
       });
 
       // Build PDF document
+      const { Image: PdfImage } = await import('@react-pdf/renderer');
+
       const QRPdfDocument = () => (
         <Document>
           {pages.map((page, pageIndex) => (
@@ -173,7 +178,7 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
                   <View key={zone.id} style={styles.card} wrap={false}>
                     <Text style={styles.cardTitle}>{zone.name}</Text>
                     <Text style={styles.cardSlug}>{zone.qrCode}</Text>
-                    {(pdf as any).Image && <img src={url} style={{ width: 140, height: 140 }} alt={zone.name} />}
+                    <PdfImage src={url} style={{ width: 140, height: 140 }} />
                   </View>
                 ))}
               </View>

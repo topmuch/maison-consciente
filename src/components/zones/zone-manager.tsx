@@ -168,12 +168,14 @@ function QRCodeDialog({
     const ctx = canvas.getContext('2d');
     const img = new Image();
     img.onload = () => {
-      canvas.width = 400;
-      canvas.height = 400;
+      // Haute résolution + fond blanc : QR scannable et prêt pour l'impression
+      const size = 800;
+      canvas.width = size;
+      canvas.height = size;
       if (ctx) {
-        ctx.fillStyle = '#04201c';
-        ctx.fillRect(0, 0, 400, 400);
-        ctx.drawImage(img, 50, 50, 300, 300);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, size * 0.06, size * 0.06, size * 0.88, size * 0.88);
         const pngUrl = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = pngUrl;
