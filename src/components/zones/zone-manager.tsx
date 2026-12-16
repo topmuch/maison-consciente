@@ -497,6 +497,8 @@ export function ZoneManager() {
     { key: 'recipes', label: 'Recettes' },
     { key: 'ambiance', label: 'Ambiance' },
     { key: 'media', label: 'Multimédia' },
+    { key: 'wellness', label: 'Bien-être' },
+    { key: 'timers', label: 'Minuteurs' },
     { key: 'sos', label: 'SOS' },
   ];
 

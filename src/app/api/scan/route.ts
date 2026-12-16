@@ -28,24 +28,27 @@ interface ZoneScanConfig {
   widgets?: string[]; // ex: ["weather","messages","courses","vault","recipes","ambiance","media","sos","postits"]
 }
 
-/* ── Widgets par défaut selon le type de pièce ── */
+/* ── Widgets par défaut selon le type de pièce (matrice 8 pièces) ── */
 function defaultWidgetsForZone(zoneName: string): string[] {
   const n = zoneName.toLowerCase();
+  // Chambre d'enfants : films/ambiance + minuteur brossage dents + messages
+  if (n.includes("enfant") || n.includes("children") || n.includes("kid"))
+    return ["media", "ambiance", "timers", "messages", "weather", "sos"];
   if (n.includes("cuisine"))
-    return ["weather", "recipes", "postits", "courses", "vault", "sos"];
+    return ["weather", "recipes", "postits", "timers", "courses", "vault", "sos"];
   if (n.includes("chambre") || n.includes("bedroom"))
-    return ["ambiance", "media", "weather", "messages", "sos"];
+    return ["ambiance", "media", "wellness", "weather", "messages", "sos"];
   if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
-    return ["weather", "messages", "courses", "vault", "ambiance", "media", "sos"];
+    return ["weather", "messages", "courses", "vault", "ambiance", "media", "wellness", "sos"];
   if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
-    return ["vault", "weather", "messages", "sos"];
+    return ["vault", "weather", "messages", "courses", "sos"];
   if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
-    return ["weather", "ambiance", "sos"];
+    return ["weather", "ambiance", "wellness", "timers", "sos"];
   if (n.includes("bureau") || n.includes("office"))
-    return ["weather", "messages", "courses", "sos"];
+    return ["weather", "messages", "timers", "ambiance", "courses", "sos"];
   if (n.includes("jardin") || n.includes("garage") || n.includes("terrasse") || n.includes("ext"))
     return ["weather", "messages", "courses", "sos"];
-  return ["weather", "messages", "courses", "vault", "sos"];
+  return ["weather", "messages", "courses", "vault", "wellness", "sos"];
 }
 
 export async function POST(request: NextRequest) {

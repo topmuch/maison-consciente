@@ -33,6 +33,8 @@ import {
   MediaCard,
   SosCard,
   WeatherCard,
+  WellnessCard,
+  TimerCard,
   type FamilyMessage,
   type ShoppingListData,
   type PublicSecret,
@@ -251,6 +253,12 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
         return (
           <SosCard key={key} accent={accent} contacts={d.emergencyContacts} delay={0.12 + i * 0.05} />
         );
+      case 'wellness':
+        return (
+          <WellnessCard key={key} accent={accent} zoneSlug={zoneSlug} delay={0.12 + i * 0.05} />
+        );
+      case 'timers':
+        return <TimerCard key={key} accent={accent} delay={0.12 + i * 0.05} />;
       default:
         return null;
     }

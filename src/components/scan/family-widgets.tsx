@@ -14,22 +14,27 @@
    - WeatherCard     : Météo temps réel + astuce
    ═══════════════════════════════════════════════════════════════ */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Check,
   CheckCircle2,
   Copy,
   Droplets,
+  GlassWater,
+  Heart,
   KeyRound,
   ListChecks,
   MessageSquare,
   Music,
+  Pause,
   Play,
   Plus,
+  RotateCcw,
   Send,
   Smartphone,
   StickyNote,
+  Timer,
   Wind,
   ChefHat,
   Utensils,
@@ -912,6 +917,441 @@ export function WeatherCard({
           {tip}
         </p>
       )}
+    </Shell>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BIEN-ÊTRE — Respiration guidée 4-7-8 · Humeur du jour partagée
+   · Hydratation · Pensée positive du jour
+   ═══════════════════════════════════════════════════════════════ */
+
+const POSITIVE_THOUGHTS = [
+  'Une journée douce commence par un grand sourire.',
+  "Petits pas aujourd'hui, grands progrès demain.",
+  "La gratitude transforme ce qu'on a en assez.",
+  'Respire. Tu es exactement où il faut.',
+  "Un foyer heureux se construit dans les petits moments.",
+  "Aujourd'hui, choisis le calme.",
+  "Le meilleur moment pour commencer, c'est maintenant.",
+  'Sois doux avec toi-même, tu fais de ton mieux.',
+  "Rire ensemble, c'est la plus belle des maisons.",
+  'Chaque jour est une nouvelle page à écrire.',
+  'Le repos aussi est productif.',
+  'Ce qui compte, c\'est la personne qui partage ta table.',
+];
+
+const MOODS = [
+  { emoji: '😄', label: 'Joyeux' },
+  { emoji: '🙂', label: 'Bien' },
+  { emoji: '😐', label: 'Neutre' },
+  { emoji: '😢', label: 'Triste' },
+  { emoji: '😫', label: 'Fatigué' },
+];
+
+const BREATH_PHASES = [
+  { name: 'Inspirez', seconds: 4 },
+  { name: 'Retenez', seconds: 7 },
+  { name: 'Expirez', seconds: 8 },
+];
+
+export function WellnessCard({
+  accent,
+  zoneSlug,
+  delay,
+}: {
+  accent: string;
+  zoneSlug: string;
+  delay?: number;
+}) {
+  /* Respiration guidée */
+  const [breathing, setBreathing] = useState(false);
+  const [phaseIdx, setPhaseIdx] = useState(0);
+  const [count, setCount] = useState(BREATH_PHASES[0].seconds);
+  const [cycles, setCycles] = useState(0);
+
+  useEffect(() => {
+    if (!breathing) return;
+    const id = setInterval(() => setCount((c) => c - 1), 1000);
+    return () => clearInterval(id);
+  }, [breathing, phaseIdx]);
+
+  useEffect(() => {
+    if (!breathing || count > 0) return;
+    const next = (phaseIdx + 1) % BREATH_PHASES.length;
+    if (next === 0) {
+      if (cycles + 1 >= 4) {
+        setCycles(0);
+        setBreathing(false);
+        setCount(BREATH_PHASES[0].seconds);
+        return;
+      }
+      setCycles((c) => c + 1);
+    }
+    setPhaseIdx(next);
+    setCount(BREATH_PHASES[next].seconds);
+  }, [count, breathing]);
+
+  /* Hydratation (localStorage, réinitialisé chaque jour) */
+  const dayKey = `maellis-hydration-${new Date().toISOString().slice(0, 10)}`;
+  const [glasses, setGlasses] = useState(0);
+  useEffect(() => {
+    try {
+      setGlasses(parseInt(localStorage.getItem(dayKey) || '0', 10) || 0);
+    } catch {
+      /* SSR / private mode */
+    }
+  }, [dayKey]);
+  const addGlass = () => {
+    const next = Math.min(glasses + 1, 12);
+    setGlasses(next);
+    try {
+      localStorage.setItem(dayKey, String(next));
+    } catch {
+      /* ignore */
+    }
+  };
+  const resetGlasses = () => {
+    setGlasses(0);
+    try {
+      localStorage.setItem(dayKey, '0');
+    } catch {
+      /* ignore */
+    }
+  };
+
+  /* Humeur partagée à la famille */
+  const [moodSent, setMoodSent] = useState<string | null>(null);
+  const shareMood = async (m: (typeof MOODS)[number]) => {
+    setMoodSent(m.emoji);
+    try {
+      await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'post-message',
+          zoneSlug,
+          content: `Humeur du jour : ${m.emoji} ${m.label}`,
+          pinned: false,
+        }),
+      });
+    } catch {
+      /* hors-ligne — confirmation locale quand même */
+    }
+  };
+
+  /* Pensée du jour (change chaque jour) */
+  const dayOfYear = Math.floor(
+    (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000
+  );
+  const thought = POSITIVE_THOUGHTS[dayOfYear % POSITIVE_THOUGHTS.length];
+
+  const phase = BREATH_PHASES[phaseIdx];
+  const scaleTarget = breathing
+    ? phase.name === 'Expirez'
+      ? 0.72
+      : 1.35
+    : 1;
+
+  return (
+    <Shell label="Bien-être" icon={Heart} accent={accent} delay={delay}>
+      {/* Pensée du jour */}
+      <p className="mb-4 rounded-xl bg-white/[0.04] px-3.5 py-3 text-center text-[13px] italic leading-relaxed text-white/70">
+        « {thought} »
+      </p>
+
+      {/* Respiration 4-7-8 */}
+      <div className="mb-4 flex flex-col items-center rounded-2xl border border-white/[0.06] bg-white/[0.03] py-5">
+        <div className="relative mb-3 flex h-24 w-24 items-center justify-center">
+          <motion.div
+            className="absolute inset-0 rounded-full"
+            style={{ background: `${accent}1a`, border: `1px solid ${accent}44` }}
+            animate={{ scale: scaleTarget }}
+            transition={{
+              duration: breathing ? phase.seconds : 0.6,
+              ease: 'easeInOut',
+            }}
+          />
+          <span className="relative text-2xl" aria-hidden>
+            {breathing ? (phase.name === 'Retenez' ? '🌿' : '🫁') : '🧘'}
+          </span>
+        </div>
+        <p className="mb-0.5 text-sm font-semibold text-white">
+          {breathing ? `${phase.name}… ${Math.max(count, 0)}s` : 'Respiration 4-7-8'}
+        </p>
+        <p className="mb-3 text-[11px] text-white/45">
+          {breathing
+            ? `Cycle ${cycles + 1} / 4 — laissez-vous guider`
+            : '4s inspire · 7s retenue · 8s expire — 4 cycles'}
+        </p>
+        <button
+          onClick={() => {
+            if (breathing) {
+              setBreathing(false);
+              setPhaseIdx(0);
+              setCount(BREATH_PHASES[0].seconds);
+              setCycles(0);
+            } else {
+              setPhaseIdx(0);
+              setCount(BREATH_PHASES[0].seconds);
+              setCycles(0);
+              setBreathing(true);
+            }
+          }}
+          className="flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition-transform hover:scale-105"
+          style={{ background: `${accent}26`, color: accent }}
+        >
+          {breathing ? (
+            <>
+              <Pause className="h-4 w-4" /> Arrêter
+            </>
+          ) : (
+            <>
+              <Play className="h-4 w-4" /> Respirer avec Maellis
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Humeur + Hydratation */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3.5">
+          <p className="mb-2.5 text-xs font-semibold text-white/70">Humeur du jour</p>
+          <div className="flex items-center justify-between gap-1">
+            {MOODS.map((m) => (
+              <button
+                key={m.label}
+                onClick={() => shareMood(m)}
+                title={m.label}
+                aria-label={`Partager l'humeur : ${m.label}`}
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-xl transition-transform hover:scale-110"
+                style={{
+                  background: moodSent === m.emoji ? `${accent}26` : 'transparent',
+                  outline: moodSent === m.emoji ? `1px solid ${accent}66` : 'none',
+                }}
+              >
+                {m.emoji}
+              </button>
+            ))}
+          </div>
+          {moodSent && (
+            <p className="mt-2 flex items-center gap-1.5 text-[11px]" style={{ color: accent }}>
+              <CheckCircle2 className="h-3 w-3" /> Partagée au Mur Familial
+            </p>
+          )}
+        </div>
+        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3.5">
+          <div className="mb-2.5 flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-white/70">
+              <GlassWater className="h-3.5 w-3.5" style={{ color: accent }} />
+              Hydratation
+            </p>
+            <button
+              onClick={resetGlasses}
+              className="text-white/35 transition-colors hover:text-white/70"
+              aria-label="Réinitialiser les verres d'eau"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={addGlass}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-transform hover:scale-[1.02]"
+              style={{ background: `${accent}26`, color: accent }}
+            >
+              <Plus className="h-4 w-4" /> 1 verre
+            </button>
+            <span className="text-sm font-semibold text-white/80">
+              {glasses}/{8}
+            </span>
+          </div>
+          <div className="mt-2 flex gap-1">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <span
+                key={i}
+                className="h-1.5 flex-1 rounded-full transition-colors"
+                style={{ background: i < glasses ? accent : 'rgba(255,255,255,0.12)' }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MINUTEURS — Presets maison : brossage dents, œuf à la coque,
+   pâtes, sieste, focus… avec anneau de progression + sonnerie
+   ═══════════════════════════════════════════════════════════════ */
+
+const TIMER_PRESETS = [
+  { emoji: '🦷', label: 'Brossage dents', seconds: 120 },
+  { emoji: '🥚', label: 'Œuf à la coque', seconds: 180 },
+  { emoji: '🍝', label: 'Pâtes', seconds: 600 },
+  { emoji: '😴', label: 'Sieste', seconds: 1200 },
+  { emoji: '🎯', label: 'Focus', seconds: 1500 },
+  { emoji: '🍰', label: 'Gâteau', seconds: 2100 },
+];
+
+function fmtTime(total: number): string {
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function TimerCard({
+  accent,
+  delay,
+}: {
+  accent: string;
+  delay?: number;
+}) {
+  const [presetIdx, setPresetIdx] = useState<number | null>(null);
+  const [remaining, setRemaining] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const remainingRef = useRef(0);
+
+  const preset = presetIdx !== null ? TIMER_PRESETS[presetIdx] : null;
+
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => {
+      const next = Math.max(remainingRef.current - 1, 0);
+      remainingRef.current = next;
+      setRemaining(next);
+      if (next === 0) {
+        clearInterval(id);
+        setRunning(false);
+        setFinished(true);
+        try {
+          const Ctx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext })
+              .webkitAudioContext;
+          if (Ctx) {
+            const ctx = new Ctx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.frequency.value = 880;
+            gain.gain.setValueAtTime(0.25, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.5);
+            osc.start();
+            osc.stop(ctx.currentTime + 1.5);
+          }
+        } catch {
+          /* audio non disponible */
+        }
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const start = (i: number) => {
+    setPresetIdx(i);
+    remainingRef.current = TIMER_PRESETS[i].seconds;
+    setRemaining(TIMER_PRESETS[i].seconds);
+    setFinished(false);
+    setRunning(true);
+  };
+
+  const togglePause = () => {
+    if (!preset) return;
+    if (running) {
+      setRunning(false);
+    } else if (!finished && remaining > 0) {
+      setRunning(true);
+    }
+  };
+
+  const RADIUS = 30;
+  const CIRC = 2 * Math.PI * RADIUS;
+  const progress = preset ? remaining / preset.seconds : 0;
+
+  return (
+    <Shell label="Minuteurs maison" icon={Timer} accent={accent} delay={delay}>
+      {preset ? (
+        <div className="mb-4 flex flex-col items-center rounded-2xl border border-white/[0.06] bg-white/[0.03] py-5">
+          <div className="relative mb-2 h-20 w-20">
+            <svg className="h-20 w-20 -rotate-90" viewBox="0 0 72 72">
+              <circle
+                cx="36"
+                cy="36"
+                r={RADIUS}
+                fill="none"
+                stroke="rgba(255,255,255,0.1)"
+                strokeWidth="6"
+              />
+              <circle
+                cx="36"
+                cy="36"
+                r={RADIUS}
+                fill="none"
+                stroke={finished ? '#34d399' : accent}
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeDasharray={CIRC}
+                strokeDashoffset={CIRC * (1 - progress)}
+                style={{ transition: 'stroke-dashoffset 0.9s linear' }}
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-2xl" aria-hidden>
+              {preset.emoji}
+            </span>
+          </div>
+          <p
+            className={`text-3xl font-bold tabular-nums ${finished ? 'text-[#34d399]' : 'text-white'}`}
+          >
+            {finished ? 'Terminé !' : fmtTime(remaining)}
+          </p>
+          <p className="mb-3 text-xs text-white/50">{preset.label}</p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={togglePause}
+              disabled={finished}
+              className="flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition-transform hover:scale-105 disabled:opacity-40"
+              style={{ background: `${accent}26`, color: accent }}
+            >
+              {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {running ? 'Pause' : 'Reprendre'}
+            </button>
+            <button
+              onClick={() => {
+                setPresetIdx(null);
+                setRunning(false);
+                setFinished(false);
+                setRemaining(0);
+              }}
+              className="flex h-10 items-center gap-2 rounded-xl border border-white/10 px-4 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
+            >
+              <RotateCcw className="h-4 w-4" /> Fermer
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {TIMER_PRESETS.map((t, i) => (
+          <button
+            key={t.label}
+            onClick={() => start(i)}
+            className="flex flex-col items-center gap-1 rounded-xl border border-white/[0.06] bg-white/[0.03] px-2 py-3 transition-colors hover:bg-white/[0.07]"
+          >
+            <span className="text-xl" aria-hidden>
+              {t.emoji}
+            </span>
+            <span className="text-center text-[11px] font-medium leading-tight text-white/75">
+              {t.label}
+            </span>
+            <span className="text-[10px]" style={{ color: accent }}>
+              {fmtTime(t.seconds)}
+            </span>
+          </button>
+        ))}
+      </div>
     </Shell>
   );
 }
