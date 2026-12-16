@@ -372,7 +372,12 @@ export function PricingView() {
 
       const data = await res.json();
 
-      if (res.ok && data.url) {
+      if (res.ok && data.direct) {
+        // Billing offline — plan activated directly without payment
+        trackEvent('subscription_started', { plan: planKey, direct: true });
+        toast.success(data.message || 'Plan activé !');
+        await fetchStatus();
+      } else if (res.ok && data.url) {
         trackEvent('subscription_started', { plan: planKey });
         window.location.href = data.url;
       } else {

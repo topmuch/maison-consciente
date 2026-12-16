@@ -14,15 +14,20 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from '@/components/ui/dialog';
 import { useAuthStore } from '@/store/auth-store';
 import { GoldenButton } from '@/components/shared/golden-button';
@@ -208,6 +213,210 @@ function RecipeDetailDialog({
    DISCOVERY TAB — TheMealDB Integration
    ═══════════════════════════════════════════════════════ */
 
+/* ═══════════════════════════════════════════════════════
+   ADD RECIPE DIALOG
+   ═══════════════════════════════════════════════════════ */
+
+function AddRecipeDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: () => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [prepTime, setPrepTime] = useState('');
+  const [tagsInput, setTagsInput] = useState('');
+  const [ingredientsInput, setIngredientsInput] = useState('');
+  const [stepsInput, setStepsInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const resetForm = () => {
+    setTitle('');
+    setDescription('');
+    setPrepTime('');
+    setTagsInput('');
+    setIngredientsInput('');
+    setStepsInput('');
+  };
+
+  const handleSubmit = async () => {
+    if (!title.trim()) {
+      toast.error('Veuillez donner un titre à la recette');
+      return;
+    }
+
+    const ingredients = ingredientsInput
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const steps = stepsInput
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const tags = tagsInput
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/recipes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim(),
+          prepTimeMin: Number(prepTime) > 0 ? Math.round(Number(prepTime)) : 0,
+          tags,
+          ingredients,
+          steps,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success('Recette ajoutée !');
+        resetForm();
+        onOpenChange(false);
+        onCreated();
+      } else {
+        toast.error(data.error || "Erreur lors de l'ajout de la recette");
+      }
+    } catch {
+      toast.error('Erreur de connexion');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg glass-strong rounded-2xl border-white/[0.08] max-h-[85vh] overflow-y-auto scrollbar-luxe">
+        <DialogHeader>
+          <DialogTitle className="font-serif text-lg text-[#e2e8f0] flex items-center gap-2">
+            <ChefHat className="w-5 h-5 text-[var(--accent-primary)]" />
+            Nouvelle recette
+          </DialogTitle>
+          <DialogDescription className="text-[#64748b]">
+            Ajoutez une recette au livre de cuisine de votre foyer
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {/* Title */}
+          <div className="space-y-2">
+            <Label className="text-[#94a3b8] text-sm">Titre *</Label>
+            <Input
+              placeholder="Ex: Tarte aux pommes de Mamie"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={100}
+              disabled={submitting}
+              className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 rounded-xl"
+            />
+          </div>
+
+          {/* Description */}
+          <div className="space-y-2">
+            <Label className="text-[#94a3b8] text-sm">Description</Label>
+            <Input
+              placeholder="Une courte description…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={500}
+              disabled={submitting}
+              className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 rounded-xl"
+            />
+          </div>
+
+          {/* Prep time + tags */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label className="text-[#94a3b8] text-sm flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                Temps (min)
+              </Label>
+              <Input
+                type="number"
+                min="0"
+                placeholder="30"
+                value={prepTime}
+                onChange={(e) => setPrepTime(e.target.value)}
+                disabled={submitting}
+                className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 rounded-xl"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-[#94a3b8] text-sm">Tags (virgules)</Label>
+              <Input
+                placeholder="dessert, famille"
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+                disabled={submitting}
+                className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 rounded-xl"
+              />
+            </div>
+          </div>
+
+          {/* Ingredients */}
+          <div className="space-y-2">
+            <Label className="text-[#94a3b8] text-sm">Ingrédients (un par ligne)</Label>
+            <Textarea
+              placeholder={'200 g de farine\n3 œufs\n100 g de sucre'}
+              value={ingredientsInput}
+              onChange={(e) => setIngredientsInput(e.target.value)}
+              rows={4}
+              disabled={submitting}
+              className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 transition-all duration-300 resize-none rounded-xl"
+            />
+          </div>
+
+          {/* Steps */}
+          <div className="space-y-2">
+            <Label className="text-[#94a3b8] text-sm">Préparation (une étape par ligne)</Label>
+            <Textarea
+              placeholder={'Préchauffez le four à 180°C…\nMélangez la farine et les œufs…'}
+              value={stepsInput}
+              onChange={(e) => setStepsInput(e.target.value)}
+              rows={4}
+              disabled={submitting}
+              className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 transition-all duration-300 resize-none rounded-xl"
+            />
+          </div>
+        </div>
+
+        <DialogFooter className="gap-3 pt-2">
+          <Button
+            variant="ghost"
+            onClick={() => onOpenChange(false)}
+            disabled={submitting}
+            className="text-[#64748b] hover:text-[#e2e8f0] hover:bg-white/[0.04] transition-all duration-300"
+          >
+            Annuler
+          </Button>
+          <Button
+            onClick={handleSubmit}
+            disabled={submitting || !title.trim()}
+            className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
+          >
+            {submitting ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#04201c]" />
+            ) : (
+              <Plus className="w-4 h-4 mr-2" />
+            )}
+            Ajouter la recette
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function DiscoverySection() {
   const [discoverMeals, setDiscoverMeals] = useState<ExternalMeal[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -374,6 +583,7 @@ export function RecipeList() {
   const [loading, setLoading] = useState(true);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   const fetchRecipes = useCallback(async () => {
     try {
@@ -429,7 +639,7 @@ export function RecipeList() {
           </div>
 
           {activeTab === 'local' && isOwner && (
-            <GoldenButton variant="outline" size="sm">
+            <GoldenButton variant="outline" size="sm" onClick={() => setAddOpen(true)}>
               <Plus className="w-4 h-4" />
               Ajouter
             </GoldenButton>
@@ -513,6 +723,13 @@ export function RecipeList() {
         recipe={selectedRecipe}
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
+      />
+
+      {/* ═══ ADD RECIPE DIALOG ═══ */}
+      <AddRecipeDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        onCreated={fetchRecipes}
       />
     </div>
   );

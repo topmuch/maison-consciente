@@ -2,7 +2,7 @@
 
 import { useState, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useAuthStore } from '@/store/auth-store';
 import { useAppStore } from '@/store/app-store';
@@ -30,10 +30,19 @@ import {
   Clock,
   ShoppingCart,
   Tablet,
+  LogOut,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sheet,
   SheetContent,
@@ -130,6 +139,99 @@ function getInitials(name: string) {
     .slice(0, 2)
     .join('')
     .toUpperCase();
+}
+
+/* ─── User Menu (avatar + dropdown with logout) ─── */
+function UserMenu({
+  userName,
+  userRole,
+  userAvatar,
+}: {
+  userName: string;
+  userRole?: string;
+  userAvatar?: string | null;
+}) {
+  const router = useRouter();
+  const clearAuth = useAuthStore((s) => s.clearAuth);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const initials = getInitials(userName);
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // even if the request fails, clear the client session
+    } finally {
+      clearAuth();
+      try {
+        localStorage.removeItem('maellis-onboarding');
+      } catch {
+        // ignore
+      }
+      router.replace('/connexion');
+    }
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#00e5d0]/60"
+          aria-label={`Menu de ${userName}`}
+        >
+          <Avatar
+            className="h-9 w-9 cursor-pointer ring-2 ring-[#00e5d0]/30 hover:ring-[#00e5d0]/60 transition-all"
+          >
+            {userAvatar && <AvatarImage src={userAvatar} alt={userName} />}
+            <AvatarFallback className="bg-gradient-to-br from-[#00e5d0]/20 to-[#a855f7]/20 text-[#00e5d0] text-xs font-semibold">
+              {initials}
+            </AvatarFallback>
+          </Avatar>
+          <span
+            className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[#3ee6a0] ring-2 ring-background shadow-[0_0_8px_rgba(62,230,160,0.9)]"
+            title="En ligne"
+          />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        className="w-56 rounded-xl border border-white/[0.08] bg-[#120a1f]/95 backdrop-blur-xl shadow-[0_8px_30px_rgba(0,0,0,0.5)]"
+      >
+        <DropdownMenuLabel className="px-3 py-2.5">
+          <p className="text-sm font-semibold text-white truncate">{userName}</p>
+          <p className="text-[11px] text-[#00e5d0]/70 truncate capitalize">{userRole || ''}</p>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator className="bg-white/[0.08]" />
+        <DropdownMenuItem
+          onClick={() => router.push('/dashboard/settings')}
+          className="gap-2 px-3 py-2.5 text-sm text-[#c9bce4] focus:bg-white/[0.06] focus:text-white cursor-pointer"
+        >
+          <Settings className="h-4 w-4" />
+          Paramètres
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => router.push('/dashboard?view=pricing')}
+          className="gap-2 px-3 py-2.5 text-sm text-[#c9bce4] focus:bg-white/[0.06] focus:text-white cursor-pointer"
+        >
+          <CreditCard className="h-4 w-4" />
+          Abonnement
+        </DropdownMenuItem>
+        <DropdownMenuSeparator className="bg-white/[0.08]" />
+        <DropdownMenuItem
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="gap-2 px-3 py-2.5 text-sm text-[#ff6b4a] focus:bg-[#ff6b4a]/10 focus:text-[#ff6b4a] cursor-pointer"
+        >
+          <LogOut className="h-4 w-4" />
+          {loggingOut ? 'Déconnexion…' : 'Se déconnecter'}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function getBreadcrumbLabel(pathname: string, currentView?: string): string {
@@ -495,7 +597,6 @@ export function DashboardClientShell({
   const pathname = usePathname();
   const { setTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const initials = getInitials(userName);
   const { setAuth, isAuthenticated } = useAuthStore();
   const currentView = useAppStore((s) => s.currentView);
 
@@ -647,22 +748,8 @@ export function DashboardClientShell({
               {/* Separator */}
               <Separator orientation="vertical" className="mx-1 h-6 bg-border" />
 
-              {/* User Avatar with green presence dot */}
-              <div className="relative">
-                <Avatar
-                  className="h-9 w-9 cursor-pointer ring-2 ring-[#00e5d0]/30 hover:ring-[#00e5d0]/60 transition-all"
-                  aria-label={`Profil de ${userName}`}
-                >
-                  {userAvatar && <AvatarImage src={userAvatar} alt={userName} />}
-                  <AvatarFallback className="bg-gradient-to-br from-[#00e5d0]/20 to-[#a855f7]/20 text-[#00e5d0] text-xs font-semibold">
-                    {initials}
-                  </AvatarFallback>
-                </Avatar>
-                <span
-                  className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[#3ee6a0] ring-2 ring-background shadow-[0_0_8px_rgba(62,230,160,0.9)]"
-                  title="En ligne"
-                />
-              </div>
+              {/* User Avatar with green presence dot + dropdown menu (logout) */}
+              <UserMenu userName={userName} userRole={userRole} userAvatar={userAvatar} />
             </div>
           </header>
 

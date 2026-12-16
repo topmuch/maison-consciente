@@ -10,21 +10,15 @@ import { requireHousehold } from "@/core/auth/guards";
 import { db } from "@/core/db";
 import { stripe, PRICE_MAP, isBillingEnabled } from "@/lib/stripe";
 import { checkoutSchema } from "@/core/validations/schemas";
+import { cacheDel } from "@/lib/redis";
+import { logActionSync } from "@/lib/audit";
 
 export async function POST(request: Request) {
   try {
     /* ── Auth ── */
     const { user, householdId } = await requireHousehold();
 
-    /* ── Billing availability ── */
-    if (!isBillingEnabled) {
-      return NextResponse.json(
-        { success: false, error: "La fonctionnalité de facturation n'est pas disponible" },
-        { status: 503 }
-      );
-    }
-
-    /* ── Validate body ── */
+    /* ── Validate body (common to both paths) ── */
     const body = await request.json();
     const parsed = checkoutSchema.safeParse(body);
     if (!parsed.success) {
@@ -35,6 +29,43 @@ export async function POST(request: Request) {
     }
 
     const { plan } = parsed.data;
+
+    /* ── Stripe not configured → direct activation (no payment) ──
+       Allows the household to change plan while billing is offline.
+       The change is logged and immediately effective. */
+    if (!isBillingEnabled || !stripe) {
+      const endDate = new Date();
+      endDate.setMonth(endDate.getMonth() + 1);
+
+      await db.household.update({
+        where: { id: householdId },
+        data: {
+          subscriptionPlan: plan,
+          subscriptionStatus: "active",
+          subscriptionEndsAt: endDate,
+        },
+      });
+
+      // Invalidate the cached billing status
+      await cacheDel(`billing:status:${householdId}`);
+
+      logActionSync({
+        userId: user.id,
+        householdId,
+        action: "subscription_change",
+        details: `Plan ${plan} activé directement (paiement indisponible)`,
+        status: "success",
+        request,
+      });
+
+      return NextResponse.json({
+        success: true,
+        direct: true,
+        plan,
+        message: "Plan activé directement (paiement indisponible)",
+      });
+    }
+
     const priceId = PRICE_MAP[plan];
     if (!priceId || priceId.includes("placeholder")) {
       return NextResponse.json(

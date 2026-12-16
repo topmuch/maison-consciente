@@ -144,7 +144,7 @@ export function MessageCenter() {
   const [sending, setSending] = useState(false);
   const [composeContent, setComposeContent] = useState('');
   const [composeType, setComposeType] = useState<'note' | 'reminder' | 'urgent'>('note');
-  const [composeZoneId, setComposeZoneId] = useState<string>('');
+  const [composeZoneId, setComposeZoneId] = useState<string>('none');
   const [zones, setZones] = useState<ZoneOption[]>([]);
   const [zoneFilter, setZoneFilter] = useState<string>('all');
   const pollRef = useRef<NodeJS.Timeout | null>(null);
@@ -218,7 +218,7 @@ export function MessageCenter() {
         content: composeContent.trim(),
         type: composeType,
       };
-      if (composeZoneId) body.zoneId = composeZoneId;
+      if (composeZoneId && composeZoneId !== 'none') body.zoneId = composeZoneId;
       const res = await fetch('/api/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -229,7 +229,7 @@ export function MessageCenter() {
         setComposeOpen(false);
         setComposeContent('');
         setComposeType('note');
-        setComposeZoneId('');
+        setComposeZoneId('none');
         fetchMessages();
       } else {
         const data = await res.json();
@@ -486,7 +486,7 @@ export function MessageCenter() {
                   <SelectValue placeholder="Aucune zone" />
                 </SelectTrigger>
                 <SelectContent className="glass-strong rounded-xl border-white/[0.08]">
-                  <SelectItem value="" className="text-[#94a3b8]">Aucune zone</SelectItem>
+                  <SelectItem value="none" className="text-[#94a3b8]">Aucune zone</SelectItem>
                   {zones.map((zone) => (
                     <SelectItem key={zone.id} value={zone.id} className="text-[#94a3b8]">
                       {zone.name}
