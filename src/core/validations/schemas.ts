@@ -173,6 +173,8 @@ export const updateHouseholdSettingsSchema = householdIdentitySchema
   .extend({
     voiceSettings: voiceSettingsSchema.optional(),
     newsSettings: newsSettingsSchema.optional(),
+    // Code d'accès du foyer (Ext. 1) — vide/null = pas de code
+    scanAccessCode: z.string().trim().max(20).nullable().optional(),
   })
   .partial();
 

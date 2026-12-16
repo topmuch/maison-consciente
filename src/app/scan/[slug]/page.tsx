@@ -22,6 +22,8 @@ import {
   AlertCircle,
   Home,
   RefreshCw,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -119,28 +121,50 @@ interface ScanResult {
   emergencyContacts: ContactData[];
   weather: WeatherData;
   context: { hour: number; weekday: string };
+  news?: NewsItem[];
+  mediaLibrary?: MediaLibraryItem[];
 }
 
 type ScanState =
   | { status: 'loading' }
   | { status: 'success'; data: ScanResult }
+  | { status: 'locked'; householdName?: string }
   | { status: 'error'; message: string };
+
+const ACCESS_CODE_KEY = 'mc-scan-access-code';
+
+function getStoredAccessCode(): string {
+  try {
+    return sessionStorage.getItem(ACCESS_CODE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
 export default function ScanPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   const [state, setState] = useState<ScanState>({ status: 'loading' });
   const [hour, setHour] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [codeInput, setCodeInput] = useState('');
+  const [codeError, setCodeError] = useState(false);
 
-  const fetchScanData = async (): Promise<ScanResult | { error: string }> => {
+  const fetchScanData = async (accessCode?: string): Promise<ScanResult | { error: string } | { locked: string }> => {
     try {
       const res = await fetch('/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: decodeURIComponent(slug) }),
+        body: JSON.stringify({
+          slug: decodeURIComponent(slug),
+          accessCode: accessCode || getStoredAccessCode() || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        // Ext. 1 : foyer protégé par code d'accès
+        if (data?.error === 'CODE_REQUIS') {
+          return { locked: data?.householdName || '' };
+        }
         return {
           error:
             data?.error === 'QR code non reconnu'
@@ -157,10 +181,17 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // Passe 1 : sans code (ou code mémorisé du foyer) ; passe 2 : découverte du verrou
       const result = await fetchScanData();
       if (cancelled) return;
       if ('error' in result) {
         setState({ status: 'error', message: result.error });
+        return;
+      }
+      if ('locked' in result) {
+        // Un code mémorisé pourrait être périmé : 2e tentative à vide pour confirmer le verrou
+        try { sessionStorage.removeItem(ACCESS_CODE_KEY); } catch { /* ignore */ }
+        setState({ status: 'locked', householdName: result.locked });
         return;
       }
       setHour(new Date().getHours());
@@ -171,11 +202,36 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
     };
   }, [slug, refreshKey]);
 
+  const submitAccessCode = async () => {
+    const code = codeInput.trim();
+    if (!code) return;
+    setCodeError(false);
+    setState({ status: 'loading' });
+    const result = await fetchScanData(code);
+    if ('locked' in result) {
+      setCodeError(true);
+      setState({ status: 'locked', householdName: result.locked });
+      return;
+    }
+    if ('error' in result) {
+      setState({ status: 'error', message: result.error });
+      return;
+    }
+    // Code valide : mémorisé pour ce foyer (session tablette)
+    try { sessionStorage.setItem(ACCESS_CODE_KEY, code); } catch { /* ignore */ }
+    setHour(new Date().getHours());
+    setState({ status: 'success', data: result });
+  };
+
   const retryScan = async () => {
     setState({ status: 'loading' });
     const result = await fetchScanData();
     if ('error' in result) {
       setState({ status: 'error', message: result.error });
+      return;
+    }
+    if ('locked' in result) {
+      setState({ status: 'locked', householdName: result.locked });
       return;
     }
     setHour(new Date().getHours());
@@ -352,6 +408,65 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                 Retour à l'accueil
               </Link>
             </div>
+          </motion.div>
+        )}
+
+        {/* ─── LOCKED — CODE D'ACCÈS FOYER (Ext. 1) ─── */}
+        {state.status === 'locked' && (
+          <motion.div
+            key="locked"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="w-full max-w-sm rounded-3xl border border-[#00e5d0]/25 bg-white/[0.04] p-7 text-center backdrop-blur"
+          >
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#00e5d0]/15">
+              <Lock className="h-7 w-7 text-[#00e5d0]" />
+            </div>
+            <h1 className="mb-2 text-lg font-semibold text-white">
+              {state.householdName ? `${state.householdName} — accès protégé` : 'Accès protégé'}
+            </h1>
+            <p className="mb-5 text-sm leading-relaxed text-white/60">
+              Cette maison demande son code d&apos;accès. Demandez-le au foyer, puis saisissez-le ci-dessous.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitAccessCode();
+              }}
+              className="flex flex-col gap-2.5"
+            >
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                autoFocus
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                placeholder="Code d'accès"
+                className={`h-12 w-full rounded-xl border bg-black/30 px-4 text-center text-lg tracking-[0.3em] text-white placeholder:text-white/30 focus:outline-none ${
+                  codeError ? 'border-[#ff6b4a]/60' : 'border-white/10 focus:border-[#00e5d0]/50'
+                }`}
+              />
+              {codeError && (
+                <p className="text-xs text-[#ff8a6b]">Code incorrect — réessayez.</p>
+              )}
+              <button
+                type="submit"
+                disabled={!codeInput.trim()}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#00e5d0]/15 text-sm font-semibold text-[#00e5d0] transition-colors hover:bg-[#00e5d0]/25 disabled:opacity-40"
+              >
+                <Unlock className="h-4 w-4" />
+                Déverrouiller
+              </button>
+              <Link
+                href="/"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
+              >
+                <Home className="h-4 w-4" />
+                Retour à l&apos;accueil
+              </Link>
+            </form>
           </motion.div>
         )}
 

@@ -61,6 +61,7 @@ export async function GET() {
         type: true,
         voiceSettings: true,
         newsSettings: true,
+        scanAccessCode: true,
       },
     });
 
@@ -77,6 +78,7 @@ export async function GET() {
         ...formatSettings(household),
         voiceSettings: (household as Record<string, unknown>).voiceSettings || null,
         newsSettings: (household as Record<string, unknown>).newsSettings || null,
+        scanAccessCode: (household as Record<string, unknown>).scanAccessCode || null,
       },
     });
   } catch (error) {
@@ -161,6 +163,11 @@ export async function PATCH(request: NextRequest) {
       });
       const existingNews = (existingHousehold?.newsSettings as Record<string, unknown>) || {};
       data.newsSettings = { ...existingNews, ...p.newsSettings };
+    }
+
+    // Code d'accès foyer (Ext. 1) — chaîne vide = désactivé
+    if (p.scanAccessCode !== undefined) {
+      data.scanAccessCode = p.scanAccessCode || null;
     }
 
     // Skip if nothing to update

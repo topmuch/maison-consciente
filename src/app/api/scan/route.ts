@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
           select: { interactions: true },
         },
         household: {
-          select: { id: true, name: true, newsSettings: true },
+          select: { id: true, name: true, newsSettings: true, scanAccessCode: true },
         },
       },
     });
@@ -84,6 +84,20 @@ export async function POST(request: NextRequest) {
         { success: false, error: "QR code non reconnu" },
         { status: 404 }
       );
+    }
+
+    // ── Ext. 1 : code d'accès foyer optionnel ──
+    // Si un code est défini, le scan exige le bon accessCode
+    // (mémorisé côté client dans sessionStorage).
+    const accessCode = (zone.household.scanAccessCode || "").trim();
+    if (accessCode) {
+      const provided = String(body.accessCode || "").trim();
+      if (provided !== accessCode) {
+        return NextResponse.json(
+          { success: false, error: "CODE_REQUIS", householdName: zone.household.name },
+          { status: 401 }
+        );
+      }
     }
 
     // Auth optionnelle — scan anonyme possible

@@ -17,7 +17,8 @@ export type AppView =
   | 'pricing'
   | 'billing'
   | 'smart-shop'
-  | 'media';
+  | 'media'
+  | 'wizard';
 
 interface AppState {
   currentView: AppView;

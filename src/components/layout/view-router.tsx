@@ -49,6 +49,11 @@ const MediaLibrary = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const GuidedConfig = dynamic(
+  () => import('@/components/onboarding/guided-config').then(m => ({ default: m.default })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const RecipeList = dynamic(
   () => import('@/components/recipes/recipe-list').then(m => ({ default: m.RecipeList })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -206,6 +211,9 @@ export function ViewRouter() {
 
     case 'media':
       return <MediaLibrary />;
+
+    case 'wizard':
+      return <GuidedConfig />;
 
     default:
       return <Dashboard />;
