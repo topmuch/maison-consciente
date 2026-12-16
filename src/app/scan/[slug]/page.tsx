@@ -71,6 +71,9 @@ interface ScanResult {
     householdName: string;
     interactionCount: number;
   };
+  displayInfo?: {
+    message: string | null;
+  };
   suggestion: {
     title: string;
     message: string;
@@ -324,6 +327,26 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                 {state.data.zone.interactionCount > 1 ? 's' : ''}
               </p>
             </div>
+
+            {/* Infos configurées par le foyer pour cette zone */}
+            {state.data.displayInfo?.message && (
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2, duration: 0.45 }}
+                className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
+              >
+                <div className="mb-2.5 flex items-center gap-2">
+                  <MapPin className="h-4 w-4" style={{ color: accent }} />
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">
+                    Infos de cette zone
+                  </p>
+                </div>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-white/85">
+                  {state.data.displayInfo.message}
+                </p>
+              </motion.div>
+            )}
 
             {/* Suggestion contextuelle */}
             <motion.div

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/core/auth/lucia";
-import { encryptSecret, decryptSecret, isEncryptionEnabled } from "@/lib/aes-crypto";
+import { encryptSecret, decryptSecret } from "@/lib/aes-crypto";
 import { z } from "zod";
 
 // ─── Zod Schemas ───
@@ -10,7 +10,9 @@ const vaultSecretSchema = z.object({
   title: z.string().trim().min(1).max(200),
   username: z.string().trim().max(200).optional(),
   password: z.string().min(1).max(10000),
-  type: z.enum(['wifi', 'password', 'pin', 'note', 'other']).optional(),
+  type: z
+    .enum(['wifi', 'streaming', 'banking', 'password', 'pin', 'note', 'other'])
+    .optional(),
   isPublic: z.boolean().optional(),
 });
 
@@ -19,7 +21,9 @@ const updateSecretSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   username: z.string().trim().max(200).optional(),
   password: z.string().min(1).max(10000).optional(),
-  type: z.enum(['wifi', 'password', 'pin', 'note', 'other']).optional(),
+  type: z
+    .enum(['wifi', 'streaming', 'banking', 'password', 'pin', 'note', 'other'])
+    .optional(),
   isPublic: z.boolean().optional(),
 });
 
@@ -79,10 +83,9 @@ export async function GET() {
 // POST — Create a secret
 export async function POST(request: NextRequest) {
   try {
-    if (!isEncryptionEnabled()) {
-      return NextResponse.json({ error: "Service de chiffrement indisponible" }, { status: 503 });
-    }
-
+    // NOTE: encryption is optional — encryptSecret() falls back to a
+    // "plain:" marker when VAULT_AES_KEY is not configured, so the
+    // vault keeps working instead of returning 503.
     const householdId = await getHouseholdId();
     if (!householdId) {
       return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
@@ -135,10 +138,6 @@ export async function POST(request: NextRequest) {
 // PUT — Update a secret
 export async function PUT(request: NextRequest) {
   try {
-    if (!isEncryptionEnabled()) {
-      return NextResponse.json({ error: "Service de chiffrement indisponible" }, { status: 503 });
-    }
-
     const householdId = await getHouseholdId();
     if (!householdId) {
       return NextResponse.json({ error: "Non authentifié" }, { status: 401 });

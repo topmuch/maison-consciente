@@ -23,6 +23,7 @@ const PUBLIC_API_PATHS = [
   "/api/auth",
   "/api/health",
   "/api/scan",
+  "/api/maison", // Public QR "Maison" hub — scan anonyme sans session
   "/api/qrcode",
   "/api/sse",
   "/api/display",

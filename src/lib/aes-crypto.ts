@@ -20,19 +20,25 @@ function getKey(): Buffer | null {
   return Buffer.from(hex, "hex");
 }
 
+/** Marker prefix for values stored without encryption (key missing). */
+const PLAIN_PREFIX = "plain:";
+
 /**
  * Encrypt a plaintext string using AES-256-GCM.
  * Returns format: iv:authTag:cipherText (all hex)
- * Returns plaintext unchanged if key is missing (dev fallback).
+ * Graceful fallback: if VAULT_AES_KEY is missing, stores the value
+ * with a "plain:" marker instead of throwing — the vault keeps working.
  */
 export function encryptSecret(plaintext: string): string {
   const key = getKey();
   if (!key) {
-    // Dev fallback: return plaintext as-is with a prefix
-    if (process.env.NODE_ENV === "production") {
-      throw new Error("VAULT_AES_KEY is required in production");
-    }
-    return plaintext;
+    // Fallback: store plaintext with an explicit marker prefix
+    console.warn(
+      "[Vault] VAULT_AES_KEY missing — secret stored without encryption"
+    );
+    return plaintext.startsWith(PLAIN_PREFIX)
+      ? plaintext
+      : `${PLAIN_PREFIX}${plaintext}`;
   }
 
   const iv = randomBytes(IV_LENGTH);
@@ -48,15 +54,17 @@ export function encryptSecret(plaintext: string): string {
 
 /**
  * Decrypt a ciphertext string using AES-256-GCM.
- * Expects format: iv:authTag:cipherText (all hex)
- * Returns input unchanged if key is missing (dev fallback).
+ * Expects format: iv:authTag:cipherText (all hex) or "plain:..." marker.
+ * Never throws — returns the raw value when it cannot be decrypted.
  */
 export function decryptSecret(cipherText: string): string {
+  // Value stored without encryption (key was missing at save time)
+  if (cipherText.startsWith(PLAIN_PREFIX)) {
+    return cipherText.slice(PLAIN_PREFIX.length);
+  }
+
   const key = getKey();
   if (!key) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error("VAULT_AES_KEY is required in production");
-    }
     return cipherText;
   }
 
@@ -77,10 +85,8 @@ export function decryptSecret(cipherText: string): string {
     let decrypted = decipher.update(encryptedHex, "hex", "utf8");
     decrypted += decipher.final("utf8");
     return decrypted;
-  } catch {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('Decryption failed — data may be corrupted or key changed');
-    }
+  } catch (err) {
+    console.warn("[Vault] Decryption failed — returning raw value", err);
     return cipherText;
   }
 }

@@ -44,6 +44,8 @@ model Household {
   displayToken        String?   @unique
   displayEnabled      Boolean   @default(false)
   displayConfig       String    @default("{}")
+  /* ═══ QR MAISON (hub de navigation par zones) ═══ */
+  maisonCode          String?   @unique   // Slug public ex: "maison-x7k2p9" pour le QRcode chevalet
   coordinates         Json?                                   // { lat: number, lon: number } pour météo localisée
   voiceSettings       Json?     // { "enabled":true, "rate":1.0, "volume":0.8, "language":"fr-FR", "conversationWindow":10 }
   apiSettings         Json?     // {"openMeteo":true,"icecast":true,"foursquare":false,"deepl":false,"news":false,"transit":false}

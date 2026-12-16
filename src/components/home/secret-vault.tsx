@@ -64,6 +64,24 @@ const typeConfig: Record<
     bg: "bg-cyan-500/10",
     label: "Banque",
   },
+  password: {
+    icon: KeyRound,
+    color: "text-amber-400",
+    bg: "bg-amber-500/10",
+    label: "Mot de passe",
+  },
+  pin: {
+    icon: KeyRound,
+    color: "text-orange-400",
+    bg: "bg-orange-500/10",
+    label: "Code PIN",
+  },
+  note: {
+    icon: Shield,
+    color: "text-teal-400",
+    bg: "bg-teal-500/10",
+    label: "Note",
+  },
   other: {
     icon: KeyRound,
     color: "text-slate-400",
@@ -159,7 +177,14 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
         fetchSecrets();
         onRefresh?.();
       } else {
-        toast.error("Erreur lors de l'ajout");
+        let msg = "Erreur lors de l'ajout";
+        try {
+          const err = await res.json();
+          if (err?.error) msg = err.error;
+        } catch {
+          // keep default message
+        }
+        toast.error(msg);
       }
     } catch {
       toast.error("Erreur réseau");

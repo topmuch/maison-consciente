@@ -62,6 +62,12 @@ export async function POST(request: NextRequest) {
       // No session — anonymous scan
     }
 
+    // Infos configurées par le foyer pour cette zone (config par zone)
+    const zoneConfig = parseJson<{ displayMessage?: string }>(zone.config, {});
+    const displayInfo = {
+      message: zoneConfig.displayMessage?.trim() || null,
+    };
+
     const now = new Date();
     const context: InteractionContext = {
       hour: now.getHours(),
@@ -109,6 +115,8 @@ export async function POST(request: NextRequest) {
       suggestion: contextSuggestion,
       // Suggestion complète avec greeting + recipe + soundscape
       fullSuggestion,
+      // Infos configurées par zone (message personnalisé du foyer)
+      displayInfo,
       // Météo temps réel
       weather,
       // Contexte de l'interaction
