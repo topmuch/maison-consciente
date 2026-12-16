@@ -52,6 +52,8 @@ model Household {
   modulesConfig       Json?     // { "roomService":{"active":false,"status":"pending"}, "activities":{"active":false,"status":"pending"}, "wellness":{"active":false,"status":"pending"} }
   notificationPrefs   Json?     // NotificationPrefs from notification-config
   notificationLog     Json?     // NotificationLogEntry[] from notification-config
+  newsSettings        Json?     // { "activeSources":["franceinfo","lemonde",...], "refreshIntervalMin":30 } (Bug 6)
+  scanAccessCode      String?   // Code d'accès optionnel pour déverrouiller les QR du foyer (Ext. 1)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt @default(now())
   users               User[]

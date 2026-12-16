@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, Plus, Trash2, Camera, Zap, Sparkles } from 'lucide-react';
+import { ShoppingCart, Plus, Trash2, Camera, Zap, Sparkles, ShoppingBag } from 'lucide-react';
 import { toast } from 'sonner';
 import BarcodeScannerModal from '@/components/shared/barcode-scanner-modal';
 
@@ -59,6 +59,7 @@ export default function GroceryList({ items, onRefresh }: GroceryListProps) {
   const [newItem, setNewItem] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('food');
   const [adding, setAdding] = useState(false);
+  const [merging, setMerging] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
@@ -86,6 +87,38 @@ export default function GroceryList({ items, onRefresh }: GroceryListProps) {
   useEffect(() => {
     fetchSuggestions();
   }, [fetchSuggestions]);
+
+  /* ─── Fusion vers Smart Shop ─── */
+  const mergeToSmartShop = async () => {
+    if (merging) return;
+    setMerging(true);
+    try {
+      const res = await fetch('/api/smart-grocery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'merge-to-smart-shop' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.merged === 0 && data.skipped === 0) {
+          toast.info('Aucun article à transférer');
+        } else if (data.merged === 0) {
+          toast.info(`${data.skipped} article${data.skipped > 1 ? 's' : ''} déjà dans Smart Shop`);
+        } else {
+          toast.success(
+            `🛒 ${data.merged} article${data.merged > 1 ? 's' : ''} envoyé${data.merged > 1 ? 's' : ''} vers Smart Shop${data.skipped > 0 ? ` (${data.skipped} déjà présent${data.skipped > 1 ? 's' : ''})` : ''}`
+          );
+        }
+        onRefresh();
+      } else {
+        toast.error('Erreur lors de la fusion');
+      }
+    } catch {
+      toast.error('Erreur réseau');
+    } finally {
+      setMerging(false);
+    }
+  };
 
   /* ─── Record Purchase (when toggling bought ON) ─── */
   const recordPurchase = async (name: string, category: string) => {
@@ -244,11 +277,32 @@ export default function GroceryList({ items, onRefresh }: GroceryListProps) {
               )}
             </div>
           </div>
-          {items.length > 0 && (
-            <span className="text-[10px] text-[oklch(0.40_0.02_260)] font-mono">
-              {items.length} total
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {unboughtCount > 0 && (
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={mergeToSmartShop}
+                disabled={merging}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-medium hover:bg-emerald-500/20 transition-colors cursor-pointer disabled:opacity-50"
+                title="Envoyer les articles non achetés vers Smart Shop"
+              >
+                {merging ? (
+                  <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}>
+                    <ShoppingBag className="w-3 h-3" />
+                  </motion.div>
+                ) : (
+                  <ShoppingBag className="w-3 h-3" />
+                )}
+                Smart Shop
+              </motion.button>
+            )}
+            {items.length > 0 && (
+              <span className="text-[10px] text-[oklch(0.40_0.02_260)] font-mono">
+                {items.length} total
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

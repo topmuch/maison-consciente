@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https://image.tmdb.org https://*.googleusercontent.com https://images.unsplash.com https://via.placeholder.com",
+              "img-src 'self' data: blob: https: http: https://www.themealdb.com https://image.tmdb.org https://*.googleusercontent.com https://images.unsplash.com https://via.placeholder.com",
               "font-src 'self' data:",
               "connect-src 'self' https://*.onesignal.com https://api.open-meteo.com https://api.themoviedb.org https://translate.googleapis.com https://*.sentry.io wss://",
               "frame-ancestors 'none'",
@@ -60,6 +60,8 @@ const nextConfig: NextConfig = {
   /* ── Image remote patterns ───────────────────────────────── */
   images: {
     remotePatterns: [
+      { protocol: "https", hostname: "www.themealdb.com" },
+      { protocol: "https", hostname: "themealdb.com" },
       { protocol: "https", hostname: "image.tmdb.org" },
       { protocol: "https", hostname: "*.googleusercontent.com" },
       { protocol: "https", hostname: "images.unsplash.com" },

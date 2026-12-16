@@ -40,6 +40,7 @@ import {
   Utensils,
   Wifi,
   Clapperboard,
+  Newspaper,
   Phone,
   Siren,
   Clock,
@@ -115,6 +116,13 @@ export interface WeatherData {
 export interface MediaData {
   youtubeUrl: string | null;
   youtubeLabel: string | null;
+}
+
+export interface NewsItem {
+  title: string;
+  source: string;
+  sourceId: string;
+  publishedAt: string | null;
 }
 
 /* ── Carte coquille commune ── */
@@ -806,6 +814,79 @@ export function MediaCard({
       ) : (
         <p className="py-2 text-sm text-white/40">
           Configurez une URL YouTube dans le dashboard pour l'afficher ici.
+        </p>
+      )}
+    </Shell>
+  );
+}
+
+/* ── Actualités (flux RSS du foyer — Bug 6) ── */
+export function NewsCard({
+  accent,
+  news,
+  delay,
+}: {
+  accent: string;
+  news?: NewsItem[];
+  delay?: number;
+}) {
+  const [items, setItems] = useState<NewsItem[]>(news || []);
+
+  // Rafraîchissement client toutes les 10 min via l'API publique
+  useEffect(() => {
+    const fetchNews = async () => {
+      try {
+        const res = await fetch('/api/news/headlines?limit=6');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.headlines) && data.headlines.length > 0) {
+            setItems(data.headlines);
+          }
+        }
+      } catch {
+        // garde les titres initiaux du serveur
+      }
+    };
+    const timer = setInterval(fetchNews, 600_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const fmtTime = (iso: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  return (
+    <Shell label="Actualités" icon={Newspaper} accent={accent} delay={delay}>
+      {items.length > 0 ? (
+        <ul className="space-y-2.5">
+          {items.slice(0, 6).map((item, i) => (
+            <motion.li
+              key={`${item.sourceId}-${i}`}
+              initial={{ opacity: 0, x: -8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.1 + i * 0.05 }}
+              className="flex gap-2.5 items-start rounded-xl bg-white/[0.04] px-3 py-2.5"
+            >
+              <span
+                className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ background: accent }}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm leading-snug text-white/85 break-words">{item.title}</p>
+                <p className="mt-1 text-[10px] text-white/45">
+                  {item.source}
+                  {fmtTime(item.publishedAt) && ` · ${fmtTime(item.publishedAt)}`}
+                </p>
+              </div>
+            </motion.li>
+          ))}
+        </ul>
+      ) : (
+        <p className="py-2 text-sm text-white/40">
+          Aucune actualité disponible pour le moment.
         </p>
       )}
     </Shell>

@@ -31,6 +31,7 @@ import {
   RecipesCard,
   AmbianceCard,
   MediaCard,
+  NewsCard,
   SosCard,
   WeatherCard,
   WellnessCard,
@@ -43,6 +44,7 @@ import {
   type ContactData,
   type WeatherData,
   type MediaData,
+  type NewsItem,
 } from '@/components/scan/family-widgets';
 
 /* ═══════════════════════════════════════════════════════════════
@@ -249,6 +251,8 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
         );
       case 'media':
         return <MediaCard key={key} accent={accent} media={d.media} delay={0.12 + i * 0.05} />;
+      case 'news':
+        return <NewsCard key={key} accent={accent} news={d.news as NewsItem[] | undefined} delay={0.12 + i * 0.05} />;
       case 'sos':
         return (
           <SosCard key={key} accent={accent} contacts={d.emergencyContacts} delay={0.12 + i * 0.05} />

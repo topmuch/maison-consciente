@@ -30,6 +30,7 @@ const PUBLIC_API_PATHS = [
   "/api/webhooks",
   "/api/cron",
   "/api/themealdb",
+  "/api/news", // Flux RSS publics (widget News sur les pages scan)
   "/api/soundscapes",
   "/api/smart-grocery",
   "/api/enrichment",

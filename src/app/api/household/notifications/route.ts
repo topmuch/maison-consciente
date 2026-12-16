@@ -182,6 +182,64 @@ export async function PUT(request: NextRequest) {
 }
 
 /* ═══════════════════════════════════════════════════════
+   PATCH — Log actions (centre de notifications)
+   body: { action: 'mark-all-consumed' | 'clear' }
+   ═══════════════════════════════════════════════════════ */
+export async function PATCH(request: NextRequest) {
+  try {
+    const { householdId } = await requireHousehold();
+
+    const body = await request.json();
+    const action = body.action as string;
+
+    if (action !== 'mark-all-consumed' && action !== 'clear') {
+      return NextResponse.json(
+        { success: false, error: `Action invalide: ${action ?? 'manquant'}` },
+        { status: 400 },
+      );
+    }
+
+    const household = await db.household.findUnique({
+      where: { id: householdId },
+      select: { notificationLog: true },
+    });
+
+    const rawLog = parseJson<NotificationLogEntry[]>(
+      household?.notificationLog as string | null,
+      [],
+    );
+
+    const updated =
+      action === 'clear'
+        ? []
+        : rawLog.map((entry) => ({
+            ...entry,
+            consumed: true,
+            consumedAt: entry.consumedAt ?? new Date().toISOString(),
+          }));
+
+    await db.household.update({
+      where: { id: householdId },
+      data: { notificationLog: updated as any },
+    });
+
+    return NextResponse.json({ success: true, count: updated.length });
+  } catch (error) {
+    if (error instanceof Error && (error.message === 'UNAUTHORIZED' || error.message === 'NO_HOUSEHOLD')) {
+      return NextResponse.json(
+        { success: false, error: 'Non authentifié' },
+        { status: 401 },
+      );
+    }
+    console.error('[NOTIFICATION SETTINGS] PATCH error:', error);
+    return NextResponse.json(
+      { success: false, error: 'Erreur serveur' },
+      { status: 500 },
+    );
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
    POST — Trigger test notification
    ═══════════════════════════════════════════════════════ */
 export async function POST(request: NextRequest) {

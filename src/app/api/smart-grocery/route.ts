@@ -127,6 +127,85 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (action === "merge-to-smart-shop") {
+      // ─── Fusion de la liste de courses du foyer dans Smart Shop ───
+      // Reprise des articles non achetés, dédoublonnage par nom
+      // (insensible à la casse) dans la liste active du foyer.
+      const groceryItems = await db.groceryItem.findMany({
+        where: { householdId, isBought: false },
+        orderBy: { createdAt: "asc" },
+      });
+
+      if (groceryItems.length === 0) {
+        return NextResponse.json({ success: true, merged: 0, skipped: 0, listId: null });
+      }
+
+      // Liste active du foyer (créée si aucune)
+      let activeList = await db.shoppingList.findFirst({
+        where: { householdId, status: "active" },
+        orderBy: { startedAt: "desc" },
+      });
+      if (!activeList) {
+        activeList = await db.shoppingList.create({
+          data: { householdId, name: "Courses du foyer" },
+        });
+      }
+
+      const existingItems = await db.shoppingListItem.findMany({
+        where: { listId: activeList.id, isChecked: false },
+        select: { productName: true },
+      });
+      const existingNames = new Set(
+        existingItems.map((i) => i.productName.trim().toLowerCase())
+      );
+
+      // Grocery → Smart Shop : mapping des catégories
+      const categoryMap: Record<string, string> = {
+        food: "alimentaire",
+        dairy: "produits laitiers",
+        bakery: "boulangerie",
+        meat: "viande",
+        produce: "légumes",
+        beverages: "boissons",
+        frozen: "surgelés",
+        hygiene: "hygiène",
+        other: "autre",
+      };
+
+      let merged = 0;
+      let skipped = 0;
+      for (const g of groceryItems) {
+        const key = g.name.trim().toLowerCase();
+        if (existingNames.has(key)) {
+          skipped++;
+          continue;
+        }
+        await db.shoppingListItem.create({
+          data: {
+            householdId,
+            listId: activeList.id,
+            productName: g.name.trim(),
+            barcode: g.barcode,
+            quantity: 1,
+            unit: "pièce",
+            category: categoryMap[g.category] || "autre",
+            suggestedBy: "routine",
+            notes: "Importé depuis la liste de courses du foyer",
+          },
+        });
+        existingNames.add(key);
+        merged++;
+      }
+
+      return NextResponse.json({
+        success: true,
+        merged,
+        skipped,
+        listId: activeList.id,
+        listName: activeList.name,
+      });
+    }
+
     if (action === "get-suggestions") {
       const now = new Date();
       const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);

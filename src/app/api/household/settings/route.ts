@@ -60,6 +60,7 @@ export async function GET() {
         name: true,
         type: true,
         voiceSettings: true,
+        newsSettings: true,
       },
     });
 
@@ -75,6 +76,7 @@ export async function GET() {
       settings: {
         ...formatSettings(household),
         voiceSettings: (household as Record<string, unknown>).voiceSettings || null,
+        newsSettings: (household as Record<string, unknown>).newsSettings || null,
       },
     });
   } catch (error) {
@@ -149,6 +151,16 @@ export async function PATCH(request: NextRequest) {
       });
       const existingVoice = (existingHousehold?.voiceSettings as Record<string, unknown>) || {};
       data.voiceSettings = { ...existingVoice, ...p.voiceSettings };
+    }
+
+    // News Settings — flux RSS du foyer (Bug 6)
+    if (p.newsSettings !== undefined) {
+      const existingHousehold = await db.household.findUnique({
+        where: { id: householdId! },
+        select: { newsSettings: true },
+      });
+      const existingNews = (existingHousehold?.newsSettings as Record<string, unknown>) || {};
+      data.newsSettings = { ...existingNews, ...p.newsSettings };
     }
 
     // Skip if nothing to update

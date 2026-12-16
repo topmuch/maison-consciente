@@ -26,6 +26,7 @@ import {
   type VoiceEngineState,
   VOICE_COMMANDS_HELP,
 } from '@/lib/voice-commands';
+import { ASSISTANT_CONFIG } from '@/lib/config';
 
 export type { VoiceCommandResult, VoiceEngineState };
 
@@ -77,6 +78,11 @@ export interface UseVoiceAssistantReturn {
   setRate: (r: number) => void;
   toggleMute: () => boolean;
   toggleEnabled: () => boolean;
+
+  // Household voice settings (loaded from /api/household/settings)
+  assistantName: string;
+  wakeWordEnabled: boolean;
+  language: string;
 
   // Help
   commandsHelp: string[];
@@ -175,6 +181,46 @@ export function useVoiceAssistant(config: UseVoiceAssistantConfig = {}): UseVoic
   const [transcript, setTranscript] = useState('');
   const [lastCommand, setLastCommand] = useState<VoiceCommandResult | null>(null);
 
+  // Household voice settings (assistant name, wake word, language)
+  const [assistantName, setAssistantName] = useState<string>(ASSISTANT_CONFIG.defaultName);
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(true);
+  const [language, setLanguage] = useState('fr-FR');
+
+  // Load household voice settings so the configured name/wake word
+  // actually apply at runtime (Bug 4 — réglages vocaux inopérants)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/household/settings');
+        if (!res.ok) return;
+        const data = await res.json();
+        const vs = data?.voiceSettings || {};
+        if (cancelled) return;
+        if (typeof vs.assistantName === 'string' && vs.assistantName.trim()) {
+          setAssistantName(vs.assistantName.trim());
+        }
+        if (typeof vs.wakeWordEnabled === 'boolean') {
+          setWakeWordEnabled(vs.wakeWordEnabled);
+        }
+        if (typeof vs.language === 'string' && vs.language.trim()) {
+          setLanguage(vs.language.trim());
+        }
+        if (typeof vs.rate === 'number' && vs.rate >= 0.5 && vs.rate <= 2) {
+          if (ttsRef.current) ttsRef.current.rate = vs.rate;
+          setRateState(vs.rate);
+        }
+        if (typeof vs.volume === 'number' && vs.volume >= 0 && vs.volume <= 1) {
+          if (ttsRef.current) ttsRef.current.volume = vs.volume;
+          setVolumeState(vs.volume);
+        }
+      } catch {
+        // offline / not authenticated : keep defaults
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   // Use useSyncExternalStore for TTS speaking state (avoids setState in effect)
   const isSpeaking = useSyncExternalStore(
     subscribeToTTSSpeaking,
@@ -214,7 +260,7 @@ export function useVoiceAssistant(config: UseVoiceAssistantConfig = {}): UseVoic
     if (!sttSupported) return;
 
     const stt = new VoiceCommandEngine({
-      lang: 'fr-FR',
+      lang: language,
       continuous: false,
       interimResults: false,
       silenceTimeoutMs: 5000,
@@ -250,7 +296,7 @@ export function useVoiceAssistant(config: UseVoiceAssistantConfig = {}): UseVoic
     return () => {
       stt.destroy();
     };
-  }, [sttSupported]);
+  }, [sttSupported, language]);
 
   /* ─── Cleanup ─── */
 
@@ -379,6 +425,11 @@ export function useVoiceAssistant(config: UseVoiceAssistantConfig = {}): UseVoic
     setRate,
     toggleMute,
     toggleEnabled,
+
+    // Household voice settings
+    assistantName,
+    wakeWordEnabled,
+    language,
 
     // Help
     commandsHelp: VOICE_COMMANDS_HELP,

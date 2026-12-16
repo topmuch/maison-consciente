@@ -160,11 +160,20 @@ export const voiceSettingsSchema = z.object({
   wakeWordEnabled: z.boolean().optional(),
 });
 
+// ─── News Settings (flux RSS du foyer) ───
+export const newsSettingsSchema = z.object({
+  activeSources: z.array(z.string().max(50)).max(20).optional(),
+  refreshIntervalMin: z.number().int().min(5).max(240).optional(),
+});
+
 /** Combined schema for PATCH /api/household/settings */
 export const updateHouseholdSettingsSchema = householdIdentitySchema
   .merge(householdSeoSchema)
   .merge(householdPreferencesSchema)
-  .extend({ voiceSettings: voiceSettingsSchema.optional() })
+  .extend({
+    voiceSettings: voiceSettingsSchema.optional(),
+    newsSettings: newsSettingsSchema.optional(),
+  })
   .partial();
 
 // ─── Billing: Checkout ───

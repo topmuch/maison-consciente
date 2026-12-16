@@ -15,6 +15,7 @@ import { generateSuggestion } from "@/core/conscious-engine";
 import { scanSchema } from "@/core/validations/schemas";
 import type { InteractionContext } from "@/core/types";
 import { decryptSecret } from "@/lib/aes-crypto";
+import { getCachedHeadlines, DEFAULT_NEWS_SOURCES } from "@/lib/news-service";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
@@ -35,20 +36,20 @@ function defaultWidgetsForZone(zoneName: string): string[] {
   if (n.includes("enfant") || n.includes("children") || n.includes("kid"))
     return ["media", "ambiance", "timers", "messages", "weather", "sos"];
   if (n.includes("cuisine"))
-    return ["weather", "recipes", "postits", "timers", "courses", "vault", "sos"];
+    return ["weather", "recipes", "news", "postits", "timers", "courses", "vault", "sos"];
   if (n.includes("chambre") || n.includes("bedroom"))
     return ["ambiance", "media", "wellness", "weather", "messages", "sos"];
   if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
-    return ["weather", "messages", "courses", "vault", "ambiance", "media", "wellness", "sos"];
+    return ["weather", "news", "messages", "courses", "vault", "ambiance", "media", "wellness", "sos"];
   if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
-    return ["vault", "weather", "messages", "courses", "sos"];
+    return ["vault", "weather", "news", "messages", "courses", "sos"];
   if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
     return ["weather", "ambiance", "wellness", "timers", "sos"];
   if (n.includes("bureau") || n.includes("office"))
-    return ["weather", "messages", "timers", "ambiance", "courses", "sos"];
+    return ["weather", "news", "messages", "timers", "ambiance", "courses", "sos"];
   if (n.includes("jardin") || n.includes("garage") || n.includes("terrasse") || n.includes("ext"))
-    return ["weather", "messages", "courses", "sos"];
-  return ["weather", "messages", "courses", "vault", "wellness", "sos"];
+    return ["weather", "news", "messages", "courses", "sos"];
+  return ["weather", "news", "messages", "courses", "vault", "wellness", "sos"];
 }
 
 export async function POST(request: NextRequest) {
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
           select: { interactions: true },
         },
         household: {
-          select: { id: true, name: true },
+          select: { id: true, name: true, newsSettings: true },
         },
       },
     });
@@ -127,6 +128,7 @@ export async function POST(request: NextRequest) {
       recipes,
       soundscapes,
       emergencyContacts,
+      news,
     ] = await Promise.all([
       generateContextSuggestion(zone.name, householdId),
       generateSuggestion(zone.id, context).catch(() => ({ greeting: "Bienvenue" })),
@@ -270,6 +272,12 @@ export async function POST(request: NextRequest) {
           select: { id: true, name: true, phone: true, type: true },
         })
         .catch(() => []),
+      // Flux RSS du foyer (Bug 6 — news affichées sur les QR)
+      getCachedHeadlines(
+        (zone.household.newsSettings as { activeSources?: string[] } | null)
+          ?.activeSources ?? DEFAULT_NEWS_SOURCES,
+        6,
+      ).catch(() => []),
     ]);
 
     // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
@@ -312,6 +320,8 @@ export async function POST(request: NextRequest) {
       recipes,
       soundscapes,
       emergencyContacts,
+      // Flux RSS du foyer (widget News)
+      news,
       // Météo temps réel
       weather,
       // Contexte de l'interaction

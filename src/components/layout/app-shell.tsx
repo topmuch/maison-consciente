@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/tooltip';
 import { useAuthStore } from '@/store/auth-store';
 import { useAppStore, type AppView } from '@/store/app-store';
+import NotificationCenter from '@/components/notifications/notification-center';
 
 /* ═══════════════════════════════════════════════════════════════
    TYPES & CONFIG
@@ -506,8 +507,9 @@ function AppHeader() {
         </div>
       </div>
 
-      {/* Right: theme toggle */}
+      {/* Right: notifications + theme toggle */}
       <div className="flex items-center gap-2">
+        <NotificationCenter />
         <TooltipProvider delayDuration={0}>
           <Tooltip>
             <TooltipTrigger asChild>
