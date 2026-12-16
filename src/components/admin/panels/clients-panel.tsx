@@ -5,7 +5,9 @@ import { motion } from 'framer-motion';
 import {
   Building2, Users, MapPin, Search, RefreshCw,
   ChevronLeft, ChevronRight, Filter, Mail, Phone,
+  Power, Crown,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
@@ -110,6 +112,8 @@ export function ClientsPanel() {
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(false);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
+  const [planChoice, setPlanChoice] = useState('');
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const fetchClients = useCallback(async () => {
     setLoading(true);
@@ -131,6 +135,52 @@ export function ClientsPanel() {
   }, [page, search, typeFilter, planFilter, statusFilter]);
 
   useEffect(() => { fetchClients(); }, [fetchClients]);
+
+  /* ─── Admin actions: plan change / activate / deactivate ─── */
+  const applySubscriptionAction = async (
+    action: 'set' | 'activate' | 'deactivate',
+    plan?: string,
+    label?: string
+  ) => {
+    if (!selectedClient) return;
+    setActionLoading(action + (plan || ''));
+    try {
+      const res = await fetch('/api/admin/subscriptions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          householdId: selectedClient.id,
+          action,
+          ...(plan ? { plan } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success(data.message || label || 'Action effectuée');
+        // Refresh the list and sync the selected client snapshot
+        fetchClients();
+        setSelectedClient((prev) =>
+          prev
+            ? {
+                ...prev,
+                subscriptionPlan: data.household.subscriptionPlan,
+                subscriptionStatus: data.household.subscriptionStatus,
+                subscriptionEndsAt: data.household.subscriptionEndsAt ?? undefined,
+              }
+            : prev
+        );
+        if (action === 'set') setPlanChoice('');
+      } else {
+        toast.error(data.error || 'Erreur lors de l\'action');
+      }
+    } catch {
+      toast.error('Erreur réseau');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const isActiveClient = selectedClient?.subscriptionStatus === 'active';
 
   return (
     <div className="space-y-6">
@@ -231,7 +281,10 @@ export function ClientsPanel() {
                     initial={{ opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 0.04 + i * 0.03, duration: 0.35 }}
-                    onClick={() => setSelectedClient(selectedClient?.id === client.id ? null : client)}
+                    onClick={() => {
+                      setSelectedClient(selectedClient?.id === client.id ? null : client);
+                      setPlanChoice('');
+                    }}
                     className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 p-4 rounded-xl hover:bg-muted/40 transition-all cursor-pointer"
                   >
                     {/* Icon */}
@@ -372,6 +425,64 @@ export function ClientsPanel() {
                   <p className="text-sm text-foreground">{formatDate(selectedClient.subscriptionEndsAt)}</p>
                 </div>
               )}
+            </div>
+
+            {/* ═══ ADMIN ACTIONS ═══ */}
+            <div className="mt-5 pt-4 border-t border-border">
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wide mb-3">
+                Actions administrateur
+              </p>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                {/* Plan change */}
+                <div className="flex items-center gap-2 flex-1">
+                  <select
+                    value={planChoice}
+                    onChange={(e) => setPlanChoice(e.target.value)}
+                    disabled={actionLoading !== null}
+                    className="px-3 py-2 rounded-xl bg-muted/50 border border-border text-sm text-foreground focus:outline-none focus:border-[var(--accent-primary)]/40 appearance-none cursor-pointer disabled:opacity-50"
+                    aria-label="Nouveau forfait"
+                  >
+                    <option value="">Changer de forfait…</option>
+                    <option value="free">Gratuit</option>
+                    <option value="starter">Starter</option>
+                    <option value="comfort">Confort</option>
+                    <option value="prestige">Prestige</option>
+                  </select>
+                  <Button
+                    size="sm"
+                    disabled={!planChoice || planChoice === selectedClient.subscriptionPlan || actionLoading !== null}
+                    onClick={() => applySubscriptionAction('set', planChoice, 'Forfait changé')}
+                    className="shrink-0 gap-1.5"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    {actionLoading === 'set' + planChoice ? 'Application…' : 'Appliquer'}
+                  </Button>
+                </div>
+
+                {/* Activate / Deactivate toggle */}
+                {isActiveClient ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={actionLoading !== null}
+                    onClick={() => applySubscriptionAction('deactivate', undefined, 'Client désactivé')}
+                    className="shrink-0 gap-1.5 border-red-500/30 text-red-500 hover:bg-red-500/10 hover:text-red-500"
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                    {actionLoading === 'deactivate' ? '…' : 'Désactiver le client'}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled={actionLoading !== null}
+                    onClick={() => applySubscriptionAction('activate', undefined, 'Client activé')}
+                    className="shrink-0 gap-1.5 bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 hover:text-emerald-500 border border-emerald-500/30"
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                    {actionLoading === 'activate' ? '…' : 'Activer le client'}
+                  </Button>
+                )}
+              </div>
             </div>
           </GlassCard>
         </motion.div>

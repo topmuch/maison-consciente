@@ -4,13 +4,10 @@ import { useEffect, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   Crown, Sparkles, Star, Gem, RefreshCw, Check,
-  ArrowRight, Loader2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/shared/glass-card';
-import { toast } from 'sonner';
 
 /* ═══════════════════════════════════════════════════════
    TYPES
@@ -115,7 +112,6 @@ const tierOrder: Record<string, number> = { free: 0, starter: 1, comfort: 2, pre
 export function SubscriptionsPanel() {
   const [data, setData] = useState<SubscriptionData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const fetchSubscriptions = useCallback(async () => {
     setLoading(true);
@@ -131,26 +127,6 @@ export function SubscriptionsPanel() {
   }, []);
 
   useEffect(() => { fetchSubscriptions(); }, [fetchSubscriptions]);
-
-  const handleChangePlan = async (householdId: string, newPlan: string) => {
-    setActionLoading(householdId);
-    try {
-      const res = await fetch('/api/admin/subscriptions', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ householdId, plan: newPlan, action: 'upgrade' }),
-      });
-      if (res.ok) {
-        toast.success(`Plan changé vers ${newPlan}`);
-        fetchSubscriptions();
-      } else {
-        const d = await res.json();
-        toast.error(d.error || 'Erreur');
-      }
-    } catch { toast.error('Erreur réseau'); } finally {
-      setActionLoading(null);
-    }
-  };
 
   const totalSubscribers = data?.plans?.reduce(
     (sum, p) => sum + (p.counts.active || 0) + (p.counts.trialing || 0), 0

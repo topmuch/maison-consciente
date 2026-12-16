@@ -12,8 +12,12 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get("page") || "1", 10);
     const limit = parseInt(searchParams.get("limit") || "30", 10);
     const skip = (page - 1) * limit;
+    const zoneId = searchParams.get("zoneId") || "";
 
-    const where = { householdId: householdId! };
+    const where: Record<string, unknown> = { householdId: householdId! };
+    if (zoneId) {
+      where.zoneId = zoneId;
+    }
 
     const [messages, total] = await Promise.all([
       db.message.findMany({

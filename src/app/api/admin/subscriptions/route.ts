@@ -151,31 +151,42 @@ export async function PUT(request: NextRequest) {
     const { householdId, plan, action, months } = body as {
       householdId?: string;
       plan?: string;
-      action?: "upgrade" | "downgrade" | "cancel" | "extend";
+      action?: "upgrade" | "downgrade" | "set" | "activate" | "deactivate" | "cancel" | "extend";
       months?: number;
     };
 
-    if (!householdId || !plan || !action) {
+    if (!householdId || !action) {
       return NextResponse.json(
-        { success: false, error: "householdId, plan et action sont requis" },
+        { success: false, error: "householdId et action sont requis" },
         { status: 400 }
       );
     }
 
-    const validPlans = PLAN_DEFINITIONS.map((p) => p.slug);
-    if (!validPlans.includes(plan)) {
-      return NextResponse.json(
-        { success: false, error: `Plan invalide. Plans disponibles : ${validPlans.join(", ")}` },
-        { status: 400 }
-      );
-    }
-
-    const validActions = ["upgrade", "downgrade", "cancel", "extend"] as const;
+    const validActions = ["upgrade", "downgrade", "set", "activate", "deactivate", "cancel", "extend"] as const;
     if (!validActions.includes(action)) {
       return NextResponse.json(
         { success: false, error: `Action invalide. Actions disponibles : ${validActions.join(", ")}` },
         { status: 400 }
       );
+    }
+
+    /* plan is required only for plan-changing actions */
+    const planRequired = action === "upgrade" || action === "downgrade" || action === "set";
+    if (planRequired && !plan) {
+      return NextResponse.json(
+        { success: false, error: "Plan requis pour cette action" },
+        { status: 400 }
+      );
+    }
+
+    if (plan) {
+      const validPlans = PLAN_DEFINITIONS.map((p) => p.slug);
+      if (!validPlans.includes(plan)) {
+        return NextResponse.json(
+          { success: false, error: `Plan invalide. Plans disponibles : ${validPlans.join(", ")}` },
+          { status: 400 }
+        );
+      }
     }
 
     // Find the household
@@ -200,7 +211,7 @@ export async function PUT(request: NextRequest) {
     // Plan ordering for upgrade/downgrade validation
     const planOrder = ["free", "starter", "comfort", "prestige"];
     const currentIdx = planOrder.indexOf(household.subscriptionPlan);
-    const newIdx = planOrder.indexOf(plan);
+    const newIdx = plan ? planOrder.indexOf(plan) : -1;
 
     // Build update data
     const updateData: Record<string, unknown> = {};
@@ -208,6 +219,61 @@ export async function PUT(request: NextRequest) {
     let logDetails: Record<string, unknown> = {};
 
     switch (action) {
+      case "set": {
+        /* Direct plan change by the admin — no direction validation */
+        updateData.subscriptionPlan = plan;
+        if (plan === "free") {
+          updateData.subscriptionStatus = "inactive";
+          updateData.subscriptionEndsAt = null;
+        } else {
+          const endDate = new Date();
+          endDate.setMonth(endDate.getMonth() + 1);
+          updateData.subscriptionStatus = "active";
+          updateData.subscriptionEndsAt = endDate;
+        }
+
+        logDetails = {
+          type: "set",
+          fromPlan: household.subscriptionPlan,
+          toPlan: plan,
+          householdName: household.name,
+          householdId: household.id,
+        };
+        break;
+      }
+
+      case "activate": {
+        /* Re-activate the household's current plan */
+        updateData.subscriptionStatus = "active";
+        const now = new Date();
+        if (!household.subscriptionEndsAt || household.subscriptionEndsAt < now) {
+          const endDate = new Date();
+          endDate.setMonth(endDate.getMonth() + 1);
+          updateData.subscriptionEndsAt = endDate;
+        }
+
+        logDetails = {
+          type: "activate",
+          plan: household.subscriptionPlan,
+          householdName: household.name,
+          householdId: household.id,
+        };
+        break;
+      }
+
+      case "deactivate": {
+        /* Suspend the household without changing its plan */
+        updateData.subscriptionStatus = "inactive";
+
+        logDetails = {
+          type: "deactivate",
+          plan: household.subscriptionPlan,
+          householdName: household.name,
+          householdId: household.id,
+        };
+        break;
+      }
+
       case "upgrade":
       case "downgrade": {
         // Validate direction
@@ -311,7 +377,15 @@ export async function PUT(request: NextRequest) {
         subscriptionStatus: updated.subscriptionStatus,
         subscriptionEndsAt: updated.subscriptionEndsAt?.toISOString() ?? null,
       },
-      message: `Abonnement ${action === "upgrade" ? "mis à niveau" : action === "downgrade" ? "rétrogradé" : action === "cancel" ? "annulé" : "prolongé"} avec succès`,
+      message: `Abonnement ${
+        action === "upgrade" ? "mis à niveau"
+        : action === "downgrade" ? "rétrogradé"
+        : action === "set" ? "changé"
+        : action === "activate" ? "activé"
+        : action === "deactivate" ? "désactivé"
+        : action === "cancel" ? "annulé"
+        : "prolongé"
+      } avec succès`,
     });
   } catch (error) {
     if (error instanceof Error && error.message === "FORBIDDEN") {
