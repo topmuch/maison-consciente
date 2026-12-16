@@ -70,3 +70,8 @@ FEATURE3_WORKLOG.md
 tool-results/
 upload/
 .browser-shots/
+
+# Base SQLite locale (données, pas du code)
+db/*.db
+db/*.db-journal
+db/*.db-wal

@@ -47,6 +47,7 @@ import SafetyPanel from '@/components/home/safety-panel';
 import WellnessPanel from '@/components/home/wellness-panel';
 import GroceryList from '@/components/home/grocery-list';
 import SecretVault from '@/components/home/secret-vault';
+import AmbianceManager from '@/components/dashboard/ambiance-manager';
 
 /* ═══════════════════════════════════════════════════════
    TYPES
@@ -477,7 +478,7 @@ const MODULE_TILES: ModuleTile[] = [
   { key: 'messages', label: 'Mur Familial', sub: 'Messages du foyer', icon: MessageSquare, accent: '#38bdf8', kind: 'view', target: 'messages' },
   { key: 'vault', label: 'Coffre-fort', sub: 'Codes & documents', icon: Lock, accent: '#fbbf24', kind: 'scroll', target: 'module-coffre-fort' },
   { key: 'wellness', label: 'Bien-être', sub: 'Rituels & humeur', icon: Heart, accent: '#fb7185', kind: 'scroll', target: 'module-bien-etre' },
-  { key: 'audio', label: 'Audio', sub: 'Ambiance & radio', icon: Music, accent: '#a855f7', kind: 'audio' },
+  { key: 'audio', label: 'Ambiances', sub: 'Sons & vidéo', icon: Music, accent: '#a855f7', kind: 'scroll', target: 'module-audio' },
   { key: 'recipes', label: 'Recettes', sub: 'Suggestions du jour', icon: Utensils, accent: '#ff6b4a', kind: 'view', target: 'recipes' },
   { key: 'scan', label: 'Scanner', sub: 'QR codes & produits', icon: ScanLine, accent: '#2dd4bf', kind: 'view', target: 'scan' },
   { key: 'zones', label: 'Zones & QR', sub: 'Pièces connectées', icon: MapPin, accent: '#3ee6a0', kind: 'view', target: 'zones' },
@@ -490,7 +491,6 @@ const MODULE_TILES: ModuleTile[] = [
 
 function ModuleGrid({ unreadMessages }: { unreadMessages: number }) {
   const setView = useAppStore((s) => s.setView);
-  const { fadePlay, fadePause, isPlaying } = useAudio();
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -519,20 +519,6 @@ function ModuleGrid({ unreadMessages }: { unreadMessages: number }) {
       }
       return;
     }
-    if (tile.kind === 'audio') {
-      if (isPlaying) {
-        fadePause();
-        toast.info('Ambiance arrêtée');
-      } else {
-        fadePlay({
-          id: 'ambient-rain',
-          title: 'Pluie Douce 🌧️',
-          category: 'Nature',
-          url: '/audio/rain.mp3',
-        });
-        toast.success('Ambiance activée');
-      }
-    }
   };
 
   return (
@@ -549,9 +535,7 @@ function ModuleGrid({ unreadMessages }: { unreadMessages: number }) {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {MODULE_TILES.map((tile, i) => {
           const Icon = tile.icon;
-          const isAudioPlaying = tile.kind === 'audio' && isPlaying;
-          const isHighlighted =
-            (tile.kind === 'scroll' && highlighted === tile.key) || isAudioPlaying;
+          const isHighlighted = tile.kind === 'scroll' && highlighted === tile.key;
           return (
             <motion.button
               key={tile.key}
@@ -576,16 +560,11 @@ function ModuleGrid({ unreadMessages }: { unreadMessages: number }) {
                   {unreadMessages > 99 ? '99+' : unreadMessages}
                 </span>
               )}
-              {isAudioPlaying && (
-                <span className="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-[var(--accent-primary)] animate-pulse shadow-[0_0_10px_var(--accent-primary-glow)]" />
-              )}
               <span
                 className="flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110"
                 style={{
                   background: `${tile.accent}1f`,
-                  boxShadow: isAudioPlaying
-                    ? `0 0 18px ${tile.accent}55`
-                    : `inset 0 0 0 1px ${tile.accent}2e`,
+                  boxShadow: `inset 0 0 0 1px ${tile.accent}2e`,
                 }}
               >
                 <Icon className="w-5 h-5" style={{ color: tile.accent }} />
@@ -594,7 +573,7 @@ function ModuleGrid({ unreadMessages }: { unreadMessages: number }) {
                 {tile.label}
               </span>
               <span className="text-[11px] text-muted-foreground leading-tight">
-                {isAudioPlaying ? 'En lecture…' : tile.sub}
+                {tile.sub}
               </span>
             </motion.button>
           );
@@ -1439,6 +1418,13 @@ export function Dashboard() {
       <div id="module-coffre-fort" className="scroll-mt-24">
         <motion.div custom={delays[8]} variants={fadeUp} initial="hidden" animate="visible">
           <SecretVault />
+        </motion.div>
+      </div>
+
+      {/* ═══ AMBIANCES SONORES & VIDÉO ═══ */}
+      <div id="module-audio" className="scroll-mt-24">
+        <motion.div custom={0.72} variants={fadeUp} initial="hidden" animate="visible">
+          <AmbianceManager onOpenZones={() => setView('zones')} />
         </motion.div>
       </div>
 

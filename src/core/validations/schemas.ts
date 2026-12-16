@@ -67,7 +67,10 @@ export const createRecipeSchema = z.object({
 // ─── Soundscape ───
 export const createSoundscapeSchema = z.object({
   title: z.string().min(1).max(100),
-  category: z.enum(["nature", "instrumental", "urban"]).optional().default("nature"),
+  category: z
+    .enum(["nature", "instrumental", "urban", "musique", "relaxation"])
+    .optional()
+    .default("nature"),
   sourceType: z.enum(["local", "youtube"]).optional().default("local"),
   url: z.string().min(1),
 });
