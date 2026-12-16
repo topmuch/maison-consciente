@@ -23,6 +23,15 @@ import {
   RefreshCw,
   ChevronLeft,
   ChevronRight,
+  Lock,
+  Heart,
+  Utensils,
+  BarChart3,
+  ShoppingCart,
+  Tablet,
+  CreditCard,
+  Settings,
+  LayoutGrid,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -448,6 +457,152 @@ function MessagesWall({
 /* ═══════════════════════════════════════════════════════
    AMBIANCE BUTTON
    ═══════════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════════
+   MODULES DE LA MAISON — grille inspirée de la démo
+   Chaque tuile ouvre le module correspondant.
+   ═══════════════════════════════════════════════════════ */
+
+type ModuleTile = {
+  key: string;
+  label: string;
+  sub: string;
+  icon: React.ElementType;
+  accent: string;
+  kind: 'view' | 'scroll' | 'audio';
+  target?: string;
+};
+
+const MODULE_TILES: ModuleTile[] = [
+  { key: 'messages', label: 'Mur Familial', sub: 'Messages du foyer', icon: MessageSquare, accent: '#38bdf8', kind: 'view', target: 'messages' },
+  { key: 'vault', label: 'Coffre-fort', sub: 'Codes & documents', icon: Lock, accent: '#fbbf24', kind: 'scroll', target: 'module-coffre-fort' },
+  { key: 'wellness', label: 'Bien-être', sub: 'Rituels & humeur', icon: Heart, accent: '#fb7185', kind: 'scroll', target: 'module-bien-etre' },
+  { key: 'audio', label: 'Audio', sub: 'Ambiance & radio', icon: Music, accent: '#a855f7', kind: 'audio' },
+  { key: 'recipes', label: 'Recettes', sub: 'Suggestions du jour', icon: Utensils, accent: '#ff6b4a', kind: 'view', target: 'recipes' },
+  { key: 'scan', label: 'Scanner', sub: 'QR codes & produits', icon: ScanLine, accent: '#2dd4bf', kind: 'view', target: 'scan' },
+  { key: 'zones', label: 'Zones & QR', sub: 'Pièces connectées', icon: MapPin, accent: '#3ee6a0', kind: 'view', target: 'zones' },
+  { key: 'analytics', label: 'Analytics', sub: 'Statistiques', icon: BarChart3, accent: '#8b5cf6', kind: 'view', target: 'interactions' },
+  { key: 'shop', label: 'Smart Shop', sub: 'Courses intelligentes', icon: ShoppingCart, accent: '#f97316', kind: 'view', target: 'smart-shop' },
+  { key: 'display', label: 'Tablette', sub: 'Mode affichage', icon: Tablet, accent: '#38bdf8', kind: 'view', target: 'display' },
+  { key: 'pricing', label: 'Abonnement', sub: 'Facturation', icon: CreditCard, accent: '#3ee6a0', kind: 'view', target: 'pricing' },
+  { key: 'settings', label: 'Paramètres', sub: 'Préférences', icon: Settings, accent: '#c9bce4', kind: 'view', target: 'settings' },
+];
+
+function ModuleGrid({ unreadMessages }: { unreadMessages: number }) {
+  const setView = useAppStore((s) => s.setView);
+  const { fadePlay, fadePause, isPlaying } = useAudio();
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    };
+  }, []);
+
+  const flashHighlight = (key: string) => {
+    setHighlighted(key);
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlighted(null), 1800);
+  };
+
+  const handleTile = (tile: ModuleTile) => {
+    if (tile.kind === 'view' && tile.target) {
+      setView(tile.target as never);
+      return;
+    }
+    if (tile.kind === 'scroll' && tile.target) {
+      const el = document.getElementById(tile.target);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        flashHighlight(tile.key);
+      }
+      return;
+    }
+    if (tile.kind === 'audio') {
+      if (isPlaying) {
+        fadePause();
+        toast.info('Ambiance arrêtée');
+      } else {
+        fadePlay({
+          id: 'ambient-rain',
+          title: 'Pluie Douce 🌧️',
+          category: 'Nature',
+          url: '/audio/rain.mp3',
+        });
+        toast.success('Ambiance activée');
+      }
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3 px-1">
+        <h2 className="text-lg font-serif font-semibold tracking-tight flex items-center gap-2">
+          <LayoutGrid className="w-4 h-4 text-[var(--accent-primary)]" />
+          Modules de la maison
+        </h2>
+        <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-primary)]/60">
+          {MODULE_TILES.length} modules actifs
+        </span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+        {MODULE_TILES.map((tile, i) => {
+          const Icon = tile.icon;
+          const isAudioPlaying = tile.kind === 'audio' && isPlaying;
+          const isHighlighted =
+            (tile.kind === 'scroll' && highlighted === tile.key) || isAudioPlaying;
+          return (
+            <motion.button
+              key={tile.key}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.04, duration: 0.4, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => handleTile(tile)}
+              aria-label={`Ouvrir le module ${tile.label}`}
+              className={`
+                relative glass rounded-2xl p-4 flex flex-col items-center text-center gap-2.5
+                cursor-pointer transition-all duration-300 group
+                ${isHighlighted ? 'ring-2 ring-[var(--accent-primary)] shadow-[0_0_24px_var(--accent-primary-glow)]' : ''}
+                hover:bg-[var(--accent-primary)]/[0.05]
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/50
+              `}
+            >
+              {/* unread badge — Mur Familial */}
+              {tile.key === 'messages' && unreadMessages > 0 && (
+                <span className="absolute top-2 right-2 h-5 min-w-[20px] px-1.5 rounded-full bg-[#ff6b4a] text-white text-[10px] font-bold flex items-center justify-center shadow-[0_0_10px_rgba(255,107,74,0.6)]">
+                  {unreadMessages > 99 ? '99+' : unreadMessages}
+                </span>
+              )}
+              {isAudioPlaying && (
+                <span className="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-[var(--accent-primary)] animate-pulse shadow-[0_0_10px_var(--accent-primary-glow)]" />
+              )}
+              <span
+                className="flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110"
+                style={{
+                  background: `${tile.accent}1f`,
+                  boxShadow: isAudioPlaying
+                    ? `0 0 18px ${tile.accent}55`
+                    : `inset 0 0 0 1px ${tile.accent}2e`,
+                }}
+              >
+                <Icon className="w-5 h-5" style={{ color: tile.accent }} />
+              </span>
+              <span className="text-sm font-semibold text-foreground leading-tight">
+                {tile.label}
+              </span>
+              <span className="text-[11px] text-muted-foreground leading-tight">
+                {isAudioPlaying ? 'En lecture…' : tile.sub}
+              </span>
+            </motion.button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function AmbianceButton() {
   const { fadePlay, fadePause, isPlaying, currentTrack } = useAudio();
@@ -1156,6 +1311,9 @@ export function Dashboard() {
         </div>
       </motion.div>
 
+      {/* ═══ MODULES DE LA MAISON (grille comme la démo) ═══ */}
+      <ModuleGrid unreadMessages={unreadMessages} />
+
       {/* ═══ STATS GRID — anneaux néon ═══ */}
       {loading ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1248,6 +1406,7 @@ export function Dashboard() {
       </div>
 
       {/* ═══ ENRICHMENT MODULES: Safety + Wellness + Grocery ═══ */}
+      <div id="module-bien-etre" className="scroll-mt-24">
       {enrichment && (
         <motion.div custom={delays[6]} variants={fadeUp} initial="hidden" animate="visible">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1274,11 +1433,14 @@ export function Dashboard() {
           />
         </motion.div>
       )}
+      </div>
 
       {/* ═══ SECRET VAULT ═══ */}
-      <motion.div custom={delays[8]} variants={fadeUp} initial="hidden" animate="visible">
-        <SecretVault />
-      </motion.div>
+      <div id="module-coffre-fort" className="scroll-mt-24">
+        <motion.div custom={delays[8]} variants={fadeUp} initial="hidden" animate="visible">
+          <SecretVault />
+        </motion.div>
+      </div>
 
       {/* ═══ TWO COLUMN LAYOUT: Activity + Messages Wall ═══ */}
       <div className="grid lg:grid-cols-2 gap-6">

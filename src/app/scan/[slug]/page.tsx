@@ -266,7 +266,7 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
             <p className="mb-6 text-sm leading-relaxed text-white/60">{state.message}</p>
             <div className="flex flex-col gap-2.5">
               <button
-                onClick={() => performScan(true)}
+                onClick={() => retryScan()}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#ff6b4a]/15 text-sm font-semibold text-[#ff8a6b] transition-colors hover:bg-[#ff6b4a]/25"
               >
                 <RefreshCw className="h-4 w-4" />

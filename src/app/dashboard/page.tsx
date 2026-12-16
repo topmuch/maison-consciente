@@ -13,11 +13,10 @@ function DashboardWithViewParam() {
   const onboardingCheckedRef = useRef(false);
 
   // Support des liens entrants du type /dashboard?view=zones|recipes|messages…
+  // Sans paramètre → retour à la vue dashboard (ex: clic « Dashboard » de la sidebar)
   useEffect(() => {
     const viewParam = searchParams.get('view') as AppView | null;
-    if (viewParam) {
-      setView(viewParam);
-    }
+    setView(viewParam ?? 'dashboard');
   }, [searchParams, setView]);
 
   // Onboarding « Pièces + QR codes » : déclenché une seule fois si non complété

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useAuthStore } from '@/store/auth-store';
+import { useAppStore } from '@/store/app-store';
 import {
   LayoutDashboard,
   Grid3X3,
@@ -23,6 +24,12 @@ import {
   CreditCard,
   Brain,
   MessageSquare,
+  MapPin,
+  ScanLine,
+  BookOpen,
+  Clock,
+  ShoppingCart,
+  Tablet,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -62,12 +69,35 @@ export interface DashboardShellProps {
 }
 
 /* ─── Navigation Config ─── */
-const NAV_ITEMS = [
+/* Module links use ?view= deep links handled by /dashboard (ViewRouter).
+   Route links (/dashboard/widgets…) use the real file routes. */
+type NavEntry = {
+  icon: React.ElementType;
+  label: string;
+  href: string;
+  view?: string; // present for ?view= module links
+};
+
+const NAV_MAIN: NavEntry[] = [
   { icon: LayoutDashboard, label: 'Dashboard', href: '/dashboard' },
+];
+
+const NAV_MODULES: NavEntry[] = [
+  { icon: MapPin, label: 'Zones & QR', href: '/dashboard?view=zones', view: 'zones' },
+  { icon: ScanLine, label: 'Scanner', href: '/dashboard?view=scan', view: 'scan' },
+  { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard?view=messages', view: 'messages' },
+  { icon: BookOpen, label: 'Recettes', href: '/dashboard?view=recipes', view: 'recipes' },
+  { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard?view=smart-shop', view: 'smart-shop' },
+  { icon: Clock, label: 'Historique', href: '/dashboard?view=interactions', view: 'interactions' },
+  { icon: Tablet, label: 'Tablette', href: '/dashboard?view=display', view: 'display' },
+];
+
+const NAV_ACCOUNT: NavEntry[] = [
   { icon: Grid3X3, label: 'Widgets', href: '/dashboard/widgets' },
-  { icon: Settings, label: 'Paramètres', href: '/dashboard/settings' },
   { icon: User, label: 'Famille', href: '/dashboard/family' },
-] as const;
+  { icon: CreditCard, label: 'Abonnement', href: '/dashboard?view=pricing', view: 'pricing' },
+  { icon: Settings, label: 'Paramètres', href: '/dashboard/settings' },
+];
 
 /* ─── Sub-Navigation (Settings children) ─── */
 const SETTINGS_SUB_ITEMS = [
@@ -102,14 +132,32 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-function getBreadcrumbLabel(pathname: string): string {
-  if (pathname === '/dashboard') return 'Accueil';
+function getBreadcrumbLabel(pathname: string, currentView?: string): string {
   if (pathname.startsWith('/dashboard/widgets')) return 'Widgets';
   if (pathname.startsWith('/dashboard/settings')) return 'Paramètres';
   if (pathname.startsWith('/dashboard/family')) return 'Famille';
   if (pathname.startsWith('/dashboard/admin')) return 'Superadmin';
+  if (pathname === '/dashboard' && currentView && VIEW_LABELS[currentView]) {
+    return VIEW_LABELS[currentView];
+  }
   return 'Accueil';
 }
+
+/* Human labels for the module views (breadcrumb) */
+const VIEW_LABELS: Record<string, string> = {
+  zones: 'Zones & QR',
+  'zone-detail': 'Zones & QR',
+  scan: 'Scanner',
+  messages: 'Mur Familial',
+  recipes: 'Recettes',
+  'smart-shop': 'Smart Shop',
+  interactions: 'Historique',
+  display: 'Tablette',
+  pricing: 'Abonnement',
+  billing: 'Abonnement',
+  settings: 'Paramètres',
+  onboarding: 'Configuration guidée',
+};
 
 /* ─── Theme Toggle Button ─── */
 function ThemeToggle() {
@@ -149,6 +197,98 @@ function ThemeToggle() {
 }
 
 /* ─── Sidebar Navigation ─── */
+function NavEntryLink({
+  item,
+  active,
+  onItemClick,
+}: {
+  item: NavEntry;
+  active: boolean;
+  onItemClick?: () => void;
+}) {
+  const setView = useAppStore((s) => s.setView);
+  const Icon = item.icon;
+
+  return (
+    <Link
+      href={item.href}
+      onClick={() => {
+        // Instant view switch (URL sync happens in /dashboard page effect)
+        if (item.view) setView(item.view as never);
+        else if (item.href === '/dashboard') setView('dashboard');
+        onItemClick?.();
+      }}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
+        active
+          ? 'neon-nav-active'
+          : 'text-[#c9bce4] hover:text-white hover:bg-[rgba(255,255,255,0.07)]'
+      )}
+    >
+      <Icon
+        className={cn(
+          'h-5 w-5 shrink-0 transition-colors duration-200',
+          active ? 'text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.4)]' : 'text-[#9d8ec4]'
+        )}
+      />
+      <span>{item.label}</span>
+      {active && <ChevronRight className="ml-auto h-4 w-4 text-white/90" />}
+    </Link>
+  );
+}
+
+/* Views that belong to the « Zones & QR » nav item */
+const ZONES_GROUP_VIEWS = ['zones', 'zone-detail', 'onboarding'];
+
+function NavSection({
+  title,
+  items,
+  pathname,
+  currentView,
+  onItemClick,
+}: {
+  title: string;
+  items: NavEntry[];
+  pathname: string;
+  currentView: string;
+  onItemClick?: () => void;
+}) {
+  return (
+    <>
+      <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold tracking-[0.22em] text-white/30 uppercase select-none">
+        {title}
+      </p>
+      {items.map((item) => {
+        const [path] = item.href.split('?');
+
+        let active: boolean;
+        if (item.view) {
+          // Module link — driven by the app store view (updated by URL sync + quick actions)
+          active =
+            pathname === '/dashboard' &&
+            (currentView === item.view ||
+              (item.view === 'zones' && ZONES_GROUP_VIEWS.includes(currentView)) ||
+              (item.view === 'messages' && currentView === 'billing'));
+        } else if (path === '/dashboard') {
+          active = pathname === '/dashboard' && currentView === 'dashboard';
+        } else {
+          active = pathname.startsWith(path);
+        }
+
+        return (
+          <NavEntryLink
+            key={item.href}
+            item={item}
+            active={active}
+            onItemClick={onItemClick}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 function SidebarNav({
   pathname,
   onItemClick,
@@ -158,68 +298,60 @@ function SidebarNav({
   onItemClick?: () => void;
   userRole?: string;
 }) {
+  const currentView = useAppStore((s) => s.currentView);
   const showSettingsSubNav = pathname.startsWith('/dashboard/settings');
 
   return (
     <nav className="flex flex-col gap-1 px-3" aria-label="Navigation principale">
-      {/* Section label — style "PROJECTS" de la référence */}
-      <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold tracking-[0.22em] text-white/30 uppercase select-none">
-        Navigation
-      </p>
+      <NavSection
+        title="Navigation"
+        items={NAV_MAIN}
+        pathname={pathname}
+        currentView={currentView}
+        onItemClick={onItemClick}
+      />
 
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const active = isActive(pathname, item.href);
+      {/* ─── Modules de la maison ─── */}
+      <NavSection
+        title="Modules"
+        items={NAV_MODULES}
+        pathname={pathname}
+        currentView={currentView}
+        onItemClick={onItemClick}
+      />
 
-        return (
-          <div key={item.href}>
-            <Link
-              href={item.href}
-              onClick={onItemClick}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
-                active
-                  ? 'neon-nav-active'
-                  : 'text-[#c9bce4] hover:text-white hover:bg-[rgba(255,255,255,0.07)]'
-              )}
-            >
-              <Icon
+      {/* ─── Compte & maison ─── */}
+      <NavSection
+        title="Compte"
+        items={NAV_ACCOUNT}
+        pathname={pathname}
+        currentView={currentView}
+        onItemClick={onItemClick}
+      />
+
+      {/* Settings sub-navigation */}
+      {showSettingsSubNav && (
+        <div className="ml-8 mt-1 flex flex-col gap-0.5 border-l-2 border-white/10 pl-3">
+          {SETTINGS_SUB_ITEMS.map((sub) => {
+            const subActive = pathname === sub.href;
+            return (
+              <Link
+                key={sub.href}
+                href={sub.href}
+                onClick={onItemClick}
                 className={cn(
-                  'h-5 w-5 shrink-0 transition-colors duration-200',
-                  active ? 'text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.4)]' : 'text-[#9d8ec4] group-hover:text-white'
+                  'px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150',
+                  subActive
+                    ? 'text-[#00e5d0] bg-[#00e5d0]/10'
+                    : 'text-[#c9bce4]/70 hover:text-[#00e5d0] hover:bg-[rgba(255,255,255,0.05)]'
                 )}
-              />
-              <span>{item.label}</span>
-              {active && <ChevronRight className="ml-auto h-4 w-4 text-white/90" />}
-            </Link>
-
-            {/* Settings sub-navigation */}
-            {item.href === '/dashboard/settings' && showSettingsSubNav && (
-              <div className="ml-8 mt-1 flex flex-col gap-0.5 border-l-2 border-white/10 pl-3">
-                {SETTINGS_SUB_ITEMS.map((sub) => {
-                  const subActive = pathname === sub.href;
-                  return (
-                    <Link
-                      key={sub.href}
-                      href={sub.href}
-                      onClick={onItemClick}
-                      className={cn(
-                        'px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150',
-                        subActive
-                          ? 'text-[#00e5d0] bg-[#00e5d0]/10'
-                          : 'text-[#c9bce4]/70 hover:text-[#00e5d0] hover:bg-[rgba(255,255,255,0.05)]'
-                      )}
-                    >
-                      {sub.label}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })}
+              >
+                {sub.label}
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       {/* Admin — only for superadmin */}
       {userRole === 'superadmin' && (
@@ -365,6 +497,7 @@ export function DashboardClientShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const initials = getInitials(userName);
   const { setAuth, isAuthenticated } = useAuthStore();
+  const currentView = useAppStore((s) => s.currentView);
 
   // Neon dashboard opens in dark mode by default (like the reference design),
   // unless the visitor already chose an explicit theme.
@@ -393,7 +526,7 @@ export function DashboardClientShell({
     }
   }, []); // Set server-side auth on mount
 
-  const breadcrumbLabel = getBreadcrumbLabel(pathname);
+  const breadcrumbLabel = getBreadcrumbLabel(pathname, currentView);
 
   return (
     <TemplateProvider initialSlug={initialTemplateSlug}>
