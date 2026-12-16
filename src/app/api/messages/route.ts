@@ -74,7 +74,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { content, type } = parsed.data;
+    const { content, type, zoneId } = parsed.data;
+
+    // La zone doit appartenir au foyer (post-it épinglé à une pièce)
+    let validZoneId: string | null = null;
+    if (zoneId) {
+      const zone = await db.zone.findFirst({
+        where: { id: zoneId, householdId: householdId! },
+        select: { id: true },
+      });
+      if (zone) validZoneId = zone.id;
+    }
 
     const message = await db.message.create({
       data: {
@@ -82,6 +92,7 @@ export async function POST(request: NextRequest) {
         senderId: user.id,
         content,
         type: type || "note",
+        zoneId: validZoneId,
       },
       include: {
         sender: {

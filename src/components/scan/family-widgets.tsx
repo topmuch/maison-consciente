@@ -1,0 +1,917 @@
+'use client';
+
+/* ═══════════════════════════════════════════════════════════════
+   FAMILY SCAN WIDGETS — Portail familial pour les pages de scan
+   Widgets modulaires affichés selon la config de chaque zone :
+   - MessagesCard    : Mur Familial + "Laisser un message"
+   - PostItsCard     : Post-its épinglés à la zone
+   - CoursesCard     : Liste de courses (cocher, ajouter)
+   - VaultCard       : Coffre-fort public — infos copiables sans mot de passe
+   - RecipesCard     : Recettes du foyer (dépliables)
+   - AmbianceCard    : Ambiances sonores jouables
+   - MediaCard       : Multimédia (URL YouTube configurée dans le dashboard)
+   - SosCard         : Contacts famille / services + appel direct
+   - WeatherCard     : Météo temps réel + astuce
+   ═══════════════════════════════════════════════════════════════ */
+
+import { useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Droplets,
+  KeyRound,
+  ListChecks,
+  MessageSquare,
+  Music,
+  Play,
+  Plus,
+  Send,
+  Smartphone,
+  StickyNote,
+  Wind,
+  ChefHat,
+  Utensils,
+  Wifi,
+  Clapperboard,
+  Phone,
+  Siren,
+  Clock,
+  X,
+} from 'lucide-react';
+
+/* ── Types partagés avec l'API /api/scan ── */
+export interface FamilyMessage {
+  id: string;
+  content: string;
+  type: string;
+  createdAt: string;
+  sender?: { name?: string | null; avatar?: string | null } | null;
+}
+
+export interface ShoppingItem {
+  id: string;
+  productName: string;
+  quantity: number;
+  unit: string;
+  isChecked: boolean;
+  category?: string | null;
+}
+
+export interface ShoppingListData {
+  id: string;
+  name: string;
+  storeName?: string | null;
+  items: ShoppingItem[];
+}
+
+export interface PublicSecret {
+  id: string;
+  title: string;
+  username?: string | null;
+  password: string;
+  type: string;
+}
+
+export interface RecipeData {
+  id: string;
+  title: string;
+  description: string;
+  prepTimeMin: number;
+  imageUrl?: string | null;
+  ingredients: string[];
+  steps: string[];
+}
+
+export interface SoundscapeData {
+  id: string;
+  title: string;
+  category: string;
+  sourceType: string;
+  url: string;
+}
+
+export interface ContactData {
+  id: string;
+  name: string;
+  phone: string;
+  type: string;
+}
+
+export interface WeatherData {
+  temperature: number;
+  condition: string;
+  icon: string;
+  humidity: number;
+  windSpeed: number;
+}
+
+export interface MediaData {
+  youtubeUrl: string | null;
+  youtubeLabel: string | null;
+}
+
+/* ── Carte coquille commune ── */
+function Shell({
+  label,
+  icon: Icon,
+  accent,
+  children,
+  delay = 0,
+}: {
+  label: string;
+  icon: React.ElementType;
+  accent: string;
+  children: React.ReactNode;
+  delay?: number;
+}) {
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, duration: 0.45 }}
+      className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <Icon className="h-4 w-4" style={{ color: accent }} />
+        <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">
+          {label}
+        </p>
+      </div>
+      {children}
+    </motion.section>
+  );
+}
+
+/* ── Composer message / post-it ── */
+function MessageComposer({
+  zoneSlug,
+  pinned,
+  accent,
+  placeholder,
+  onPosted,
+}: {
+  zoneSlug: string;
+  pinned: boolean;
+  accent: string;
+  placeholder: string;
+  onPosted: (content: string) => void;
+}) {
+  const [value, setValue] = useState('');
+  const [sending, setSending] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const send = async () => {
+    const content = value.trim();
+    if (!content || sending) return;
+    setSending(true);
+    try {
+      const res = await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'post-message',
+          zoneSlug,
+          content,
+          pinned,
+        }),
+      });
+      if (res.ok) {
+        setValue('');
+        setDone(true);
+        onPosted(content);
+        setTimeout(() => setDone(false), 2500);
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-end gap-2">
+        <textarea
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={placeholder}
+          rows={2}
+          maxLength={1000}
+          className="flex-1 resize-none rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-white/25 focus:outline-none"
+        />
+        <button
+          onClick={send}
+          disabled={sending || !value.trim()}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform hover:scale-105 disabled:opacity-40"
+          style={{ background: `${accent}26`, color: accent }}
+          aria-label="Envoyer le message"
+        >
+          <Send className="h-4 w-4" />
+        </button>
+      </div>
+      {done && (
+        <p className="mt-2 flex items-center gap-1.5 text-xs" style={{ color: accent }}>
+          <CheckCircle2 className="h-3.5 w-3.5" /> Envoyé à la famille
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ── Mur Familial ── */
+export function MessagesCard({
+  accent,
+  zoneSlug,
+  messages,
+  delay,
+}: {
+  accent: string;
+  zoneSlug: string;
+  messages: FamilyMessage[];
+  delay?: number;
+}) {
+  const [local, setLocal] = useState(messages);
+
+  const timeAgo = (iso: string) => {
+    const diff = Date.now() - new Date(iso).getTime();
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return "à l'instant";
+    if (min < 60) return `il y a ${min} min`;
+    const h = Math.floor(min / 60);
+    if (h < 24) return `il y a ${h} h`;
+    return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  };
+
+  return (
+    <Shell label="Mur Familial" icon={MessageSquare} accent={accent} delay={delay}>
+      <div className="space-y-2">
+        {local.length > 0 ? (
+          local.map((m) => (
+            <div
+              key={m.id}
+              className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-2.5"
+            >
+              <div className="mb-0.5 flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold" style={{ color: accent }}>
+                  {m.sender?.name || 'Un membre de la famille'}
+                </p>
+                <p className="shrink-0 text-[10px] text-white/35">{timeAgo(m.createdAt)}</p>
+              </div>
+              <p className="text-sm leading-relaxed text-white/85">{m.content}</p>
+            </div>
+          ))
+        ) : (
+          <p className="py-2 text-sm text-white/40">Aucun message pour le moment.</p>
+        )}
+      </div>
+      <MessageComposer
+        zoneSlug={zoneSlug}
+        pinned={false}
+        accent={accent}
+        placeholder="Laisser un message à la famille… (ex: Je rentre dans 30 min)"
+        onPosted={(content) =>
+          setLocal((prev) => [
+            {
+              id: `local-${Date.now()}`,
+              content,
+              type: 'note',
+              createdAt: new Date().toISOString(),
+              sender: { name: 'Vous', avatar: null },
+            },
+            ...prev,
+          ])
+        }
+      />
+    </Shell>
+  );
+}
+
+/* ── Post-its de la zone ── */
+export function PostItsCard({
+  accent,
+  zoneSlug,
+  postIts,
+  delay,
+}: {
+  accent: string;
+  zoneSlug: string;
+  postIts: FamilyMessage[];
+  delay?: number;
+}) {
+  const [local, setLocal] = useState(postIts);
+
+  const noteColors = ['#fde68a', '#fca5a5', '#a7f3d0', '#bfdbfe'];
+
+  return (
+    <Shell label="Post-its de la pièce" icon={StickyNote} accent={accent} delay={delay}>
+      {local.length > 0 ? (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {local.map((p, i) => (
+            <div
+              key={p.id}
+              className="rounded-lg px-3.5 py-3 shadow-lg"
+              style={{
+                background: noteColors[i % noteColors.length],
+                transform: `rotate(${i % 2 === 0 ? -0.6 : 0.8}deg)`,
+              }}
+            >
+              <p className="text-[13px] font-medium leading-snug text-slate-800">
+                {p.content}
+              </p>
+              <p className="mt-1 text-[10px] text-slate-500">
+                {new Date(p.createdAt).toLocaleDateString('fr-FR', {
+                  day: 'numeric',
+                  month: 'short',
+                })}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="py-2 text-sm text-white/40">Aucun post-it épinglé ici.</p>
+      )}
+      <MessageComposer
+        zoneSlug={zoneSlug}
+        pinned={true}
+        accent={accent}
+        placeholder="Épingler un post-it dans cette pièce…"
+        onPosted={(content) =>
+          setLocal((prev) => [
+            {
+              id: `local-${Date.now()}`,
+              content,
+              type: 'note',
+              createdAt: new Date().toISOString(),
+              sender: { name: 'Vous', avatar: null },
+            },
+            ...prev,
+          ])
+        }
+      />
+    </Shell>
+  );
+}
+
+/* ── Liste de courses ── */
+export function CoursesCard({
+  accent,
+  zoneSlug,
+  list,
+  delay,
+}: {
+  accent: string;
+  zoneSlug: string;
+  list: ShoppingListData | null;
+  delay?: number;
+}) {
+  const [items, setItems] = useState<ShoppingItem[]>(list?.items || []);
+  const [newValue, setNewValue] = useState('');
+  const [adding, setAdding] = useState(false);
+
+  const toggle = async (id: string) => {
+    setItems((prev) =>
+      prev.map((it) => (it.id === id ? { ...it, isChecked: !it.isChecked } : it))
+    );
+    try {
+      await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'toggle-list-item', itemId: id }),
+      });
+    } catch {
+      // revert silencieux — l'état se resynchronise au prochain scan
+    }
+  };
+
+  const addItem = async () => {
+    const productName = newValue.trim();
+    if (!productName || adding) return;
+    setAdding(true);
+    try {
+      const res = await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'add-list-item', zoneSlug, productName }),
+      });
+      const data = await res.json();
+      if (data.success && data.item) {
+        setItems((prev) => [...prev, data.item]);
+        setNewValue('');
+      }
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const remaining = items.filter((i) => !i.isChecked).length;
+
+  return (
+    <Shell label="Liste de Courses" icon={ListChecks} accent={accent} delay={delay}>
+      {list && (
+        <p className="mb-2.5 text-xs text-white/45">
+          {list.name}
+          {list.storeName ? ` · ${list.storeName}` : ''} · {remaining} article
+          {remaining > 1 ? 's' : ''} à acheter
+        </p>
+      )}
+      <div className="space-y-1.5">
+        {items.length > 0 ? (
+          items.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => toggle(item.id)}
+              className="flex w-full items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.06]"
+            >
+              <span
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors"
+                style={{
+                  borderColor: item.isChecked ? accent : 'rgba(255,255,255,0.25)',
+                  background: item.isChecked ? `${accent}30` : 'transparent',
+                }}
+              >
+                {item.isChecked && <Check className="h-3.5 w-3.5" style={{ color: accent }} />}
+              </span>
+              <span
+                className={`flex-1 text-sm ${item.isChecked ? 'text-white/35 line-through' : 'text-white/85'}`}
+              >
+                {item.productName}
+              </span>
+              <span className="shrink-0 text-xs text-white/40">
+                {item.quantity} {item.unit}
+              </span>
+            </button>
+          ))
+        ) : (
+          <p className="py-2 text-sm text-white/40">Liste vide — ajoutez ce qu'il manque.</p>
+        )}
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <input
+          value={newValue}
+          onChange={(e) => setNewValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') addItem();
+          }}
+          placeholder="Ajouter un article…"
+          maxLength={120}
+          className="flex-1 rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-white/25 focus:outline-none"
+        />
+        <button
+          onClick={addItem}
+          disabled={adding || !newValue.trim()}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform hover:scale-105 disabled:opacity-40"
+          style={{ background: `${accent}26`, color: accent }}
+          aria-label="Ajouter l'article"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+    </Shell>
+  );
+}
+
+/* ── Coffre-fort public — infos copiables sans mot de passe ── */
+export function VaultCard({
+  accent,
+  secrets,
+  delay,
+}: {
+  accent: string;
+  secrets: PublicSecret[];
+  delay?: number;
+}) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const copy = async (secret: PublicSecret, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedId(secret.id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const iconFor = (type: string) =>
+    type === 'wifi' ? Wifi : type === 'streaming' ? Clapperboard : KeyRound;
+
+  return (
+    <Shell label="Coffre-fort — infos utiles" icon={KeyRound} accent={accent} delay={delay}>
+      <div className="space-y-2">
+        {secrets.length > 0 ? (
+          secrets.map((s) => {
+            const Icon = iconFor(s.type);
+            return (
+              <div
+                key={s.id}
+                className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                    style={{ background: `${accent}1f` }}
+                  >
+                    <Icon className="h-4 w-4" style={{ color: accent }} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-white">{s.title}</p>
+                    <p className="truncate font-mono text-xs text-white/60">
+                      {s.username ? `${s.username} · ` : ''}
+                      {s.password}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => copy(s, s.password)}
+                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-transform hover:scale-105"
+                    style={{ background: `${accent}26`, color: accent }}
+                    aria-label={`Copier ${s.title}`}
+                  >
+                    {copiedId === s.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" /> Copié !
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> Copier
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        ) : (
+          <p className="py-2 text-sm text-white/40">
+            Aucune info partagée. Ajoutez des infos dans le Coffre-fort et marquez-les « publiques ».
+          </p>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+/* ── Recettes du foyer ── */
+export function RecipesCard({
+  accent,
+  recipes,
+  delay,
+}: {
+  accent: string;
+  recipes: RecipeData[];
+  delay?: number;
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  return (
+    <Shell label="Recettes du foyer" icon={ChefHat} accent={accent} delay={delay}>
+      <div className="space-y-2">
+        {recipes.length > 0 ? (
+          recipes.map((r) => {
+            const open = openId === r.id;
+            return (
+              <div
+                key={r.id}
+                className="overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.03]"
+              >
+                <button
+                  onClick={() => setOpenId(open ? null : r.id)}
+                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-white/[0.04]"
+                >
+                  {r.imageUrl ? (
+                    <img
+                      src={r.imageUrl}
+                      alt={r.title}
+                      className="h-11 w-11 shrink-0 rounded-lg object-cover"
+                    />
+                  ) : (
+                    <span
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
+                      style={{ background: `${accent}1f` }}
+                    >
+                      <Utensils className="h-5 w-5" style={{ color: accent }} />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-white">{r.title}</p>
+                    <p className="flex items-center gap-1 text-xs text-white/45">
+                      <Clock className="h-3 w-3" />
+                      {r.prepTimeMin ? `${r.prepTimeMin} min` : 'Recette maison'}
+                    </p>
+                  </div>
+                  {open ? (
+                    <X className="h-4 w-4 shrink-0 text-white/40" />
+                  ) : (
+                    <Plus className="h-4 w-4 shrink-0 text-white/40" />
+                  )}
+                </button>
+                {open && (
+                  <div className="border-t border-white/[0.06] px-3.5 py-3">
+                    {r.description && (
+                      <p className="mb-3 text-xs leading-relaxed text-white/60">{r.description}</p>
+                    )}
+                    {r.ingredients.length > 0 && (
+                      <div className="mb-3">
+                        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-white/40">
+                          Ingrédients
+                        </p>
+                        <ul className="space-y-1">
+                          {r.ingredients.map((ing, i) => (
+                            <li key={i} className="text-xs text-white/75">
+                              • {ing}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {r.steps.length > 0 && (
+                      <div>
+                        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-white/40">
+                          Préparation
+                        </p>
+                        <ol className="space-y-1.5">
+                          {r.steps.map((st, i) => (
+                            <li key={i} className="flex gap-2 text-xs leading-relaxed text-white/75">
+                              <span
+                                className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold"
+                                style={{ background: `${accent}30`, color: accent }}
+                              >
+                                {i + 1}
+                              </span>
+                              {st}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        ) : (
+          <p className="py-2 text-sm text-white/40">
+            Aucune recette — ajoutez-en dans le dashboard.
+          </p>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+/* ── Ambiances sonores ── */
+export function AmbianceCard({
+  accent,
+  soundscapes,
+  delay,
+}: {
+  accent: string;
+  soundscapes: SoundscapeData[];
+  delay?: number;
+}) {
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const getAudio = (): HTMLAudioElement | null => {
+    if (typeof Audio === 'undefined') return null;
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+      audioRef.current.loop = true;
+      audioRef.current.volume = 0.7;
+    }
+    return audioRef.current;
+  };
+
+  const play = (s: SoundscapeData) => {
+    const audio = getAudio();
+    if (!audio) return;
+    if (playingId === s.id) {
+      audio.pause();
+      setPlayingId(null);
+      return;
+    }
+    audio.pause();
+    audio.src = s.url;
+    audio.play()
+      .then(() => setPlayingId(s.id))
+      .catch(() => setPlayingId(null));
+  };
+
+  return (
+    <Shell label="Ambiance sonore" icon={Music} accent={accent} delay={delay}>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {soundscapes.length > 0 ? (
+          soundscapes.map((s) => {
+            const playing = playingId === s.id;
+            const hasUrl = s.url && s.url !== '';
+            return (
+              <button
+                key={s.id}
+                onClick={() => hasUrl && play(s)}
+                disabled={!hasUrl}
+                className="flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors disabled:opacity-40"
+                style={{
+                  borderColor: playing ? `${accent}55` : 'rgba(255,255,255,0.06)',
+                  background: playing ? `${accent}14` : 'rgba(255,255,255,0.03)',
+                }}
+              >
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                  style={{ background: `${accent}1f` }}
+                >
+                  {playing ? (
+                    <span className="flex h-3 items-end gap-[2px]">
+                      <span className="h-[60%] w-[3px] animate-pulse bg-current" style={{ color: accent }} />
+                      <span className="h-full w-[3px] animate-pulse bg-current" style={{ color: accent, animationDelay: '0.2s' }} />
+                      <span className="h-[40%] w-[3px] animate-pulse bg-current" style={{ color: accent, animationDelay: '0.4s' }} />
+                    </span>
+                  ) : (
+                    <Play className="h-3.5 w-3.5" style={{ color: accent }} />
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-white">{s.title}</p>
+                  <p className="text-[10px] capitalize text-white/40">{s.category}</p>
+                </div>
+              </button>
+            );
+          })
+        ) : (
+          <p className="py-2 text-sm text-white/40 sm:col-span-2">
+            Aucune ambiance — ajoutez-en dans le dashboard.
+          </p>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+/* ── Multimédia (YouTube configuré dans le dashboard) ── */
+function toEmbedUrl(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    if (url.hostname.includes('youtube.com')) {
+      const v = url.searchParams.get('v');
+      if (v) return `https://www.youtube-nocookie.com/embed/${v}?rel=0`;
+      if (url.pathname.startsWith('/shorts/'))
+        return `https://www.youtube-nocookie.com/embed${url.pathname.replace('/shorts', '')}?rel=0`;
+      return null;
+    }
+    if (url.hostname === 'youtu.be') {
+      return `https://www.youtube-nocookie.com/embed${url.pathname}?rel=0`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function MediaCard({
+  accent,
+  media,
+  delay,
+}: {
+  accent: string;
+  media: MediaData;
+  delay?: number;
+}) {
+  const embed = media.youtubeUrl ? toEmbedUrl(media.youtubeUrl) : null;
+
+  return (
+    <Shell label="Multimédia" icon={Clapperboard} accent={accent} delay={delay}>
+      {embed ? (
+        <>
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08]">
+            <iframe
+              src={embed}
+              title={media.youtubeLabel || 'Vidéo de la maison'}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              className="aspect-video w-full"
+            />
+          </div>
+          {media.youtubeLabel && (
+            <p className="mt-2 text-sm font-medium text-white/85">{media.youtubeLabel}</p>
+          )}
+        </>
+      ) : (
+        <p className="py-2 text-sm text-white/40">
+          Configurez une URL YouTube dans le dashboard pour l'afficher ici.
+        </p>
+      )}
+    </Shell>
+  );
+}
+
+/* ── SOS / Contacts ── */
+export function SosCard({
+  accent,
+  contacts,
+  delay,
+}: {
+  accent: string;
+  contacts: ContactData[];
+  delay?: number;
+}) {
+  return (
+    <Shell label="Urgence & Famille" icon={Siren} accent={accent} delay={delay}>
+      <div className="space-y-2">
+        {contacts.length > 0 ? (
+          contacts.map((c) => (
+            <a
+              key={c.id}
+              href={`tel:${c.phone.replace(/\s/g, '')}`}
+              className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3 transition-colors hover:bg-white/[0.06]"
+            >
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                style={{
+                  background: c.type === 'family' ? `${accent}1f` : 'rgba(255,107,74,0.15)',
+                }}
+              >
+                {c.type === 'family' ? (
+                  <Smartphone className="h-4 w-4" style={{ color: accent }} />
+                ) : (
+                  <Phone className="h-4 w-4 text-[#ff6b4a]" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-white">{c.name}</p>
+                <p className="text-xs text-white/45">{c.phone}</p>
+              </div>
+              <Phone className="h-4 w-4 shrink-0 text-white/30" />
+            </a>
+          ))
+        ) : (
+          <p className="py-2 text-sm text-white/40">
+            Aucun contact — ajoutez-en dans le dashboard.
+          </p>
+        )}
+        <a
+          href="tel:112"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ff6b4a]/20 text-sm font-bold text-[#ff8a6b] transition-transform hover:scale-[1.01]"
+        >
+          <Siren className="h-4 w-4" />
+          Urgences — 112
+        </a>
+      </div>
+    </Shell>
+  );
+}
+
+/* ── Météo ── */
+export function WeatherCard({
+  accent,
+  weather,
+  delay,
+}: {
+  accent: string;
+  weather: WeatherData;
+  delay?: number;
+}) {
+  if (weather.condition === 'N/A') return null;
+
+  const tip =
+    weather.temperature <= 6
+      ? 'Bien vous couvrir en sortant 🧣'
+      : weather.temperature >= 28
+        ? 'Pensez à bien vous hydrater 💧'
+        : weather.windSpeed >= 35
+          ? 'Vent fort dehors — prudence 🌬️'
+          : null;
+
+  return (
+    <Shell label="Météo" icon={Droplets} accent={accent} delay={delay}>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="text-3xl">{weather.icon}</span>
+          <div>
+            <p className="text-xl font-bold text-white">
+              {Math.round(weather.temperature)}°C
+            </p>
+            <p className="text-xs text-white/55">{weather.condition}</p>
+          </div>
+        </div>
+        <div className="flex flex-col items-end gap-1 text-xs text-white/50">
+          <span className="inline-flex items-center gap-1.5">
+            <Droplets className="h-3.5 w-3.5" />
+            {weather.humidity}%
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Wind className="h-3.5 w-3.5" />
+            {Math.round(weather.windSpeed)} km/h
+          </span>
+        </div>
+      </div>
+      {tip && (
+        <p className="mt-3 border-t border-white/[0.06] pt-3 text-center text-xs text-white/55">
+          {tip}
+        </p>
+      )}
+    </Shell>
+  );
+}

@@ -17,25 +17,43 @@ import {
   Gamepad2,
   Flower2,
   Coffee,
-  Droplets,
-  Wind,
-  ChefHat,
-  Music,
-  NotebookPen,
   Sparkles,
   Loader2,
   AlertCircle,
   Home,
   RefreshCw,
 } from 'lucide-react';
+import {
+  MessagesCard,
+  PostItsCard,
+  CoursesCard,
+  VaultCard,
+  RecipesCard,
+  AmbianceCard,
+  MediaCard,
+  SosCard,
+  WeatherCard,
+  type FamilyMessage,
+  type ShoppingListData,
+  type PublicSecret,
+  type RecipeData,
+  type SoundscapeData,
+  type ContactData,
+  type WeatherData,
+  type MediaData,
+} from '@/components/scan/family-widgets';
 
 /* ═══════════════════════════════════════════════════════════════
    PAGE SCAN QR — /scan/[slug]
 
-   Destination publique de chaque QR code imprimé dans la maison.
-   - Fonctionne sans compte (scan anonyme)
-   - Affiche la suggestion contextuelle (Moteur de Conscience)
-   - Design néon cohérent avec le dashboard
+   PORTAIL FAMILIAL : chaque QR collé dans la maison ouvre la
+   page de sa pièce, avec les infos de la famille sans compte :
+   - Mur Familial + messages, post-its de la pièce
+   - Liste de courses (cocher / ajouter)
+   - Coffre-fort public — Wi-Fi, codes… copiables sans mot de passe
+   - Recettes du foyer, ambiances sonores, multimédia (YouTube)
+   - Contacts famille & services + SOS
+   - Météo + suggestion contextuelle (Moteur de Conscience)
    ═══════════════════════════════════════════════════════════════ */
 
 const ZONE_ICONS: Record<string, React.ElementType> = {
@@ -74,6 +92,8 @@ interface ScanResult {
   displayInfo?: {
     message: string | null;
   };
+  widgets: string[];
+  media: MediaData;
   suggestion: {
     title: string;
     message: string;
@@ -83,27 +103,15 @@ interface ScanResult {
     greeting?: string;
     suggestion?: string;
     suggestionIcon?: string;
-    recipe?: {
-      id?: string;
-      title: string;
-      description?: string;
-      prepTimeMin?: number | null;
-      imageUrl?: string | null;
-    } | null;
-    soundscape?: {
-      id: string;
-      title: string;
-      category: string;
-      url?: string | null;
-    } | null;
   };
-  weather: {
-    temperature: number;
-    condition: string;
-    icon: string;
-    humidity: number;
-    windSpeed: number;
-  };
+  familyMessages: FamilyMessage[];
+  zonePostIts: FamilyMessage[];
+  shoppingList: ShoppingListData | null;
+  publicSecrets: PublicSecret[];
+  recipes: RecipeData[];
+  soundscapes: SoundscapeData[];
+  emergencyContacts: ContactData[];
+  weather: WeatherData;
   context: { hour: number; weekday: string };
 }
 
@@ -116,9 +124,9 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
   const { slug } = use(params);
   const [state, setState] = useState<ScanState>({ status: 'loading' });
   const [hour, setHour] = useState<number | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const retryScan = async () => {
-    setState({ status: 'loading' });
+  const fetchScanData = async (): Promise<ScanResult | { error: string }> => {
     try {
       const res = await fetch('/api/scan', {
         method: 'POST',
@@ -127,55 +135,46 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setState({
-          status: 'error',
-          message:
+        return {
+          error:
             data?.error === 'QR code non reconnu'
               ? "Ce QR code n'est pas reconnu par la maison."
               : data?.error || 'Une erreur est survenue lors du scan.',
-        });
-        return;
+        };
       }
-      setHour(new Date().getHours());
-      setState({ status: 'success', data });
+      return data as ScanResult;
     } catch {
-      setState({ status: 'error', message: 'Connexion impossible. Vérifiez votre réseau.' });
+      return { error: 'Connexion impossible. Vérifiez votre réseau.' };
     }
   };
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      try {
-        const res = await fetch('/api/scan', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug: decodeURIComponent(slug) }),
-        });
-        const data = await res.json();
-        if (cancelled) return;
-        if (!res.ok || !data.success) {
-          setState({
-            status: 'error',
-            message:
-              data?.error === 'QR code non reconnu'
-                ? "Ce QR code n'est pas reconnu par la maison."
-                : data?.error || 'Une erreur est survenue lors du scan.',
-          });
-          return;
-        }
-        setHour(new Date().getHours());
-        setState({ status: 'success', data });
-      } catch {
-        if (!cancelled) {
-          setState({ status: 'error', message: 'Connexion impossible. Vérifiez votre réseau.' });
-        }
+      const result = await fetchScanData();
+      if (cancelled) return;
+      if ('error' in result) {
+        setState({ status: 'error', message: result.error });
+        return;
       }
+      setHour(new Date().getHours());
+      setState({ status: 'success', data: result });
     })();
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, refreshKey]);
+
+  const retryScan = async () => {
+    setState({ status: 'loading' });
+    const result = await fetchScanData();
+    if ('error' in result) {
+      setState({ status: 'error', message: result.error });
+      return;
+    }
+    setHour(new Date().getHours());
+    setState({ status: 'success', data: result });
+  };
 
   const accent =
     state.status === 'success'
@@ -199,20 +198,67 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
       : 'Bonjour';
 
   const full = state.status === 'success' ? state.data.fullSuggestion : null;
-  const weatherTip =
-    state.status === 'success' && state.data.weather && state.data.weather.condition !== 'N/A'
-      ? state.data.weather.temperature <= 6
-        ? 'Bien vous couvrir en sortant 🧣'
-        : state.data.weather.temperature >= 28
-          ? 'Pensez à bien vous hydrater 💧'
-          : state.data.weather.windSpeed >= 35
-            ? 'Vent fort dehors — prudence 🌬️'
-            : null
-      : null;
+
+  /* ── Rendu d'un widget selon sa clé ── */
+  const renderWidget = (key: string, i: number) => {
+    if (state.status !== 'success') return null;
+    const d = state.data;
+    const zoneSlug = decodeURIComponent(slug);
+    switch (key) {
+      case 'weather':
+        return <WeatherCard key={key} accent={accent} weather={d.weather} delay={0.12 + i * 0.05} />;
+      case 'messages':
+        return (
+          <MessagesCard
+            key={key}
+            accent={accent}
+            zoneSlug={zoneSlug}
+            messages={d.familyMessages}
+            delay={0.12 + i * 0.05}
+          />
+        );
+      case 'postits':
+        return (
+          <PostItsCard
+            key={key}
+            accent={accent}
+            zoneSlug={zoneSlug}
+            postIts={d.zonePostIts}
+            delay={0.12 + i * 0.05}
+          />
+        );
+      case 'courses':
+        return (
+          <CoursesCard
+            key={key}
+            accent={accent}
+            zoneSlug={zoneSlug}
+            list={d.shoppingList}
+            delay={0.12 + i * 0.05}
+          />
+        );
+      case 'vault':
+        return <VaultCard key={key} accent={accent} secrets={d.publicSecrets} delay={0.12 + i * 0.05} />;
+      case 'recipes':
+        return <RecipesCard key={key} accent={accent} recipes={d.recipes} delay={0.12 + i * 0.05} />;
+      case 'ambiance':
+        return (
+          <AmbianceCard key={key} accent={accent} soundscapes={d.soundscapes} delay={0.12 + i * 0.05} />
+        );
+      case 'media':
+        return <MediaCard key={key} accent={accent} media={d.media} delay={0.12 + i * 0.05} />;
+      case 'sos':
+        return (
+          <SosCard key={key} accent={accent} contacts={d.emergencyContacts} delay={0.12 + i * 0.05} />
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
     <div
-      className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6"
+      className="min-h-screen flex flex-col items-center justify-start p-4 py-8 sm:p-6"
       style={{
         background:
           'radial-gradient(1200px 800px at 50% -10%, rgba(139,92,246,0.25), transparent 60%), radial-gradient(900px 600px at 90% 110%, rgba(255,107,74,0.18), transparent 55%), linear-gradient(180deg, #14101f 0%, #1a1330 45%, #120e1c 100%)',
@@ -223,10 +269,10 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
         initial={{ opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="flex items-center gap-2 mb-8"
+        className="mb-6 flex items-center gap-2"
       >
         <Sparkles className="h-5 w-5" style={{ color: '#00e5d0', filter: 'drop-shadow(0 0 8px rgba(0,229,208,0.6))' }} />
-        <span className="text-sm font-bold tracking-[0.3em] text-white/90 uppercase">Maellis</span>
+        <span className="text-sm font-bold uppercase tracking-[0.3em] text-white/90">Maellis</span>
       </motion.header>
 
       <AnimatePresence mode="wait">
@@ -241,11 +287,11 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
           >
             <div className="relative">
               <div
-                className="h-20 w-20 rounded-3xl border animate-pulse"
+                className="h-20 w-20 animate-pulse rounded-3xl border"
                 style={{ borderColor: `${accent}55`, background: `${accent}11` }}
               />
               <Loader2
-                className="h-8 w-8 absolute inset-0 m-auto animate-spin"
+                className="absolute inset-0 m-auto h-8 w-8 animate-spin"
                 style={{ color: accent }}
               />
             </div>
@@ -269,7 +315,7 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
             <p className="mb-6 text-sm leading-relaxed text-white/60">{state.message}</p>
             <div className="flex flex-col gap-2.5">
               <button
-                onClick={() => retryScan()}
+                onClick={retryScan}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#ff6b4a]/15 text-sm font-semibold text-[#ff8a6b] transition-colors hover:bg-[#ff6b4a]/25"
               >
                 <RefreshCw className="h-4 w-4" />
@@ -286,7 +332,7 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
           </motion.div>
         )}
 
-        {/* ─── SUCCESS ─── */}
+        {/* ─── SUCCESS — PORTAIL FAMILIAL ─── */}
         {state.status === 'success' && (
           <motion.div
             key="success"
@@ -297,18 +343,18 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
             className="w-full max-w-md"
           >
             {/* Zone hero */}
-            <div className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-7 text-center backdrop-blur-xl">
+            <div className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-6 text-center backdrop-blur-xl">
               <motion.div
                 initial={{ scale: 0.6, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ type: 'spring', stiffness: 220, damping: 18, delay: 0.1 }}
-                className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-3xl"
+                className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-3xl"
                 style={{
                   background: `${accent}1a`,
                   boxShadow: `0 0 32px ${accent}40, inset 0 0 18px ${accent}22`,
                 }}
               >
-                <ZoneIcon className="h-9 w-9" style={{ color: accent }} />
+                <ZoneIcon className="h-7 w-7" style={{ color: accent }} />
               </motion.div>
 
               <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.25em] text-white/40">
@@ -317,14 +363,14 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
               <h1 className="text-3xl font-bold text-white" style={{ textShadow: `0 0 24px ${accent}55` }}>
                 {state.data.zone.name}
               </h1>
-              <p className="mt-2 text-sm text-white/55">
-                {greeting} — vous êtes dans cette zone
+              <p className="mt-1.5 text-sm text-white/55">
+                {greeting}
+                {full?.greeting ? ` — ${full.greeting}` : ' — bienvenue'}
               </p>
               <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs text-white/60">
                 <MapPin className="h-3 w-3" style={{ color: accent }} />
-                {state.data.zone.interactionCount} interaction
-                {state.data.zone.interactionCount > 1 ? 's' : ''} enregistrée
-                {state.data.zone.interactionCount > 1 ? 's' : ''}
+                {state.data.zone.interactionCount} scan
+                {state.data.zone.interactionCount > 1 ? 's' : ''} dans cette pièce
               </p>
             </div>
 
@@ -334,195 +380,58 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2, duration: 0.45 }}
-                className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
+                className="mb-4 rounded-3xl border p-5"
+                style={{ borderColor: `${accent}33`, background: `${accent}0d` }}
               >
-                <div className="mb-2.5 flex items-center gap-2">
-                  <MapPin className="h-4 w-4" style={{ color: accent }} />
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">
-                    Infos de cette zone
-                  </p>
-                </div>
+                <p
+                  className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em]"
+                  style={{ color: accent }}
+                >
+                  Infos de cette zone
+                </p>
                 <p className="whitespace-pre-line text-sm leading-relaxed text-white/85">
                   {state.data.displayInfo.message}
                 </p>
               </motion.div>
             )}
 
+            {/* ── Widgets famille (config par zone, défauts selon la pièce) ── */}
+            {(state.data.widgets || []).map((w, i) => renderWidget(w, i))}
+
             {/* Suggestion contextuelle */}
-            <motion.div
+            <motion.section
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.25, duration: 0.45 }}
-              className="mb-4 rounded-3xl border p-6"
-              style={{ borderColor: `${accent}33`, background: `${accent}0d` }}
+              transition={{ delay: 0.4, duration: 0.45 }}
+              className="mb-4 rounded-3xl border p-5"
+              style={{ borderColor: `${accent}2a`, background: `${accent}09` }}
             >
               <p
                 className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.22em]"
                 style={{ color: accent }}
               >
-                Conscience
+                Maellis vous suggère
               </p>
-              <h2 className="mb-2 text-lg font-semibold text-white">
+              <h2 className="mb-1.5 text-base font-semibold text-white">
                 {state.data.suggestion.title}
               </h2>
-              <p className="text-sm leading-relaxed text-white/70">
+              <p className="text-sm leading-relaxed text-white/65">
                 {state.data.suggestion.message}
               </p>
-
-              {/* Astuce contextuelle du moteur (fullSuggestion.suggestion) */}
               {full?.suggestion && (
-                <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-white/[0.05] p-3">
+                <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-white/[0.05] p-3">
                   <span className="text-lg leading-none">{full.suggestionIcon || '✨'}</span>
-                  <p className="text-xs leading-relaxed text-white/65">{full.suggestion}</p>
+                  <p className="text-xs leading-relaxed text-white/60">{full.suggestion}</p>
                 </div>
               )}
-
-              {state.data.suggestion.actionType === 'recipe' && (
-                <Link
-                  href="/dashboard?view=recipes"
-                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-transform hover:scale-[1.02]"
-                  style={{ background: `${accent}26`, color: accent }}
-                >
-                  <ChefHat className="h-4 w-4" />
-                  Voir les recettes suggérées
-                </Link>
-              )}
-              {state.data.suggestion.actionType === 'music' && (
-                <Link
-                  href="/dashboard"
-                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-transform hover:scale-[1.02]"
-                  style={{ background: `${accent}26`, color: accent }}
-                >
-                  <Music className="h-4 w-4" />
-                  Lancer l'ambiance sonore
-                </Link>
-              )}
-              {state.data.suggestion.actionType === 'note' && (
-                <Link
-                  href="/dashboard?view=messages"
-                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-transform hover:scale-[1.02]"
-                  style={{ background: `${accent}26`, color: accent }}
-                >
-                  <NotebookPen className="h-4 w-4" />
-                  Écrire sur le mur du foyer
-                </Link>
-              )}
-            </motion.div>
-
-            {/* Recette suggérée (si disponible) */}
-            {full?.recipe && (
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3, duration: 0.45 }}
-                className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
-              >
-                <div className="mb-3 flex items-center gap-2">
-                  <ChefHat className="h-4 w-4" style={{ color: accent }} />
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">
-                    Recette du moment
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  {full.recipe.imageUrl && (
-                     
-                    <img
-                      src={full.recipe.imageUrl}
-                      alt={full.recipe.title}
-                      className="h-14 w-14 shrink-0 rounded-xl object-cover"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-white">{full.recipe.title}</p>
-                    <p className="text-xs text-white/50">
-                      {full.recipe.prepTimeMin ? `${full.recipe.prepTimeMin} min` : 'Recette maison'}
-                    </p>
-                  </div>
-                </div>
-                <Link
-                  href="/dashboard?view=recipes"
-                  className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-white/[0.06] text-xs font-semibold text-white/80 transition-colors hover:bg-white/[0.1]"
-                >
-                  Ouvrir la recette dans le dashboard
-                </Link>
-              </motion.div>
-            )}
-
-            {/* Ambiance sonore suggérée (si disponible) */}
-            {full?.soundscape && (
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.35, duration: 0.45 }}
-                className="mb-4 flex items-center gap-3 rounded-3xl border p-5"
-                style={{ borderColor: `${accent}33`, background: `${accent}0d` }}
-              >
-                <div
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
-                  style={{ background: `${accent}1f` }}
-                >
-                  <Music className="h-5 w-5" style={{ color: accent }} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
-                    Ambiance suggérée
-                  </p>
-                  <p className="truncate text-sm font-semibold text-white">{full.soundscape.title}</p>
-                  <p className="text-xs capitalize text-white/45">{full.soundscape.category}</p>
-                </div>
-                <Link
-                  href="/dashboard"
-                  className="flex h-10 shrink-0 items-center rounded-xl px-4 text-xs font-semibold transition-transform hover:scale-[1.03]"
-                  style={{ background: `${accent}26`, color: accent }}
-                >
-                  Écouter
-                </Link>
-              </motion.div>
-            )}
-
-            {/* Météo */}
-            {state.data.weather && state.data.weather.condition !== 'N/A' && (
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.35, duration: 0.45 }}
-                className="rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span className="text-3xl">{state.data.weather.icon}</span>
-                    <div>
-                      <p className="text-xl font-bold text-white">
-                        {Math.round(state.data.weather.temperature)}°C
-                      </p>
-                      <p className="text-xs text-white/55">{state.data.weather.condition}</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 text-xs text-white/50">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Droplets className="h-3.5 w-3.5" />
-                      {state.data.weather.humidity}%
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Wind className="h-3.5 w-3.5" />
-                      {Math.round(state.data.weather.windSpeed)} km/h
-                    </span>
-                  </div>
-                </div>
-                {weatherTip && (
-                  <p className="mt-3 border-t border-white/[0.06] pt-3 text-center text-xs text-white/55">
-                    {weatherTip}
-                  </p>
-                )}
-              </motion.div>
-            )}
+            </motion.section>
 
             {/* Footer */}
             <motion.p
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.5 }}
-              className="mt-6 text-center text-xs text-white/35"
+              className="mt-4 text-center text-xs text-white/35"
             >
               Maellis — L'Assistant Intelligent · Scan du{' '}
               {new Date().toLocaleDateString('fr-FR', {

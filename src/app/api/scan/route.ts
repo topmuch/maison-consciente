@@ -14,9 +14,38 @@ import { generateContextSuggestion, fetchWeather } from "@/core/conscious-engine
 import { generateSuggestion } from "@/core/conscious-engine";
 import { scanSchema } from "@/core/validations/schemas";
 import type { InteractionContext } from "@/core/types";
+import { decryptSecret } from "@/lib/aes-crypto";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
+}
+
+/* ── Config par zone : widgets + infos + multimédia ── */
+interface ZoneScanConfig {
+  displayMessage?: string;
+  youtubeUrl?: string;
+  youtubeLabel?: string;
+  widgets?: string[]; // ex: ["weather","messages","courses","vault","recipes","ambiance","media","sos","postits"]
+}
+
+/* ── Widgets par défaut selon le type de pièce ── */
+function defaultWidgetsForZone(zoneName: string): string[] {
+  const n = zoneName.toLowerCase();
+  if (n.includes("cuisine"))
+    return ["weather", "recipes", "postits", "courses", "vault", "sos"];
+  if (n.includes("chambre") || n.includes("bedroom"))
+    return ["ambiance", "media", "weather", "messages", "sos"];
+  if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
+    return ["weather", "messages", "courses", "vault", "ambiance", "media", "sos"];
+  if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
+    return ["vault", "weather", "messages", "sos"];
+  if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
+    return ["weather", "ambiance", "sos"];
+  if (n.includes("bureau") || n.includes("office"))
+    return ["weather", "messages", "courses", "sos"];
+  if (n.includes("jardin") || n.includes("garage") || n.includes("terrasse") || n.includes("ext"))
+    return ["weather", "messages", "courses", "sos"];
+  return ["weather", "messages", "courses", "vault", "sos"];
 }
 
 export async function POST(request: NextRequest) {
@@ -62,10 +91,19 @@ export async function POST(request: NextRequest) {
       // No session — anonymous scan
     }
 
-    // Infos configurées par le foyer pour cette zone (config par zone)
-    const zoneConfig = parseJson<{ displayMessage?: string }>(zone.config, {});
+    const householdId = zone.householdId;
+
+    /* ── Config par zone (widgets, infos, YouTube) ── */
+    const zoneConfig = parseJson<ZoneScanConfig>(zone.config, {});
     const displayInfo = {
       message: zoneConfig.displayMessage?.trim() || null,
+    };
+    const widgets = zoneConfig.widgets?.length
+      ? zoneConfig.widgets
+      : defaultWidgetsForZone(zone.name);
+    const media = {
+      youtubeUrl: zoneConfig.youtubeUrl?.trim() || null,
+      youtubeLabel: zoneConfig.youtubeLabel?.trim() || null,
     };
 
     const now = new Date();
@@ -74,9 +112,20 @@ export async function POST(request: NextRequest) {
       weekday: getWeekday(now),
     };
 
-    // Générer la suggestion contextuelle + météo en parallèle
-    const [contextSuggestion, fullSuggestion, weather] = await Promise.all([
-      generateContextSuggestion(zone.name, zone.householdId),
+    /* ── Contenu famille (portail familial, pas invité) ── */
+    const [
+      contextSuggestion,
+      fullSuggestion,
+      weather,
+      familyMessages,
+      zonePostIts,
+      activeList,
+      publicSecrets,
+      recipes,
+      soundscapes,
+      emergencyContacts,
+    ] = await Promise.all([
+      generateContextSuggestion(zone.name, householdId),
       generateSuggestion(zone.id, context).catch(() => ({ greeting: "Bienvenue" })),
       fetchWeather().catch(() => ({
         temperature: 20,
@@ -85,6 +134,139 @@ export async function POST(request: NextRequest) {
         humidity: 50,
         windSpeed: 10,
       })),
+      // Messages du Mur Familial (5 derniers)
+      db.message
+        .findMany({
+          where: { householdId, zoneId: null },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            content: true,
+            type: true,
+            createdAt: true,
+            sender: { select: { name: true, avatar: true } },
+          },
+        })
+        .catch(() => []),
+      // Post-its épinglés à cette zone
+      db.message
+        .findMany({
+          where: { householdId, zoneId: zone.id },
+          orderBy: { createdAt: "desc" },
+          take: 8,
+          select: {
+            id: true,
+            content: true,
+            type: true,
+            createdAt: true,
+            sender: { select: { name: true, avatar: true } },
+          },
+        })
+        .catch(() => []),
+      // Liste de courses active + articles
+      db.shoppingList
+        .findFirst({
+          where: { householdId, status: "active" },
+          orderBy: { startedAt: "desc" },
+          select: {
+            id: true,
+            name: true,
+            storeName: true,
+            items: {
+              orderBy: { createdAt: "asc" },
+              select: {
+                id: true,
+                productName: true,
+                quantity: true,
+                unit: true,
+                isChecked: true,
+                category: true,
+              },
+            },
+          },
+        })
+        .catch(() => null),
+      // Coffre-fort : secrets publics (Wi-Fi, codes…) — déchiffrés, sans mot de passe
+      db.secretVault
+        .findMany({
+          where: { householdId, isPublic: true },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            title: true,
+            username: true,
+            password: true,
+            type: true,
+          },
+        })
+        .then((secrets) =>
+          secrets.map((s) => {
+            let plain = s.password;
+            try {
+              plain = decryptSecret(s.password);
+            } catch {
+              // valeur stockée en clair (MVP local)
+            }
+            return {
+              id: s.id,
+              title: s.title,
+              username: s.username,
+              password: plain,
+              type: s.type,
+            };
+          })
+        )
+        .catch(() => []),
+      // Recettes du foyer (3 dernières)
+      db.recipe
+        .findMany({
+          where: { isActive: true, OR: [{ householdId }, { householdId: null }] },
+          orderBy: { createdAt: "desc" },
+          take: 3,
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            prepTimeMin: true,
+            imageUrl: true,
+            ingredients: true,
+            steps: true,
+          },
+        })
+        .then((rs) =>
+          rs.map((r) => ({
+            ...r,
+            ingredients: parseJson<string[]>(r.ingredients, []),
+            steps: parseJson<string[]>(r.steps, []),
+          }))
+        )
+        .catch(() => []),
+      // Ambiances sonores actives
+      db.soundscape
+        .findMany({
+          where: { isActive: true, OR: [{ householdId }, { householdId: null }] },
+          orderBy: { createdAt: "asc" },
+          take: 8,
+          select: {
+            id: true,
+            title: true,
+            category: true,
+            sourceType: true,
+            url: true,
+          },
+        })
+        .catch(() => []),
+      // Contacts d'urgence / services
+      db.emergencyContact
+        .findMany({
+          where: { householdId },
+          orderBy: { createdAt: "asc" },
+          take: 6,
+          select: { id: true, name: true, phone: true, type: true },
+        })
+        .catch(() => []),
     ]);
 
     // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
@@ -111,12 +293,22 @@ export async function POST(request: NextRequest) {
         householdName: zone.household.name,
         interactionCount: zone._count.interactions,
       },
+      // Config par zone
+      displayInfo,
+      widgets,
+      media,
       // Suggestion contextuelle simplifiée (compatible spec utilisateur)
       suggestion: contextSuggestion,
       // Suggestion complète avec greeting + recipe + soundscape
       fullSuggestion,
-      // Infos configurées par zone (message personnalisé du foyer)
-      displayInfo,
+      // ── Contenu famille ──
+      familyMessages,
+      zonePostIts,
+      shoppingList: activeList,
+      publicSecrets,
+      recipes,
+      soundscapes,
+      emergencyContacts,
       // Météo temps réel
       weather,
       // Contexte de l'interaction

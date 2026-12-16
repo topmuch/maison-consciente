@@ -171,6 +171,7 @@ model Zone {
   updatedAt   DateTime  @updatedAt
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
   interactions Interaction[]
+  messages    Message[]
 
   @@index([householdId])
 }
@@ -195,6 +196,7 @@ model Message {
   id          String   @id @default(uuid())
   householdId String
   senderId    String?
+  zoneId      String?  // Post-it épinglé à une zone (scan d'une pièce)
   content     String
   type        String   @default("note")  // "note" | "alert" | "reminder"
   isRead      Boolean  @default(false)
@@ -202,9 +204,11 @@ model Message {
   createdAt   DateTime @default(now())
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
   sender      User?     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  zone        Zone?     @relation(fields: [zoneId], references: [id], onDelete: SetNull)
 
   @@index([householdId, createdAt(sort: Desc)])
   @@index([senderId])
+  @@index([zoneId])
 }
 
 /* ═══ RECETTE ═══ */

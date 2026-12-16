@@ -30,6 +30,8 @@ import {
   X,
   Home,
   Info,
+  Clapperboard,
+  LayoutGrid,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -98,7 +100,12 @@ interface Zone {
   qrCode: string;
   interactionCount?: number;
   createdAt?: string;
-  config?: { displayMessage?: string } | null;
+  config?: {
+    displayMessage?: string;
+    youtubeUrl?: string;
+    youtubeLabel?: string;
+    widgets?: string[];
+  } | null;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -476,6 +483,22 @@ export function ZoneManager() {
   const [formIcon, setFormIcon] = useState('Utensils');
   const [formColor, setFormColor] = useState('gold');
   const [formMessage, setFormMessage] = useState('');
+  const [formYoutubeUrl, setFormYoutubeUrl] = useState('');
+  const [formYoutubeLabel, setFormYoutubeLabel] = useState('');
+  const [formWidgets, setFormWidgets] = useState<string[]>([]);
+
+  /* ── Widgets disponibles sur la page de scan d'une zone ── */
+  const WIDGET_OPTIONS = [
+    { key: 'weather', label: 'Météo' },
+    { key: 'messages', label: 'Mur Familial' },
+    { key: 'postits', label: 'Post-its' },
+    { key: 'courses', label: 'Courses' },
+    { key: 'vault', label: 'Coffre-fort' },
+    { key: 'recipes', label: 'Recettes' },
+    { key: 'ambiance', label: 'Ambiance' },
+    { key: 'media', label: 'Multimédia' },
+    { key: 'sos', label: 'SOS' },
+  ];
 
   const fetchZones = useCallback(async () => {
     try {
@@ -505,6 +528,9 @@ export function ZoneManager() {
     setFormIcon('Utensils');
     setFormColor('gold');
     setFormMessage('');
+    setFormYoutubeUrl('');
+    setFormYoutubeLabel('');
+    setFormWidgets([]);
   };
 
   const openCreateDialog = () => {
@@ -518,6 +544,9 @@ export function ZoneManager() {
     setFormIcon(zone.icon);
     setFormColor(zone.color);
     setFormMessage(zone.config?.displayMessage || '');
+    setFormYoutubeUrl(zone.config?.youtubeUrl || '');
+    setFormYoutubeLabel(zone.config?.youtubeLabel || '');
+    setFormWidgets(zone.config?.widgets || []);
     setEditOpen(true);
   };
 
@@ -547,6 +576,9 @@ export function ZoneManager() {
           color: formColor,
           config: {
             ...(formMessage.trim() ? { displayMessage: formMessage.trim() } : {}),
+            ...(formYoutubeUrl.trim() ? { youtubeUrl: formYoutubeUrl.trim() } : {}),
+            ...(formYoutubeLabel.trim() ? { youtubeLabel: formYoutubeLabel.trim() } : {}),
+            ...(formWidgets.length > 0 ? { widgets: formWidgets } : {}),
           },
         }),
       });
@@ -583,6 +615,9 @@ export function ZoneManager() {
           config: {
             ...(editingZone.config || {}),
             displayMessage: formMessage.trim(),
+            youtubeUrl: formYoutubeUrl.trim(),
+            youtubeLabel: formYoutubeLabel.trim(),
+            widgets: formWidgets,
           },
         }),
       });
@@ -658,6 +693,72 @@ export function ZoneManager() {
         <p className="text-[11px] text-[#475569] leading-relaxed">
           Ces infos apparaîtront en premier quand quelqu&apos;un scanne le QR code de cette zone.
           Vous savez ainsi toujours ce qui est configuré.
+        </p>
+      </div>
+
+      {/* Multimédia : vidéo YouTube affichée au scan */}
+      <div className="space-y-2">
+        <Label className="text-[#94a3b8] text-sm flex items-center gap-1.5">
+          <Clapperboard className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+          Multimédia — vidéo YouTube (optionnel)
+        </Label>
+        <Input
+          placeholder="https://www.youtube.com/watch?v=…"
+          value={formYoutubeUrl}
+          onChange={(e) => setFormYoutubeUrl(e.target.value)}
+          disabled={submitting}
+          className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 focus:ring-[var(--accent-primary)]/20 transition-all duration-300 text-sm"
+        />
+        <Input
+          placeholder="Titre affiché (ex: Concert détente, Film famille…)"
+          value={formYoutubeLabel}
+          onChange={(e) => setFormYoutubeLabel(e.target.value)}
+          disabled={submitting}
+          className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 focus:ring-[var(--accent-primary)]/20 transition-all duration-300 text-sm"
+        />
+        <p className="text-[11px] text-[#475569] leading-relaxed">
+          La vidéo s&apos;affiche directement dans la page de scan de cette zone (ex: film, musique, tutoriel).
+        </p>
+      </div>
+
+      {/* Widgets affichés au scan */}
+      <div className="space-y-2">
+        <Label className="text-[#94a3b8] text-sm flex items-center gap-1.5">
+          <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+          Widgets affichés au scan
+        </Label>
+        <div className="flex flex-wrap gap-2">
+          {WIDGET_OPTIONS.map((w) => {
+            const active = formWidgets.includes(w.key);
+            return (
+              <button
+                key={w.key}
+                type="button"
+                onClick={() =>
+                  setFormWidgets((prev) =>
+                    prev.includes(w.key)
+                      ? prev.filter((k) => k !== w.key)
+                      : [...prev, w.key]
+                  )
+                }
+                disabled={submitting}
+                className={`
+                  px-3 py-1.5 rounded-lg text-xs font-medium border transition-all duration-300
+                  ${active
+                    ? 'border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
+                    : 'border-white/[0.08] text-[#64748b] hover:text-[#94a3b8] hover:bg-white/[0.03]'
+                  }
+                `}
+              >
+                {w.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-[#475569] leading-relaxed">
+          {formWidgets.length > 0
+            ? `${formWidgets.length} widget${formWidgets.length > 1 ? 's' : ''} sélectionné${formWidgets.length > 1 ? 's' : ''} — la page affichera uniquement ces blocs.`
+            : 'Aucun widget sélectionné : des widgets par défaut adaptés à la pièce seront affichés (ex: Cuisine → recettes, post-its, courses).'}
         </p>
       </div>
 
@@ -1183,7 +1284,7 @@ export function ZoneManager() {
          CREATE DIALOG
          ═══════════════════════════════════════════════════════════ */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-md glass-strong rounded-2xl border-white/[0.08] p-6">
+        <DialogContent className="sm:max-w-md glass-strong rounded-2xl border-white/[0.08] p-6 max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="font-serif text-lg text-[#e2e8f0]">
               Nouvelle zone
@@ -1222,7 +1323,7 @@ export function ZoneManager() {
          EDIT DIALOG
          ═══════════════════════════════════════════════════════════ */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="sm:max-w-md glass-strong rounded-2xl border-white/[0.08] p-6">
+        <DialogContent className="sm:max-w-md glass-strong rounded-2xl border-white/[0.08] p-6 max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="font-serif text-lg text-[#e2e8f0]">
               Modifier la zone

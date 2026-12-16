@@ -38,6 +38,7 @@ export const updateZoneSchema = z.object({
 export const createMessageSchema = z.object({
   content: z.string().min(1, "Message requis").max(2000),
   type: z.enum(["note", "alert", "reminder"]).optional().default("note"),
+  zoneId: z.string().min(1).max(100).optional(), // Post-it épinglé à une zone (scan d'une pièce)
 });
 
 // ─── Household ───
