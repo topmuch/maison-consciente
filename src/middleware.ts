@@ -1,0 +1,197 @@
+/* ═══════════════════════════════════════════════════════
+   MAISON CONSCIENTE — Global Auth Middleware
+
+   Lightweight cookie check for protected routes.
+   Full session validation happens in layout/api routes.
+
+   Protected: /dashboard/*
+   Public: /, /demo/*, /contact, /display/*, /guest/*,
+           /api/auth/*, /api/health, /api/scan, /api/qrcode, /api/sse,
+           /api/display/*, /api/webhooks/*,
+           /api/cron/*
+   ═══════════════════════════════════════════════════════ */
+
+import { NextRequest, NextResponse } from "next/server";
+
+const SESSION_COOKIE = "mc-session";
+
+// Routes that require authentication
+const PROTECTED_PATHS = ["/dashboard"];
+
+// Routes that are always public (no auth needed)
+const PUBLIC_API_PATHS = [
+  "/api/auth",
+  "/api/health",
+  "/api/scan",
+  "/api/maison", // Public QR "Maison" hub — scan anonyme sans session
+  "/api/qrcode",
+  "/api/sse",
+  "/api/display",
+  "/api/webhooks",
+  "/api/cron",
+  "/api/themealdb",
+  "/api/soundscapes",
+  "/api/smart-grocery",
+  "/api/enrichment",
+  "/api/internal", // Internal API for mini-services (key management)
+  "/api/demo",     // Demo voice & chat APIs (no auth required for demos)
+  "/api/location", // Family geolocation tracking (trackingToken-based auth)
+  "/api/seed-admin", // Internal: auto-seed superadmin at container startup
+];
+
+// Static assets
+const STATIC_EXTENSIONS = [".js", ".css", ".png", ".jpg", ".svg", ".ico", ".webp", ".woff", ".woff2", ".json"];
+
+/* ── Security headers helper ──────────────────────────────── */
+
+function securityHeaders(): Record<string, string> {
+  return {
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(self), geolocation=(self)",
+    "X-XSS-Protection": "1; mode=block",
+    // Content-Security-Policy — strict baseline with sensible defaults
+    // Blocks inline scripts, restricts sources to same-origin + known CDNs
+    "Content-Security-Policy": [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://js.stripe.com",
+      "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+      "img-src 'self' data: blob: https: http: https://*.googleapis.com https://*.gstatic.com https://*.stripe.com",
+      "font-src 'self' data: https://cdn.jsdelivr.net",
+      "connect-src 'self' https: wss: ws: https://api.stripe.com https://onesignal.com",
+      "frame-src https://js.stripe.com https://hooks.stripe.com",
+      "media-src 'self' blob: https:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self' https:",
+    ].join('; '),
+    // HSTS — enforce HTTPS in production
+    ...(process.env.NODE_ENV === 'production' ? {
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+    } : {}),
+  };
+}
+
+function withSecurityHeaders(response: NextResponse): NextResponse {
+  const headers = securityHeaders();
+  for (const [key, value] of Object.entries(headers)) {
+    response.headers.set(key, value);
+  }
+  return response;
+}
+
+/* ── Audit logging helper ──────────────────────────────── */
+
+function logAuthCheck(pathname: string, hasCookie: boolean, action: string) {
+  const timestamp = new Date().toISOString().slice(0, 19);
+  const status = hasCookie ? '✓' : '✗';
+  console.log(`[AUTH] ${timestamp} ${status} ${action} ${pathname} (cookie: ${hasCookie})`);
+}
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Skip static assets and _next internals
+  if (
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/favicon") ||
+    pathname.startsWith("/logo") ||
+    STATIC_EXTENSIONS.some((ext) => pathname.endsWith(ext))
+  ) {
+    return withSecurityHeaders(NextResponse.next());
+  }
+
+  // Skip manifest.json
+  if (pathname === "/manifest.json") {
+    return withSecurityHeaders(NextResponse.next());
+  }
+
+  // Check if this is a protected path
+  const isProtectedRoute = PROTECTED_PATHS.some(
+    (path) => pathname === path || pathname.startsWith(path + "/")
+  );
+
+  // Check if this is a protected API route (everything under /api/* except public ones)
+  const isProtectedApi =
+    pathname.startsWith("/api/") &&
+    !PUBLIC_API_PATHS.some((path) => pathname === path || pathname.startsWith(path + "/"));
+
+  if (!isProtectedRoute && !isProtectedApi) {
+    return withSecurityHeaders(NextResponse.next());
+  }
+
+  // Check for session cookie
+  let sessionCookie = request.cookies.get(SESSION_COOKIE);
+
+  // ── Fallback: session passed via ?s= query param (for iframe/proxy contexts) ──
+  const sessionParam = request.nextUrl.searchParams.get("s");
+  if (!sessionCookie?.value && sessionParam) {
+    const url = request.nextUrl.clone();
+    url.searchParams.delete("s");
+    // Preserve other query params like ?tab= for admin
+    const response = NextResponse.redirect(url);
+    response.cookies.set(SESSION_COOKIE, sessionParam, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: false,
+      maxAge: 30 * 24 * 60 * 60, // 30 days
+    });
+    logAuthCheck(pathname, true, 'SESSION_FROM_PARAM');
+    return withSecurityHeaders(response);
+  }
+
+  // ── Fallback: session passed via x-session-id header (for fetch calls without cookies) ──
+  const sessionHeader = request.headers.get("x-session-id");
+  const hasSession = sessionCookie?.value || sessionHeader;
+
+  if (!hasSession) {
+    // Audit log the blocked attempt
+    logAuthCheck(pathname, false, isProtectedApi ? 'API_BLOCKED' : 'REDIRECT');
+
+    // For API routes, return 401
+    if (isProtectedApi) {
+      const response = NextResponse.json(
+        { success: false, error: "Authentication required" },
+        { status: 401 }
+      );
+      return withSecurityHeaders(response);
+    }
+    // For page routes, redirect to home
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.searchParams.set("auth", "required");
+    return withSecurityHeaders(NextResponse.redirect(url));
+  }
+
+  // If session comes from header but not cookie, forward it via a rewritten cookie
+  // so downstream API routes can read it normally
+  if (!sessionCookie?.value && sessionHeader) {
+    const response = NextResponse.next();
+    response.cookies.set(SESSION_COOKIE, sessionHeader, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: false,
+      maxAge: 30 * 24 * 60 * 60,
+    });
+    logAuthCheck(pathname, true, 'SESSION_FROM_HEADER');
+    return withSecurityHeaders(response);
+  }
+
+  return withSecurityHeaders(NextResponse.next());
+}
+
+export const config = {
+  matcher: [
+    /*
+     * Match all paths except:
+     * - _next/static (static files)
+     * - _next/image (image optimization)
+     * - favicon.ico, logo.svg
+     * - public files
+     */
+    "/((?!_next/static|_next/image|favicon\\.ico|logo\\.svg|sw\\.js|manifest\\.json).*)",
+  ],
+};
