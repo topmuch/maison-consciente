@@ -125,6 +125,13 @@ export interface NewsItem {
   publishedAt: string | null;
 }
 
+export interface MediaLibraryItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  createdAt: string;
+}
+
 /* ── Carte coquille commune ── */
 function Shell({
   label,
@@ -887,6 +894,53 @@ export function NewsCard({
       ) : (
         <p className="py-2 text-sm text-white/40">
           Aucune actualité disponible pour le moment.
+        </p>
+      )}
+    </Shell>
+  );
+}
+
+/* ── Bibliothèque multimédia du foyer (Phase 2) ── */
+export function MediaLibraryCard({
+  accent,
+  items,
+  delay,
+}: {
+  accent: string;
+  items?: MediaLibraryItem[];
+  delay?: number;
+}) {
+  const gallery = (items || []).filter((m) => m.mimeType.startsWith('image/'));
+
+  return (
+    <Shell label="Photos de la maison" icon={Clapperboard} accent={accent} delay={delay}>
+      {gallery.length > 0 ? (
+        <div className="grid grid-cols-3 gap-2">
+          {gallery.slice(0, 9).map((m) => (
+            <motion.a
+              key={m.id}
+              href={`/api/media?id=${m.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.25 }}
+              className="block aspect-square rounded-xl overflow-hidden border border-white/[0.08] bg-black/30"
+              title={m.name}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/media?id=${m.id}`}
+                alt={m.name}
+                loading="lazy"
+                className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+              />
+            </motion.a>
+          ))}
+        </div>
+      ) : (
+        <p className="py-2 text-sm text-white/40">
+          Ajoutez des photos depuis le dashboard (Multimédia) pour les afficher ici.
         </p>
       )}
     </Shell>

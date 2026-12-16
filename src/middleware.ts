@@ -31,6 +31,7 @@ const PUBLIC_API_PATHS = [
   "/api/cron",
   "/api/themealdb",
   "/api/news", // Flux RSS publics (widget News sur les pages scan)
+  "/api/media", // GET?id= inline public (scan) — liste/upload/suppression authentifiés dans le handler
   "/api/soundscapes",
   "/api/smart-grocery",
   "/api/enrichment",

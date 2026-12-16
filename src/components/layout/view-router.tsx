@@ -44,6 +44,11 @@ const MessageCenter = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const MediaLibrary = dynamic(
+  () => import('@/components/media/media-library').then(m => ({ default: m.default })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const RecipeList = dynamic(
   () => import('@/components/recipes/recipe-list').then(m => ({ default: m.RecipeList })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -198,6 +203,9 @@ export function ViewRouter() {
 
     case 'smart-shop':
       return <SmartShopView />;
+
+    case 'media':
+      return <MediaLibrary />;
 
     default:
       return <Dashboard />;

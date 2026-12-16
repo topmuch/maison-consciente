@@ -497,6 +497,7 @@ export function ZoneManager() {
     { key: 'recipes', label: 'Recettes' },
     { key: 'ambiance', label: 'Ambiance' },
     { key: 'media', label: 'Multimédia' },
+    { key: 'medialib', label: 'Bibliothèque photos' },
     { key: 'news', label: 'Actualités' },
     { key: 'wellness', label: 'Bien-être' },
     { key: 'timers', label: 'Minuteurs' },

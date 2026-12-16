@@ -22,6 +22,7 @@ import {
   Moon,
   Tablet,
   ShoppingCart,
+  Images,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -57,6 +58,7 @@ const HOME_NAV_ITEMS: NavItem[] = [
   { label: 'Historique', view: 'interactions', icon: Clock },
   { label: 'Messages', view: 'messages', icon: MessageSquare, badge: 'unread' },
   { label: 'Recettes', view: 'recipes', icon: BookOpen },
+  { label: 'Multimédia', view: 'media', icon: Images },
   { label: 'Tablette', view: 'display', icon: Tablet },
   { label: 'Abonnement', view: 'pricing', icon: CreditCard },
   { label: 'Paramètres', view: 'settings', icon: Settings },

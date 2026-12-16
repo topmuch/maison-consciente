@@ -38,9 +38,9 @@ function defaultWidgetsForZone(zoneName: string): string[] {
   if (n.includes("cuisine"))
     return ["weather", "recipes", "news", "postits", "timers", "courses", "vault", "sos"];
   if (n.includes("chambre") || n.includes("bedroom"))
-    return ["ambiance", "media", "wellness", "weather", "messages", "sos"];
+    return ["ambiance", "media", "medialib", "wellness", "weather", "messages", "sos"];
   if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
-    return ["weather", "news", "messages", "courses", "vault", "ambiance", "media", "wellness", "sos"];
+    return ["weather", "news", "messages", "courses", "vault", "ambiance", "media", "medialib", "wellness", "sos"];
   if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
     return ["vault", "weather", "news", "messages", "courses", "sos"];
   if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
@@ -129,6 +129,7 @@ export async function POST(request: NextRequest) {
       soundscapes,
       emergencyContacts,
       news,
+      mediaLibrary,
     ] = await Promise.all([
       generateContextSuggestion(zone.name, householdId),
       generateSuggestion(zone.id, context).catch(() => ({ greeting: "Bienvenue" })),
@@ -278,6 +279,15 @@ export async function POST(request: NextRequest) {
           ?.activeSources ?? DEFAULT_NEWS_SOURCES,
         6,
       ).catch(() => []),
+      // Bibliothèque multimédia du foyer (12 derniers — Phase 2)
+      db.mediaItem
+        .findMany({
+          where: { householdId },
+          orderBy: { createdAt: "desc" },
+          take: 12,
+          select: { id: true, name: true, mimeType: true, createdAt: true },
+        })
+        .catch(() => []),
     ]);
 
     // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
@@ -322,6 +332,8 @@ export async function POST(request: NextRequest) {
       emergencyContacts,
       // Flux RSS du foyer (widget News)
       news,
+      // Bibliothèque multimédia (widget Medialib)
+      mediaLibrary,
       // Météo temps réel
       weather,
       // Contexte de l'interaction
