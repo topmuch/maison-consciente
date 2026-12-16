@@ -1,32 +1,37 @@
 /* ═══════════════════════════════════════════════════════
-   MAELLIS — Maison Consciente — Service Worker v3
-   
-   Stratégie: Stale-While-Revalidate pour les assets,
-   Network-First pour les API, Cache-First pour le reste.
-   
-   • Version: maison-consciente-v2
-   • Cache API: Network-first (always fresh data)
-   • Cache Static: Stale-while-revalidate
-   • Cache Images: Cache-first (30 days)
+   MAELLIS — Maison Consciente — Service Worker v4
+
+   Correctif « Application error » après redéploiement :
+   • Navigations (HTML) : NETWORK-FIRST — jamais de HTML périmé.
+     (L'ancienne version servait le HTML en cache via
+     stale-while-revalidate : après un déploiement, la page
+     chargée en mémoire perdait ses chunks JS supprimés →
+     ChunkLoadError → « Application error ».)
+   • /_next/static/* (assets hashés, immuables) : CACHE-FIRST.
+   • Images : CACHE-FIRST (30 jours).
+   • Activate : purge des caches des versions précédentes.
+
+   • Version: maellis-v4-postfix
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v3";
+const CACHE_VERSION = "maellis-v4";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 
-// Assets statiques à pré-cacher
-const PRECACHE_URLS = [
-  "/",
-  "/manifest.json",
-  "/logo.svg",
-  "/icon-192.png",
-  "/icon-512.png",
-];
+// Page de secours hors-ligne (HTML frais mis en cache à chaque navigation réussie)
+const OFFLINE_FALLBACK = "/";
 
 // ─── Install ───
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS))
+    // addAll échoue tout l'install si une seule URL 404 → on tolère les échecs
+    caches.open(STATIC_CACHE).then((cache) =>
+      Promise.allSettled(
+        [OFFLINE_FALLBACK, "/manifest.json", "/logo.svg", "/icon-192.png", "/icon-512.png"].map(
+          (url) => cache.add(url)
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -56,13 +61,34 @@ self.addEventListener("fetch", (event) => {
   // Skip API calls — toujours en direct
   if (url.pathname.startsWith("/api/")) return;
 
-  // Skip SSE
-  if (url.pathname.startsWith("/api/sse")) return;
-
-  // Skip Chrome extensions
+  // Skip Chrome extensions & autres origines (CDN externes)
   if (url.protocol === "chrome-extension:") return;
+  if (url.origin !== self.location.origin) return;
 
-  // ─── Images: Cache-First ───
+  // ─── 1) Navigations (documents HTML): NETWORK-FIRST ───
+  // Règle critique: ne JAMAIS répondre avec un HTML périmé,
+  // sinon la page charge des chunks qui n'existent plus.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches
+            .match(request)
+            .then((cached) => cached || caches.match(OFFLINE_FALLBACK))
+            .then((fallback) => fallback || new Response("Hors ligne", { status: 503 }))
+        )
+    );
+    return;
+  }
+
+  // ─── 2) Images: CACHE-FIRST (30 jours) ───
   if (
     request.destination === "image" ||
     url.pathname.match(/\.(png|jpg|jpeg|svg|gif|webp|ico)$/i)
@@ -78,29 +104,48 @@ self.addEventListener("fetch", (event) => {
               }
               return response;
             })
-            .catch(() => new Response("Offline", { status: 503 }));
+            .catch(() => cached || new Response("Offline", { status: 503 }));
         })
       )
     );
     return;
   }
 
-  // ─── Static Assets: Stale-While-Revalidate ───
-  event.respondWith(
-    caches.open(STATIC_CACHE).then((cache) =>
-      cache.match(request).then((cached) => {
-        const fetchPromise = fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              cache.put(request, response.clone());
-            }
-            return response;
-          })
-          .catch(() => cached || new Response("Offline", { status: 503 }));
+  // ─── 3) Assets statiques hashés de Next (_next/static): CACHE-FIRST ───
+  // URL hashée = contenu immuable → cache-first est sûr et rapide.
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(
+      caches.open(STATIC_CACHE).then((cache) =>
+        cache.match(request).then(
+          (cached) =>
+            cached ||
+            fetch(request).then((response) => {
+              if (response.ok) {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+        )
+      )
+    );
+    return;
+  }
 
-        return cached || fetchPromise;
+  // ─── 4) Autres ressources locales: NETWORK-FIRST (fallback cache hors-ligne) ───
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
       })
-    )
+      .catch(() =>
+        caches
+          .match(request)
+          .then((cached) => cached || new Response("Offline", { status: 503 }))
+      )
   );
 });
 

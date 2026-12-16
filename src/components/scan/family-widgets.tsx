@@ -910,7 +910,7 @@ export function MediaLibraryCard({
   items?: MediaLibraryItem[];
   delay?: number;
 }) {
-  const gallery = (items || []).filter((m) => m.mimeType.startsWith('image/'));
+  const gallery = (items || []).filter((m) => m?.mimeType?.startsWith('image/'));
 
   return (
     <Shell label="Photos de la maison" icon={Clapperboard} accent={accent} delay={delay}>

@@ -12,6 +12,22 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Le service worker doit être re-validé à chaque visite :
+        // sinon un navigateur peut garder l'ancien SW jusqu'à 24 h
+        // et servir du HTML périmé après un redéploiement.
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          {
+            key: "Service-Worker-Allowed",
+            value: "/",
+          },
+        ],
+      },
+      {
         source: "/(.*)",
         headers: [
           {
