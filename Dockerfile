@@ -32,6 +32,8 @@ RUN cp -r prisma .next/standalone/prisma && \
     cp -r node_modules/.prisma .next/standalone/node_modules/.prisma && \
     cp -r node_modules/@prisma .next/standalone/node_modules/@prisma && \
     cp -r node_modules/prisma .next/standalone/node_modules/prisma && \
+    mkdir -p .next/standalone/node_modules/.bin && \
+    cp node_modules/.bin/prisma .next/standalone/node_modules/.bin/ 2>/dev/null; \
     cp docker-entrypoint.sh .next/standalone/docker-entrypoint.sh && \
     chmod +x .next/standalone/docker-entrypoint.sh
 

@@ -862,6 +862,36 @@ export function ZoneManager() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
         >
+          {canManage && (
+            <div
+              onClick={() => setMaisonOpen(true)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setMaisonOpen(true); }}
+              className="mb-6 cursor-pointer rounded-2xl p-[1.5px] bg-gradient-to-r from-[var(--accent-primary)]/60 via-[var(--accent-primary)]/20 to-transparent transition-all duration-300 hover:from-[var(--accent-primary)]/90"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl bg-[#0a1f1b]/90 p-5">
+                <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/30 shrink-0">
+                  <Home className="w-6 h-6 text-[var(--accent-primary)]" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-serif text-base font-semibold text-[#e2e8f0] flex items-center gap-2">
+                    QRcode Maison
+                    <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--accent-primary)]/15 text-[var(--accent-primary)] border border-[var(--accent-primary)]/25">
+                      Chevalet
+                    </span>
+                  </h3>
+                  <p className="text-xs text-[#64748b] mt-1 leading-relaxed">
+                    Un seul QR qui liste toutes les zones — au scan, vos invités naviguent zone par zone. Parfait posé sur un chevalet à l&apos;entrée.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 text-[var(--accent-primary)] text-xs font-medium shrink-0">
+                  <QrCode className="w-4 h-4" />
+                  Afficher le QR
+                </div>
+              </div>
+            </div>
+          )}
           {zones.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {zones.map((zone) => (
