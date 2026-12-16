@@ -57,36 +57,36 @@ function DashboardWithViewParam() {
 }
 
 export default function DashboardPage() {
-  const { setAuth, isAuthenticated } = useAuthStore();
+  const { setAuth, isAuthenticated, user } = useAuthStore();
 
   useEffect(() => {
-    // Si pas encore authentifié côté client, charger les infos depuis le serveur
-    // Le layout a déjà validé la session, donc on est sûr que le cookie est valide
-    if (!isAuthenticated) {
-      fetch('/api/auth/me')
-        .then((res) => {
-          if (!res.ok) throw new Error('Not authenticated');
-          return res.json();
-        })
-        .then((data) => {
-          if (data.success && data.user) {
-            setAuth({
-              userId: data.user.id,
-              email: data.user.email,
-              role: data.user.role,
-              householdId: data.user.householdId,
-              name: data.user.name,
-              avatar: data.user.avatar,
-              householdName: data.household?.name,
-              householdType: data.household?.type,
-            } as any);
-          }
-        })
-        .catch(() => {
-          // Session invalid, le layout va redirect automatiquement
-        });
-    }
-  }, [isAuthenticated, setAuth]);
+    // Si le store est incomplet (pas authentifié, ou user hydraté par le
+    // shell SANS userId/householdId), charger les infos depuis le serveur.
+    // Le layout a déjà validé la session, donc le cookie est valide.
+    if (isAuthenticated && user?.userId && user?.householdId) return;
+    fetch('/api/auth/me')
+      .then((res) => {
+        if (!res.ok) throw new Error('Not authenticated');
+        return res.json();
+      })
+      .then((data) => {
+        if (data.success && data.user) {
+          setAuth({
+            userId: data.user.id,
+            email: data.user.email,
+            role: data.user.role,
+            householdId: data.user.householdId,
+            name: data.user.name,
+            avatar: data.user.avatar,
+            householdName: data.household?.name,
+            householdType: data.household?.type,
+          } as any);
+        }
+      })
+      .catch(() => {
+        // Session invalid, le layout va redirect automatiquement
+      });
+  }, [isAuthenticated, user, setAuth]);
 
   return (
     <Suspense fallback={<ViewRouter />}>

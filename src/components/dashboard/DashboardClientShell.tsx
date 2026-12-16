@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useAuthStore } from '@/store/auth-store';
+import { FloatingMaellisAssistant } from '@/components/voice/floating-assistant';
 import { useAppStore } from '@/store/app-store';
 import {
   LayoutDashboard,
@@ -889,6 +890,9 @@ export function DashboardClientShell({
             </footer>
           </main>
         </div>
+
+        {/* ─── Assistant vocal Maellis — flottant, toutes les vues ─── */}
+        {currentView !== 'display' && <FloatingMaellisAssistant />}
       </div>
     </TemplateProvider>
   );

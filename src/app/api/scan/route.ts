@@ -116,11 +116,19 @@ export async function POST(request: NextRequest) {
     const displayInfo = {
       message: zoneConfig.displayMessage?.trim() || null,
     };
-    const widgets = zoneConfig.widgets?.length
-      ? zoneConfig.widgets
+    // ── Widgets de la zone ──
+    // Une vidéo YouTube configurée s'affiche TOUJOURS au scan :
+    // on injecte le widget 'media' en tête même si le foyer ne l'a
+    // pas coché (sinon le lien ajouté dans les réglages n'apparaît jamais).
+    let widgets = zoneConfig.widgets?.length
+      ? [...zoneConfig.widgets]
       : defaultWidgetsForZone(zone.name);
+    const youtubeUrl = zoneConfig.youtubeUrl?.trim() || null;
+    if (youtubeUrl && !widgets.includes('media')) {
+      widgets = ['media', ...widgets];
+    }
     const media = {
-      youtubeUrl: zoneConfig.youtubeUrl?.trim() || null,
+      youtubeUrl,
       youtubeLabel: zoneConfig.youtubeLabel?.trim() || null,
     };
 

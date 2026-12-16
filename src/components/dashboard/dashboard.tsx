@@ -1085,7 +1085,7 @@ function NeonCalendar() {
    ═══════════════════════════════════════════════════════ */
 
 export function Dashboard() {
-  const { userName } = useAuthStore();
+  const { userName, user } = useAuthStore();
   const { setView } = useAppStore();
   const [stats, setStats] = useState<StatsData | null>(null);
   const [overview, setOverview] = useState<OverviewData | null>(null);
@@ -1095,6 +1095,20 @@ export function Dashboard() {
   const [lastSync, setLastSync] = useState<string>('');
   const [enrichment, setEnrichment] = useState<EnrichmentData | null>(null);
   const markReadDoneRef = useRef(false);
+  const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
+
+  /* ── Bannière « Configuration guidée » — visible tant que l'onboarding
+     n'a ni été complété ni explicitement repoussé par l'utilisateur ── */
+  useEffect(() => {
+    const role = user?.role;
+    if (role !== 'owner' && role !== 'superadmin') return;
+    try {
+      const flag = window.localStorage.getItem('maellis-onboarding');
+      if (flag !== 'skipped' && flag !== 'done') setShowOnboardingBanner(true);
+    } catch {
+      // localStorage indisponible → pas de bannière
+    }
+  }, [user]);
 
   /* ── Fetch stats data ── */
   const fetchStats = useCallback(async () => {
@@ -1289,6 +1303,49 @@ export function Dashboard() {
           </div>
         </div>
       </motion.div>
+
+      {/* ═══ CONFIGURATION GUIDÉE — accès toujours retrouvable ═══ */}
+      {showOnboardingBanner && (
+        <motion.div custom={0} variants={fadeUp} initial="hidden" animate="visible" className="mb-6">
+          <div className="rounded-2xl border border-[var(--accent-primary)]/30 bg-[var(--accent-primary)]/[0.06] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="flex items-center justify-center h-11 w-11 rounded-xl bg-[var(--accent-primary)]/15 shrink-0">
+              <Sparkles className="h-5 w-5 text-[var(--accent-primary)]" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-[#e2e8f0]">
+                Configurez vos pièces & vos QR codes en 2 minutes
+              </p>
+              <p className="text-xs text-[#64748b] mt-1 leading-relaxed">
+                L&apos;assistant guidé crée vos zones, génère les QR codes à coller au mur et
+                prépare la page que verront vos invités au scan.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                onClick={() => setView('onboarding')}
+                className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all"
+              >
+                <Sparkles className="h-4 w-4 mr-2" />
+                Lancer la configuration
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setShowOnboardingBanner(false);
+                  try {
+                    window.localStorage.setItem('maellis-onboarding', 'skipped');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="text-[#64748b] hover:text-[#e2e8f0] hover:bg-white/[0.04]"
+              >
+                Plus tard
+              </Button>
+            </div>
+          </div>
+        </motion.div>
+      )}
 
       {/* ═══ MODULES DE LA MAISON (grille comme la démo) ═══ */}
       <ModuleGrid unreadMessages={unreadMessages} />

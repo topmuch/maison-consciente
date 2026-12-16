@@ -39,6 +39,7 @@ import {
 import { useAuthStore } from '@/store/auth-store';
 import { useAppStore, type AppView } from '@/store/app-store';
 import NotificationCenter from '@/components/notifications/notification-center';
+import { FloatingMaellisAssistant } from '@/components/voice/floating-assistant';
 
 /* ═══════════════════════════════════════════════════════════════
    TYPES & CONFIG
@@ -605,6 +606,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </AnimatePresence>
         </main>
       </div>
+
+      {/* ── Assistant vocal Maellis — disponible sur toutes les vues ── */}
+      {currentView !== 'display' && <FloatingMaellisAssistant />}
     </div>
   );
 }

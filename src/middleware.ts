@@ -62,7 +62,7 @@ function securityHeaders(): Record<string, string> {
       "img-src 'self' data: blob: https: http: https://*.googleapis.com https://*.gstatic.com https://*.stripe.com",
       "font-src 'self' data: https://cdn.jsdelivr.net",
       "connect-src 'self' https: wss: ws: https://api.stripe.com https://onesignal.com",
-      "frame-src https://js.stripe.com https://hooks.stripe.com",
+      "frame-src https://js.stripe.com https://hooks.stripe.com https://www.youtube-nocookie.com https://www.youtube.com",
       "media-src 'self' blob: https:",
       "object-src 'none'",
       "base-uri 'self'",

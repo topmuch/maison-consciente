@@ -12,10 +12,13 @@ interface CustomQRProps {
   size?: number;
   color?: string; // accent color (logo + bordure)
   showExport?: boolean;
+  /** Image personnalisée au centre du QR (data URL du fichier choisi par le foyer) */
+  logoUrl?: string | null;
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   QR CODE PERSONNALISÉ — avec logo "MC" central
+   QR CODE PERSONNALISÉ — logo central personnalisé (image du foyer)
+   ou logo "MC" par défaut
 
    IMPORTANT (scannabilité) : le QR utilise TOUJOURS le standard
    modules sombres sur fond blanc. Les QR inversés (clairs sur
@@ -25,7 +28,27 @@ interface CustomQRProps {
    Export PNG haute résolution (960px) prêt pour l'impression.
    ═══════════════════════════════════════════════════════════════ */
 
-export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', showExport = true }: CustomQRProps) {
+/* Logo par défaut : cercle accent + texte "MC" */
+function drawMcLogo(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  ctx.fillStyle = '#04201c';
+  ctx.font = `bold ${Math.round(radius * 1.1)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MC', x, y + 1);
+}
+
+export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', showExport = true, logoUrl }: CustomQRProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const qrRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
@@ -70,29 +93,45 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', show
       });
       ctx.drawImage(img, quietZone, quietZone, exportSize, exportSize);
 
-      // Logo central "MC" (toléré par la correction d'erreur niveau H)
+      // Image centrale personnalisée ou logo "MC" (toléré par la correction d'erreur niveau H)
       const logoSize = Math.round(exportSize * 0.2);
       const logoX = canvasSize / 2;
       const logoY = canvasSize / 2;
+      const logoRadius = logoSize / 2;
 
       // Anneau blanc autour du logo pour détacher le code
       ctx.beginPath();
-      ctx.arc(logoX, logoY, logoSize / 2 + 10, 0, Math.PI * 2);
+      ctx.arc(logoX, logoY, logoRadius + 10, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
 
-      // Logo accent
-      ctx.beginPath();
-      ctx.arc(logoX, logoY, logoSize / 2, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-
-      // Texte "MC"
-      ctx.fillStyle = '#04201c';
-      ctx.font = `bold ${Math.round(logoSize * 0.5)}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('MC', logoX, logoY + 1);
+      if (logoUrl) {
+        // Vraie image du foyer : chargée puis découpée en cercle (cover)
+        try {
+          const logoImg = new Image();
+          await new Promise<void>((resolve, reject) => {
+            logoImg.onload = () => resolve();
+            logoImg.onerror = () => reject(new Error('logo'));
+            logoImg.src = logoUrl;
+          });
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(logoX, logoY, logoRadius, 0, Math.PI * 2);
+          ctx.clip();
+          const ratio = Math.max(
+            (logoRadius * 2) / logoImg.width,
+            (logoRadius * 2) / logoImg.height,
+          );
+          const w = logoImg.width * ratio;
+          const h = logoImg.height * ratio;
+          ctx.drawImage(logoImg, logoX - w / 2, logoY - h / 2, w, h);
+          ctx.restore();
+        } catch {
+          drawMcLogo(ctx, logoX, logoY, logoRadius, color);
+        }
+      } else {
+        drawMcLogo(ctx, logoX, logoY, logoRadius, color);
+      }
 
       // Download
       const pngUrl = canvas.toDataURL('image/png');
@@ -107,7 +146,7 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', show
     } finally {
       setExporting(false);
     }
-  }, [qrCode, zoneName, color, speak]);
+  }, [qrCode, zoneName, color, logoUrl, speak]);
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -130,32 +169,47 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', show
           />
         </motion.div>
 
-        {/* Logo central */}
+        {/* Logo central — image personnalisée du foyer ou "MC" par défaut */}
         <div
           className="absolute inset-0 flex items-center justify-center pointer-events-none"
           style={{ padding: '28px' }}
         >
-          <div
-            className="flex items-center justify-center rounded-full"
-            style={{
-              width: `${Math.round(size * 0.2)}px`,
-              height: `${Math.round(size * 0.2)}px`,
-              backgroundColor: color,
-              border: '4px solid #ffffff',
-              boxShadow: `0 0 12px ${color}40`,
-            }}
-          >
-            <span
-              className="font-bold"
+          {logoUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={logoUrl}
+              alt={`Logo ${zoneName}`}
+              className="rounded-full object-cover"
               style={{
-                color: '#04201c',
-                fontSize: `${Math.round(size * 0.11)}px`,
-                lineHeight: 1,
+                width: `${Math.round(size * 0.2)}px`,
+                height: `${Math.round(size * 0.2)}px`,
+                border: '4px solid #ffffff',
+                boxShadow: `0 0 12px ${color}40`,
+              }}
+            />
+          ) : (
+            <div
+              className="flex items-center justify-center rounded-full"
+              style={{
+                width: `${Math.round(size * 0.2)}px`,
+                height: `${Math.round(size * 0.2)}px`,
+                backgroundColor: color,
+                border: '4px solid #ffffff',
+                boxShadow: `0 0 12px ${color}40`,
               }}
             >
-              MC
-            </span>
-          </div>
+              <span
+                className="font-bold"
+                style={{
+                  color: '#04201c',
+                  fontSize: `${Math.round(size * 0.11)}px`,
+                  lineHeight: 1,
+                }}
+              >
+                MC
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

@@ -347,6 +347,13 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
             <p className="text-[10px] text-[oklch(0.35_0.02_260)] mt-1">
               Stockez vos codes WiFi, Netflix, etc.
             </p>
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-400 hover:bg-cyan-500/20 transition-colors cursor-pointer min-h-[40px]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Ajouter mon premier secret
+            </button>
           </div>
         )}
       </div>

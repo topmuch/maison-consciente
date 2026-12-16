@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import QRCode from 'react-qr-code';
@@ -32,6 +32,7 @@ import {
   Info,
   Clapperboard,
   LayoutGrid,
+  ImagePlus,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -487,6 +488,53 @@ export function ZoneManager() {
   const [formYoutubeLabel, setFormYoutubeLabel] = useState('');
   const [formWidgets, setFormWidgets] = useState<string[]>([]);
 
+  /* ── Logo personnalisé des QR codes (image choisie par le foyer) ── */
+  const QR_LOGO_KEY = 'maellis-qr-logo';
+  const [qrLogo, setQrLogo] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      setQrLogo(window.localStorage.getItem(QR_LOGO_KEY));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleLogoFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Choisissez une image (PNG, JPG, WebP…)');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Image trop lourde — 2 Mo maximum');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result);
+      setQrLogo(dataUrl);
+      try {
+        window.localStorage.setItem(QR_LOGO_KEY, dataUrl);
+        toast.success('Logo appliqué à vos QR codes');
+      } catch {
+        toast.error('Image trop grande pour être mémorisée — réduisez sa taille');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const clearLogo = () => {
+    setQrLogo(null);
+    try {
+      window.localStorage.removeItem(QR_LOGO_KEY);
+    } catch {
+      // ignore
+    }
+    toast.success('Logo retiré — retour au logo Maellis');
+  };
+
   /* ── Widgets disponibles sur la page de scan d'une zone ── */
   const WIDGET_OPTIONS = [
     { key: 'weather', label: 'Météo' },
@@ -721,7 +769,9 @@ export function ZoneManager() {
           className="glass bg-white/[0.04] border-white/[0.08] text-[#e2e8f0] placeholder:text-[#475569] focus:border-[var(--accent-primary)]/40 focus:ring-[var(--accent-primary)]/20 transition-all duration-300 text-sm"
         />
         <p className="text-[11px] text-[#475569] leading-relaxed">
-          La vidéo s&apos;affiche directement dans la page de scan de cette zone (ex: film, musique, tutoriel).
+          Collez un lien YouTube (classique, youtu.be ou Shorts) : la vidéo s&apos;affichera
+          automatiquement en tête de la page de scan de cette zone, sans avoir à cocher
+          le widget Multimédia. (ex: film, musique, tutoriel)
         </p>
       </div>
 
@@ -997,6 +1047,60 @@ export function ZoneManager() {
               </div>
             </div>
           )}
+          {/* ── Logo personnalisé des QR ── */}
+          <div className="mb-6 glass rounded-2xl inner-glow border-white/[0.06] p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              {/* Aperçu du logo actuel */}
+              <div className="flex items-center justify-center w-14 h-14 rounded-xl bg-white shrink-0 overflow-hidden border border-white/10">
+                {qrLogo ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={qrLogo} alt="Logo actuel" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-xs font-bold text-[#04201c]">MC</span>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-serif text-sm font-semibold text-[#e2e8f0] flex items-center gap-1.5">
+                  <ImagePlus className="w-4 h-4 text-[var(--accent-primary)]" />
+                  Votre image au centre des QR codes
+                </h3>
+                <p className="text-xs text-[#64748b] mt-1 leading-relaxed">
+                  Choisissez une photo de famille, un logo ou un dessin : il apparaîtra au
+                  centre de tous vos QR codes et sur les PNG téléchargés (le QR reste
+                  parfaitement scannable).
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleLogoFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <Button
+                  onClick={() => logoInputRef.current?.click()}
+                  className="bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/40 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/25 font-medium transition-all"
+                >
+                  <ImagePlus className="w-4 h-4 mr-2" />
+                  {qrLogo ? 'Changer' : 'Choisir une image'}
+                </Button>
+                {qrLogo && (
+                  <Button
+                    variant="ghost"
+                    onClick={clearLogo}
+                    className="text-[#64748b] hover:text-[#e2e8f0] hover:bg-white/[0.04]"
+                  >
+                    <X className="w-4 h-4 mr-1" />
+                    Retirer
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
           {zones.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {zones.map((zone) => (
@@ -1006,6 +1110,7 @@ export function ZoneManager() {
                     qrCode={zone.qrCode}
                     color={getColorClasses(zone.color).hex}
                     size={200}
+                    logoUrl={qrLogo}
                   />
                 </div>
               ))}
