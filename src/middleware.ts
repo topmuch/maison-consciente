@@ -24,6 +24,8 @@ const PUBLIC_API_PATHS = [
   "/api/health",
   "/api/scan",
   "/api/scan-actions", // Actions publiques du QR (visiteur : ajout liste, produit manquant)
+  "/api/scan-voice", // Assistant vocal du QR (slug = autorisation, mode invité)
+  "/api/scan-sse", // Flux temps réel du QR (slug = autorisation)
   "/api/maison", // Public QR "Maison" hub — scan anonyme sans session
   "/api/qrcode",
   "/api/sse",

@@ -29,6 +29,7 @@ import {
   CalendarDays,
   ShoppingCart,
   UsersRound,
+  Tv2,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -65,6 +66,8 @@ import {
   type RadioStationData,
   type PortalData,
 } from '@/components/scan/portal-widgets';
+import { ScanVoiceIntegration } from '@/components/voice/scan-voice-assistant';
+import { CastTvModal } from '@/components/scan/cast-tv-modal';
 
 /* ═══════════════════════════════════════════════════════════════
    PAGE SCAN QR — /scan/[slug]
@@ -168,6 +171,8 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
   const [codeError, setCodeError] = useState(false);
   // Onglets du portail : Divertissement | Infos | Agenda | SmartShop | Famille
   const [tab, setTab] = useState<'fun' | 'infos' | 'agenda' | 'shop' | 'famille'>('fun');
+  // Modal « Diffuser sur TV » (Google Cast + Mode TV Samsung)
+  const [tvModal, setTvModal] = useState(false);
 
   const fetchScanData = async (accessCode?: string): Promise<ScanResult | { error: string } | { locked: string }> => {
     try {
@@ -619,6 +624,19 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                           <YouTubeShowcaseCard accent={accent} data={d.youtube} delay={0.1} />
                         </div>
                       )}
+                      {/* Diffuser sur TV (Cast + Mode TV Samsung) */}
+                      {(d.youtube?.video?.length ?? 0) > 0 && (
+                        <motion.button
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 0.12, duration: 0.45 }}
+                          onClick={() => setTvModal(true)}
+                          className="mb-4 flex w-full items-center justify-center gap-2 rounded-3xl border border-white/[0.1] bg-white/[0.05] p-4 text-sm font-bold text-white backdrop-blur-xl transition-colors hover:bg-white/[0.09]"
+                        >
+                          <Tv2 className="h-4 w-4" style={{ color: accent }} />
+                          Diffuser sur TV
+                        </motion.button>
+                      )}
                       <RadioCard accent={accent} stations={d.radio ?? []} delay={0.16} />
                       {!hasYouTube && radioCount === 0 && (
                         <motion.div
@@ -723,6 +741,26 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                     />
                   )}
                   {tab === 'shop' && !portal && renderWidget('courses', 0)}
+
+                  {/* ── ASSISTANT VOCAL Maellis (orbe + MUTE + annonces) ── */}
+                  <ScanVoiceIntegration
+                    slug={decodeURIComponent(slug)}
+                    householdName={d.zone.householdName}
+                  />
+                  <CastTvModal
+                    open={tvModal}
+                    onClose={() => setTvModal(false)}
+                    videos={[
+                      ...(d.youtube?.video ?? []),
+                      ...(d.youtube?.music ?? []),
+                    ].flatMap((cat) =>
+                      (cat.items ?? []).map((it) => ({
+                        id: it.id,
+                        title: it.title,
+                        youtubeId: it.youtubeId,
+                      }))
+                    )}
+                  />
 
                   {/* ── ONGLET FAMILLE : mur, post-its, coffre-fort, recettes… ── */}
                   {tab === 'famille' && (

@@ -78,6 +78,12 @@ function validatePrefs(prefs: Partial<NotificationPrefs>): string[] {
 /* ═══════════════════════════════════════════════════════
    GET — Fetch notification prefs + last 10 log entries
    ═══════════════════════════════════════════════════════ */
+/* ── notificationLog : colonne Json → tableau déjà parsé OU chaîne legacy ── */
+function parseLog(raw: unknown): NotificationLogEntry[] {
+  if (Array.isArray(raw)) return raw as NotificationLogEntry[];
+  return parseJson<NotificationLogEntry[]>(raw as string | null, []);
+}
+
 export async function GET() {
   try {
     const { householdId } = await requireHousehold();
@@ -99,11 +105,8 @@ export async function GET() {
       ? mergeWithDefaults(rawPrefs as Partial<NotificationPrefs>)
       : DEFAULT_NOTIFICATION_PREFS;
 
-    const rawLog = parseJson<NotificationLogEntry[]>(
-      household.notificationLog as string | null,
-      [],
-    );
-    const log = rawLog.slice(-10);
+    const rawLog = parseLog(household.notificationLog);
+    const log = rawLog.slice(-10).reverse(); // plus récentes d'abord (comme le feed)
 
     return NextResponse.json({ success: true, prefs, log });
   } catch (error) {
@@ -204,10 +207,7 @@ export async function PATCH(request: NextRequest) {
       select: { notificationLog: true },
     });
 
-    const rawLog = parseJson<NotificationLogEntry[]>(
-      household?.notificationLog as string | null,
-      [],
-    );
+    const rawLog = parseLog(household?.notificationLog);
 
     const updated =
       action === 'clear'

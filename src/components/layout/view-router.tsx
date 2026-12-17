@@ -79,6 +79,11 @@ const PantryPanel = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const RemindersManager = dynamic(
+  () => import('@/components/reminders/reminders-manager').then(m => ({ default: m.RemindersManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const RecipeList = dynamic(
   () => import('@/components/recipes/recipe-list').then(m => ({ default: m.RecipeList })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -251,6 +256,9 @@ export function ViewRouter() {
 
     case 'stock':
       return <PantryPanel />;
+
+    case 'reminders':
+      return <RemindersManager />;
 
     case 'wizard':
       return <GuidedConfig />;

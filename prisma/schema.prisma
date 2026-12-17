@@ -684,12 +684,15 @@ model Reminder {
   triggerAt      DateTime
   type           ReminderType @default(general)
   isRecurring    Boolean      @default(false)
-  recurrenceRule String?
+  recurrenceRule String? // "hourly" | "daily" | "weekly" | "monthly" (null = ponctuel)
   notified       Boolean      @default(false)
+  lastFiredAt    DateTime? // dernier déclenchement réel (scheduler + rattrapage)
+  nextFireAt     DateTime? // prochaine occurrence calculée (index scheduler)
   createdAt      DateTime     @default(now())
   household      Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId, triggerAt(sort: Asc)])
+  @@index([nextFireAt])
 }
 
 /**

@@ -6,6 +6,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useAuthStore } from '@/store/auth-store';
 import { FloatingMaellisAssistant } from '@/components/voice/floating-assistant';
+import { VoiceAnnouncements } from '@/components/voice/voice-announcements';
+import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
 import { useAppStore } from '@/store/app-store';
 import {
   LayoutDashboard,
@@ -36,6 +38,7 @@ import {
   Newspaper,
   CalendarDays,
   Boxes,
+  AlarmClock,
   LogOut,
   Building2,
   ScrollText,
@@ -114,6 +117,7 @@ const NAV_MODULES: NavEntry[] = [
   { icon: BookOpen, label: 'Recettes', href: '/dashboard?view=recipes', view: 'recipes' },
   { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard?view=smart-shop', view: 'smart-shop' },
   { icon: Boxes, label: 'Stock maison', href: '/dashboard?view=stock', view: 'stock' },
+  { icon: AlarmClock, label: 'Rappels', href: '/dashboard?view=reminders', view: 'reminders' },
   { icon: Clock, label: 'Historique', href: '/dashboard?view=interactions', view: 'interactions' },
   { icon: Tablet, label: 'Tablette', href: '/dashboard?view=display', view: 'display' },
 ];
@@ -286,6 +290,7 @@ const VIEW_LABELS: Record<string, string> = {
   infos: 'Infos & Actualités',
   agenda: 'Agenda',
   stock: 'Stock maison',
+  reminders: 'Rappels programmés',
   scan: 'Scanner',
   messages: 'Mur Familial',
   recipes: 'Recettes',
@@ -908,6 +913,8 @@ export function DashboardClientShell({
 
         {/* ─── Assistant vocal Maellis — flottant, toutes les vues ─── */}
         {currentView !== 'display' && <FloatingMaellisAssistant />}
+        {currentView !== 'display' && <VoiceMuteButton position="fixed" />}
+        <VoiceAnnouncements />
       </div>
     </TemplateProvider>
   );

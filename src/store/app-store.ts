@@ -23,6 +23,7 @@ export type AppView =
   | 'infos'
   | 'agenda'
   | 'stock'
+  | 'reminders'
   | 'wizard';
 
 interface AppState {
