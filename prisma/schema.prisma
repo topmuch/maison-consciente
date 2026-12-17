@@ -118,6 +118,7 @@ model Household {
   shoppingListItems  ShoppingListItem[]
   partnerStores      PartnerStore[]
   priceHistories     PriceHistory[]
+  youtubeCategories  YouTubeCategory[]
 }
 
 /**
@@ -205,8 +206,53 @@ model Zone {
   household    Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
   interactions Interaction[]
   messages     Message[]
+  youtubeItems YouTubeItemZone[]
 
   @@index([householdId])
+}
+
+/**
+ * ═══ YOUTUBE — Rubriques & contenus (module façon Netflix) ═══
+ * Les vidéos/musiques sont gérées de façon centralisée dans le
+ * dashboard (module YouTube) puis associées à une ou plusieurs
+ * zones de QR codes — elles apparaissent automatiquement au scan.
+ */
+model YouTubeCategory {
+  id          String        @id @default(uuid())
+  householdId String
+  kind        String        @default("video") // "video" | "music"
+  title       String
+  imageUrl    String? // Image de présentation (/api/media?id=… ou URL externe)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  household   Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  items       YouTubeItem[]
+
+  @@index([householdId, kind])
+}
+
+model YouTubeItem {
+  id         String            @id @default(uuid())
+  categoryId String
+  title      String
+  url        String // Lien YouTube / YouTube Music / youtu.be / Shorts
+  youtubeId  String? // ID de vidéo extrait du lien (miniature + lecture)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  category   YouTubeCategory   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  zones      YouTubeItemZone[]
+
+  @@index([categoryId])
+}
+
+model YouTubeItemZone {
+  itemId String
+  zoneId String
+  item   YouTubeItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  zone   Zone        @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, zoneId])
+  @@index([zoneId])
 }
 
 /**

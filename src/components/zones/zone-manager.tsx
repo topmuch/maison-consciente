@@ -773,6 +773,12 @@ export function ZoneManager() {
           automatiquement en tête de la page de scan de cette zone, sans avoir à cocher
           le widget Multimédia. (ex: film, musique, tutoriel)
         </p>
+        <p className="text-[11px] text-[var(--accent-primary)] leading-relaxed">
+          Astuce : pour gérer plusieurs vidéos et musiques par rubriques (films, gospel…) et les
+          diffuser sur plusieurs zones à la fois, utilisez le module{' '}
+          <strong className="font-semibold">YouTube</strong> des Modules de la maison — cette
+          vidéo unique reste un raccourci pour cette zone uniquement.
+        </p>
       </div>
 
       {/* Widgets affichés au scan */}

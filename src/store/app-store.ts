@@ -18,6 +18,7 @@ export type AppView =
   | 'billing'
   | 'smart-shop'
   | 'media'
+  | 'youtube'
   | 'wizard';
 
 interface AppState {

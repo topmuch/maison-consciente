@@ -50,6 +50,7 @@ import {
   type NewsItem,
   type MediaLibraryItem,
 } from '@/components/scan/family-widgets';
+import { YouTubeShowcaseCard, type ScanYouTubeData } from '@/components/scan/youtube-showcase';
 
 /* ═══════════════════════════════════════════════════════════════
    PAGE SCAN QR — /scan/[slug]
@@ -102,6 +103,7 @@ interface ScanResult {
   };
   widgets: string[];
   media: MediaData;
+  youtube?: ScanYouTubeData;
   suggestion: {
     title: string;
     message: string;
@@ -531,6 +533,14 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
                   {state.data.displayInfo.message}
                 </p>
               </motion.div>
+            )}
+
+            {/* ── Module YouTube : rubriques & contenus façon Netflix ── */}
+            {state.data.youtube &&
+             (state.data.youtube.video.length > 0 || state.data.youtube.music.length > 0) && (
+              <div className="mb-4">
+                <YouTubeShowcaseCard accent={accent} data={state.data.youtube} delay={0.16} />
+              </div>
             )}
 
             {/* ── Widgets famille (config par zone, défauts selon la pièce) ── */}

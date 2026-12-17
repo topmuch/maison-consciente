@@ -54,6 +54,11 @@ const GuidedConfig = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const YoutubeManager = dynamic(
+  () => import('@/components/youtube/youtube-manager').then(m => ({ default: m.YoutubeManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const RecipeList = dynamic(
   () => import('@/components/recipes/recipe-list').then(m => ({ default: m.RecipeList })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -211,6 +216,9 @@ export function ViewRouter() {
 
     case 'media':
       return <MediaLibrary />;
+
+    case 'youtube':
+      return <YoutubeManager />;
 
     case 'wizard':
       return <GuidedConfig />;

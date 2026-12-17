@@ -16,9 +16,64 @@ import { scanSchema } from "@/core/validations/schemas";
 import type { InteractionContext } from "@/core/types";
 import { decryptSecret } from "@/lib/aes-crypto";
 import { getCachedHeadlines, DEFAULT_NEWS_SOURCES } from "@/lib/news-service";
+import { youTubeThumb } from "@/lib/youtube-utils";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
+}
+
+/* ── Module YouTube (façon Netflix) : payload scan ── */
+interface ScanYouTubeItemPayload {
+  id: string;
+  title: string;
+  url: string;
+  youtubeId: string | null;
+  thumbnail: string | null;
+}
+
+interface ScanYouTubeCategoryPayload {
+  id: string;
+  title: string;
+  imageUrl: string | null;
+  fallbackThumbnail: string | null;
+  items: ScanYouTubeItemPayload[];
+}
+
+interface ScanYouTubeCategoryRow {
+  id: string;
+  kind: string;
+  title: string;
+  imageUrl: string | null;
+  items: Array<{ id: string; title: string; url: string; youtubeId: string | null }>;
+}
+
+function buildYouTubePayload(categories: ScanYouTubeCategoryRow[]): {
+  video: ScanYouTubeCategoryPayload[];
+  music: ScanYouTubeCategoryPayload[];
+} {
+  const payload: {
+    video: ScanYouTubeCategoryPayload[];
+    music: ScanYouTubeCategoryPayload[];
+  } = { video: [], music: [] };
+  for (const cat of categories) {
+    if (!cat.items.length) continue;
+    const items = cat.items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      url: item.url,
+      youtubeId: item.youtubeId,
+      thumbnail: item.youtubeId ? youTubeThumb(item.youtubeId) : null,
+    }));
+    const bucket = cat.kind === "music" ? payload.music : payload.video;
+    bucket.push({
+      id: cat.id,
+      title: cat.title,
+      imageUrl: cat.imageUrl,
+      fallbackThumbnail: items.find((i) => i.thumbnail)?.thumbnail || null,
+      items,
+    });
+  }
+  return payload;
 }
 
 /* ── Config par zone : widgets + infos + multimédia ── */
@@ -152,6 +207,7 @@ export async function POST(request: NextRequest) {
       emergencyContacts,
       news,
       mediaLibrary,
+      youtubeCats,
     ] = await Promise.all([
       generateContextSuggestion(zone.name, householdId),
       generateSuggestion(zone.id, context).catch(() => ({ greeting: "Bienvenue" })),
@@ -310,7 +366,33 @@ export async function POST(request: NextRequest) {
           select: { id: true, name: true, mimeType: true, createdAt: true },
         })
         .catch(() => []),
+      // Module YouTube : rubriques + contenus associés à cette zone (façon Netflix)
+      db.youTubeCategory
+        .findMany({
+          where: { householdId },
+          orderBy: { createdAt: "asc" },
+          include: {
+            items: {
+              where: { zones: { some: { zoneId: zone.id } } },
+              orderBy: { createdAt: "asc" },
+            },
+          },
+        })
+        .catch(() => [] as ScanYouTubeCategoryRow[]),
     ]);
+
+    // ── Module YouTube (façon Netflix) : contenus de cette zone ──
+    // Le module centralisé remplace le widget « media » legacy
+    // (URL unique par zone) dès qu'il propose du contenu ici.
+    const youtube = buildYouTubePayload(youtubeCats ?? []);
+    const hasYouTubeContent = youtube.video.length > 0 || youtube.music.length > 0;
+
+    let finalWidgets = [...widgets];
+    if (hasYouTubeContent) {
+      finalWidgets = finalWidgets.filter((w) => w !== "media");
+    } else if (youtubeUrl && !finalWidgets.includes("media")) {
+      finalWidgets = ["media", ...finalWidgets];
+    }
 
     // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
     const interaction = await db.interaction.create({
@@ -338,8 +420,10 @@ export async function POST(request: NextRequest) {
       },
       // Config par zone
       displayInfo,
-      widgets,
+      widgets: finalWidgets,
       media,
+      // Module YouTube centralisé (rubriques + contenus de la zone)
+      youtube,
       // Suggestion contextuelle simplifiée (compatible spec utilisateur)
       suggestion: contextSuggestion,
       // Suggestion complète avec greeting + recipe + soundscape

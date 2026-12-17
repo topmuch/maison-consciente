@@ -31,6 +31,7 @@ import {
   Clock,
   ShoppingCart,
   Tablet,
+  Youtube,
   LogOut,
   Building2,
   ScrollText,
@@ -100,6 +101,7 @@ const NAV_MAIN: NavEntry[] = [
 
 const NAV_MODULES: NavEntry[] = [
   { icon: MapPin, label: 'Zones & QR', href: '/dashboard?view=zones', view: 'zones' },
+  { icon: Youtube, label: 'YouTube', href: '/dashboard?view=youtube', view: 'youtube' },
   { icon: ScanLine, label: 'Scanner', href: '/dashboard?view=scan', view: 'scan' },
   { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard?view=messages', view: 'messages' },
   { icon: BookOpen, label: 'Recettes', href: '/dashboard?view=recipes', view: 'recipes' },
@@ -271,6 +273,7 @@ function getBreadcrumbLabel(pathname: string, currentView?: string): string {
 const VIEW_LABELS: Record<string, string> = {
   zones: 'Zones & QR',
   'zone-detail': 'Zones & QR',
+  youtube: 'YouTube',
   scan: 'Scanner',
   messages: 'Mur Familial',
   recipes: 'Recettes',
