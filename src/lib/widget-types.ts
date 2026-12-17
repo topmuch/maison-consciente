@@ -157,3 +157,46 @@ export function getEnabledWidgets(widgets: WidgetConfig[]): WidgetConfig[] {
     .filter((w) => w.enabled)
     .sort((a, b) => a.order - b.order)
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   WIDGETS DU PORTAIL (QR + tablette)
+   Liste unique pilotée par le module Widgets du dashboard :
+   ce qui est activé ici s'affiche sur le QR de chaque pièce ET
+   sur la tablette (/display), qui rendent le même portail.
+   Sauvegarde : Household.displayConfig.dashboardWidgets
+   = [{ id, type: PORTAL_WIDGET_KEY, enabled, order }]
+   ═══════════════════════════════════════════════════════════════ */
+
+export interface PortalWidgetMeta {
+  key: string
+  label: string
+  description: string
+  icon: string
+}
+
+export const PORTAL_WIDGETS: PortalWidgetMeta[] = [
+  { key: 'weather', label: 'Météo', description: 'Température, humidité et vent du jour, dès l’accueil', icon: '⛅' },
+  { key: 'messages', label: 'Mur Familial', description: 'Messages laissés par la famille sur la pièce', icon: '💬' },
+  { key: 'postits', label: 'Post-its', description: 'Notes épinglées dans cette pièce', icon: '🗒️' },
+  { key: 'courses', label: 'Courses', description: 'Liste de courses partagée (cocher, ajouter)', icon: '🛒' },
+  { key: 'vault', label: 'Coffre-fort public', description: 'Wi-Fi, codes et accès copiables sans mot de passe', icon: '🔐' },
+  { key: 'recipes', label: 'Recettes', description: 'Recettes du foyer', icon: '🍳' },
+  { key: 'ambiance', label: 'Ambiance', description: 'Sons d’ambiance jouables dans la pièce', icon: '🎧' },
+  { key: 'media', label: 'Multimédia', description: 'Vidéo YouTube configurée pour la zone', icon: '📺' },
+  { key: 'medialib', label: 'Photos', description: 'Bibliothèque photos de la famille (upload dashboard)', icon: '🖼️' },
+  { key: 'news', label: 'Actualités', description: 'Actus et liens épinglés du foyer', icon: '📰' },
+  { key: 'wellness', label: 'Bien-être', description: 'Rituels et suivi d’humeur', icon: '💚' },
+  { key: 'timers', label: 'Minuteurs', description: 'Minuteries (cuisine, brossage de dents…)', icon: '⏱️' },
+  { key: 'sos', label: 'SOS', description: 'Contacts d’urgence appelables en un tap', icon: '🆘' },
+]
+
+/** Clés de widgets valides pour le portail (QR + tablette) */
+export const PORTAL_WIDGET_KEYS = PORTAL_WIDGETS.map((w) => w.key)
+
+/** Anciennes clés kiosque tablette → clés du portail */
+export const LEGACY_WIDGET_KEY_MAP: Record<string, string> = {
+  weather: 'weather',
+  news: 'news',
+  messages: 'messages',
+  emergency: 'sos',
+}

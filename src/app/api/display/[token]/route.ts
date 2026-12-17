@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -25,29 +26,40 @@ export async function GET(
       guestMode?: { maskPresence?: boolean; maskMessages?: boolean };
     };
 
-    const data: Record<string, unknown> = { householdId: household.id, config, householdName: household.name, whatsappNumber: household.whatsappNumber ?? null };
-
-    // ── Zone à afficher sur la tablette ──
-    // displayConfig.zoneSlug si choisi, sinon la première zone du foyer.
-    // La tablette rend ensuite le MÊME portail que le QR de cette pièce.
-    const cfgZoneSlug = (config as { zoneSlug?: string }).zoneSlug?.trim();
-    let zoneSlug = cfgZoneSlug || null;
-    if (!zoneSlug) {
-      const firstZone = await db.zone.findFirst({
-        where: { householdId: household.id },
-        orderBy: { createdAt: "asc" },
-        select: { qrCode: true, name: true },
+    // Le hub « QR maître » (QR Maison) est l'affichage par défaut :
+    // /maison/[maisonCode] liste toutes les zones, navigables au doigt.
+    // Auto-génération si absent (même logique que /api/qrcode/maison).
+    let maisonCode = household.maisonCode ?? null;
+    if (!maisonCode) {
+      maisonCode = `maison-${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
+      await db.household.update({
+        where: { id: household.id },
+        data: { maisonCode },
       });
-      zoneSlug = firstZone?.qrCode ?? null;
-      data.zoneName = firstZone?.name ?? null;
-    } else {
+    }
+
+    const data: Record<string, unknown> = {
+      householdId: household.id,
+      config,
+      householdName: household.name,
+      whatsappNumber: household.whatsappNumber ?? null,
+      maisonCode,
+    };
+
+    // ── Zone épinglée sur la tablette (optionnel) ──
+    // displayConfig.zoneSlug = afficher directement UNE pièce (portail QR).
+    // Sinon → hub Maison par défaut (le QR maître), pas une zone au hasard.
+    const cfgZoneSlug = (config as { zoneSlug?: string }).zoneSlug?.trim();
+    if (cfgZoneSlug) {
       const chosen = await db.zone.findFirst({
         where: { householdId: household.id, qrCode: cfgZoneSlug },
-        select: { name: true },
+        select: { qrCode: true, name: true },
       });
-      data.zoneName = chosen?.name ?? null;
+      if (chosen) {
+        data.zoneSlug = chosen.qrCode;
+        data.zoneName = chosen.name;
+      }
     }
-    data.zoneSlug = zoneSlug;
 
     // Weather
     if (config.widgets?.weather) {

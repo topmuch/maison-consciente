@@ -2,12 +2,12 @@
 
 /* ═══════════════════════════════════════════════════════════════
    TABLETTE — /display/[token]
-   La tablette affiche le MÊME portail familial que le QR de la
-   pièce (même design, mêmes widgets, mêmes onglets) :
-   1. le token identifie le foyer (Household.displayToken) ;
-   2. /api/display/[token] renvoie la zone à afficher
-      (displayConfig.zoneSlug ou la première zone du foyer) ;
-   3. <ScanPortalView slug=… /> rend la vue partagée avec /scan.
+   La tablette affiche par défaut le QR MAÎTRE (hub Maison) :
+   la liste des pièces du foyer, navigable au doigt — exactement
+   la même vue que le QR Maison posé sur le chevalet.
+   Si une pièce est épinglée (displayConfig.zoneSlug), la tablette
+   rend directement le portail de cette pièce (vue partagée avec
+   le QR /scan/[slug]) : même design, mêmes widgets, mêmes onglets.
    ═══════════════════════════════════════════════════════════════ */
 
 import { useEffect, useState } from 'react';
@@ -15,10 +15,12 @@ import { useParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Loader2, MonitorPlay, Home } from 'lucide-react';
 import { ScanPortalView } from '@/components/scan/portal-view';
+import { MaisonHubView } from '@/components/maison/maison-hub-view';
 
 type DisplayState =
   | { status: 'loading' }
-  | { status: 'ready'; slug: string; householdName: string }
+  | { status: 'maison'; code: string }
+  | { status: 'zone'; slug: string }
   | { status: 'error'; message: string };
 
 export default function DisplayPage() {
@@ -43,15 +45,18 @@ export default function DisplayPage() {
           });
           return;
         }
-        if (!data.zoneSlug) {
+        // Pièce épinglée → portail de la pièce ; sinon hub Maison (QR maître)
+        if (data.zoneSlug) {
+          setState({ status: 'zone', slug: data.zoneSlug });
+        } else if (data.maisonCode) {
+          setState({ status: 'maison', code: data.maisonCode });
+        } else {
           setState({
             status: 'error',
             message:
               "Aucune pièce à afficher — ajoutez une pièce (zone) dans le dashboard, puis rechargez l'écran.",
           });
-          return;
         }
-        setState({ status: 'ready', slug: data.zoneSlug, householdName: data.householdName ?? '' });
       } catch {
         if (!cancelled) {
           setState({ status: 'error', message: 'Connexion impossible. Vérifiez le réseau de la tablette.' });
@@ -102,6 +107,9 @@ export default function DisplayPage() {
     );
   }
 
-  // Écran prêt : le portail de la pièce, identique au QR
+  // Écran prêt : hub Maison (QR maître) ou portail de la pièce épinglée
+  if (state.status === 'maison') {
+    return <MaisonHubView code={state.code} />;
+  }
   return <ScanPortalView slug={state.slug} />;
 }

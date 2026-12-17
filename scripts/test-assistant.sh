@@ -125,6 +125,18 @@ echo "── Suppression ──"
 assert_eq "suppression rappel" "200" "$(curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "$BASE/api/reminders/$R2_ID")"
 assert_eq "suppression rappel réactivé" "200" "$(curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "$BASE/api/reminders/$R1_ID")"
 
+echo "── WIDGETS PORTAIL — toggles du dashboard → QR ──"
+WPUT=$(curl -sS -b "$JAR" -X PUT "$BASE/api/dashboard/widgets" -H 'Content-Type: application/json' -d '{"widgets":[{"id":"portal-weather","type":"weather","enabled":false,"order":0},{"id":"portal-timers","type":"timers","enabled":true,"order":1},{"id":"portal-sos","type":"sos","enabled":false,"order":2}]}')
+assert_contains "widgets portail enregistrés" '"success":true' "$WPUT"
+WGET=$(curl -sS -b "$JAR" "$BASE/api/dashboard/widgets")
+assert_contains "hasSavedConfig exposé" '"hasSavedConfig":true' "$WGET"
+WSCAN=$(curl -sS -X POST "$BASE/api/scan" -H 'Content-Type: application/json' -d "{\"slug\":\"$SLUG\"}")
+assert_eq "widget désactivé (météo) retiré du QR" "false" "$(echo "$WSCAN" | jq '.widgets | index("weather") != null')"
+assert_eq "widget activé (minuteurs) ajouté au QR" "true" "$(echo "$WSCAN" | jq '.widgets | index("timers") != null')"
+assert_eq "SOS désactivé retiré du QR" "false" "$(echo "$WSCAN" | jq '.widgets | index("sos") != null')"
+WDISP=$(curl -sS "$BASE/api/display/00000000-0000-0000-0000-000000000000")
+assert_eq "display token invalide refusé" "403" "$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/api/display/00000000-0000-0000-0000-000000000000")"
+
 rm -f "$JAR"
 echo ""
 echo "═══════════════════════════════════"

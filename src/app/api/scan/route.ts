@@ -498,42 +498,53 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Fusion avec les toggles du module Widgets du dashboard ──
-    // Le module /dashboard/widgets enregistre household.displayConfig
-    // { widgets: { météo: true/false, … } } : un widget désactivé est
-    // retiré du QR ET de la tablette, un widget activé est ajouté.
-    const displayPrefs = parseJson<{ widgets?: Record<string, boolean> }>(
-      zone.household.displayConfig,
-      {},
-    );
-    if (displayPrefs.widgets) {
-      for (const w of [
-        "weather",
-        "messages",
-        "postits",
-        "courses",
-        "vault",
-        "recipes",
-        "ambiance",
-        "media",
-        "medialib",
-        "news",
-        "wellness",
-        "timers",
-        "sos",
-      ]) {
-        if (displayPrefs.widgets[w] === false) {
-          finalWidgets = finalWidgets.filter((k) => k !== w);
-        } else if (displayPrefs.widgets[w] === true && !finalWidgets.includes(w)) {
-          finalWidgets.push(w);
-        }
+    // Le module /dashboard/widgets enregistre household.displayConfig :
+    //  - dashboardWidgets: [{ type, enabled, order }] (liste du portail) ;
+    //  - widgets: { clé: true/false } (ancien format kiosque tablette).
+    // Un widget désactivé est retiré du QR ET de la tablette, un widget
+    // activé est ajouté. Les anciennes clés kiosque sont converties
+    // (emergency → sos, weather/news/messages identiques).
+    const displayPrefs = parseJson<{
+      widgets?: Record<string, boolean>;
+      dashboardWidgets?: { type?: string; enabled?: boolean }[];
+    }>(zone.household.displayConfig, {});
+
+    const PORTAL_KEYS = [
+      "weather", "messages", "postits", "courses", "vault", "recipes",
+      "ambiance", "media", "medialib", "news", "wellness", "timers", "sos",
+    ];
+    const LEGACY_KEY_MAP: Record<string, string> = {
+      weather: "weather",
+      news: "news",
+      messages: "messages",
+      emergency: "sos",
+    };
+
+    const applyToggle = (key: string, on: boolean) => {
+      if (!PORTAL_KEYS.includes(key)) return;
+      if (!on) {
+        finalWidgets = finalWidgets.filter((k) => k !== key);
+      } else if (!finalWidgets.includes(key)) {
+        finalWidgets.push(key);
       }
-      // Équivalence tablette → QR : le bouton d'urgence = SOS
-      if (displayPrefs.widgets.emergency === false) {
-        finalWidgets = finalWidgets.filter((k) => k !== "sos");
-      } else if (displayPrefs.widgets.emergency === true && !finalWidgets.includes("sos")) {
-        finalWidgets.push("sos");
+    };
+
+    // 1. Ancien format kiosque { widgets: Record<string, boolean> }
+    if (displayPrefs.widgets) {
+      for (const [rawKey, on] of Object.entries(displayPrefs.widgets)) {
+        applyToggle(LEGACY_KEY_MAP[rawKey] ?? rawKey, on);
       }
     }
+
+    // 2. Format actuel du module Widgets (liste du portail)
+    if (Array.isArray(displayPrefs.dashboardWidgets)) {
+      for (const w of displayPrefs.dashboardWidgets) {
+        if (!w?.type || typeof w.enabled !== "boolean") continue;
+        applyToggle(LEGACY_KEY_MAP[w.type] ?? w.type, w.enabled);
+      }
+    }
+
+
 
     /* ── Portail QR : agenda, anniversaires, stocks, budget, horoscope ── */
     // Anniversaires : prochaine occurrence + compte à rebours (J-7 → rappel)
