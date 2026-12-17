@@ -140,6 +140,7 @@ export async function POST(request: NextRequest) {
             cityName: true,
             horoscopeSign: true,
             coordinates: true,
+            displayConfig: true,
           },
         },
       },
@@ -494,6 +495,44 @@ export async function POST(request: NextRequest) {
       finalWidgets = finalWidgets.filter((w) => w !== "media");
     } else if (youtubeUrl && !finalWidgets.includes("media")) {
       finalWidgets = ["media", ...finalWidgets];
+    }
+
+    // ── Fusion avec les toggles du module Widgets du dashboard ──
+    // Le module /dashboard/widgets enregistre household.displayConfig
+    // { widgets: { météo: true/false, … } } : un widget désactivé est
+    // retiré du QR ET de la tablette, un widget activé est ajouté.
+    const displayPrefs = parseJson<{ widgets?: Record<string, boolean> }>(
+      zone.household.displayConfig,
+      {},
+    );
+    if (displayPrefs.widgets) {
+      for (const w of [
+        "weather",
+        "messages",
+        "postits",
+        "courses",
+        "vault",
+        "recipes",
+        "ambiance",
+        "media",
+        "medialib",
+        "news",
+        "wellness",
+        "timers",
+        "sos",
+      ]) {
+        if (displayPrefs.widgets[w] === false) {
+          finalWidgets = finalWidgets.filter((k) => k !== w);
+        } else if (displayPrefs.widgets[w] === true && !finalWidgets.includes(w)) {
+          finalWidgets.push(w);
+        }
+      }
+      // Équivalence tablette → QR : le bouton d'urgence = SOS
+      if (displayPrefs.widgets.emergency === false) {
+        finalWidgets = finalWidgets.filter((k) => k !== "sos");
+      } else if (displayPrefs.widgets.emergency === true && !finalWidgets.includes("sos")) {
+        finalWidgets.push("sos");
+      }
     }
 
     /* ── Portail QR : agenda, anniversaires, stocks, budget, horoscope ── */

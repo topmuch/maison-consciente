@@ -26,7 +26,15 @@ SLUG=$(echo "$Z" | jq -r .zone.qrCode)
 [ -n "$SLUG" ] && [ "$SLUG" != "null" ] && ok "zone créée ($SLUG)" || ko "zone"
 
 echo "── RAPPELS — CRUD ──"
+# +2h, mais si ça franchit minuit le briefing « aujourd'hui » ne le verrait plus :
+# on recule vers un horaire encore aujourd'hui (30 min, puis 23:59).
 FUT=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)
+if [ "${FUT:8:2}" != "$(date -u +%d)" ]; then
+  FUT=$(date -u -d '+30 minutes' +%Y-%m-%dT%H:%M:%SZ)
+fi
+if [ "${FUT:8:2}" != "$(date -u +%d)" ]; then
+  FUT=$(date -u -d '23:59' +%Y-%m-%dT%H:%M:%SZ)
+fi
 R1=$(curl -sS -b "$JAR" -X POST "$BASE/api/reminders" -H 'Content-Type: application/json' \
   -d "{\"text\":\"Rappel : pensez à faire les courses.\",\"triggerAt\":\"$FUT\",\"type\":\"general\"}")
 R1_ID=$(echo "$R1" | jq -r .reminder.id)

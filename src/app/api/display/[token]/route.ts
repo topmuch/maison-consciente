@@ -27,6 +27,28 @@ export async function GET(
 
     const data: Record<string, unknown> = { householdId: household.id, config, householdName: household.name, whatsappNumber: household.whatsappNumber ?? null };
 
+    // ── Zone à afficher sur la tablette ──
+    // displayConfig.zoneSlug si choisi, sinon la première zone du foyer.
+    // La tablette rend ensuite le MÊME portail que le QR de cette pièce.
+    const cfgZoneSlug = (config as { zoneSlug?: string }).zoneSlug?.trim();
+    let zoneSlug = cfgZoneSlug || null;
+    if (!zoneSlug) {
+      const firstZone = await db.zone.findFirst({
+        where: { householdId: household.id },
+        orderBy: { createdAt: "asc" },
+        select: { qrCode: true, name: true },
+      });
+      zoneSlug = firstZone?.qrCode ?? null;
+      data.zoneName = firstZone?.name ?? null;
+    } else {
+      const chosen = await db.zone.findFirst({
+        where: { householdId: household.id, qrCode: cfgZoneSlug },
+        select: { name: true },
+      });
+      data.zoneName = chosen?.name ?? null;
+    }
+    data.zoneSlug = zoneSlug;
+
     // Weather
     if (config.widgets?.weather) {
       try {
