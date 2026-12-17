@@ -54,6 +54,35 @@ function TvPlayer() {
           className="absolute inset-0 h-full w-full border-0"
         />
       </div>
+      {/* Secours discret : certains navigateurs de TV bloquent l'embed */}
+      <details className="border-t border-white/[0.06] px-5 py-2.5 text-sm">
+        <summary className="cursor-pointer list-none text-xs text-white/45">
+          La vidéo ne s&apos;affiche pas ? ▾
+        </summary>
+        <div className="mt-2 flex flex-wrap items-center gap-2 pb-1">
+          <a
+            href={`https://www.youtube.com/watch?v=${videoId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-xl bg-white/[0.08] px-3 py-2 text-xs font-semibold text-white"
+          >
+            Ouvrir dans YouTube
+          </a>
+          <button
+            onClick={() => {
+              void navigator.clipboard
+                ?.writeText(`https://www.youtube.com/watch?v=${videoId}`)
+                .catch(() => {});
+            }}
+            className="rounded-xl border border-white/10 px-3 py-2 text-xs text-white/70"
+          >
+            Copier le lien
+          </button>
+          <span className="text-[11px] text-white/40">
+            puis lancez-la dans l&apos;app YouTube de la TV.
+          </span>
+        </div>
+      </details>
     </div>
   );
 }

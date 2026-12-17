@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Cast, Check, Copy, MonitorPlay, Smartphone, Tv2, X } from 'lucide-react';
+import { Cast, Check, Copy, Info, MonitorPlay, Smartphone, Tv2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface TvVideo {
@@ -121,12 +121,7 @@ export function CastTvModal({
     setCasting(true);
     try {
       const fw = await loadCastFramework();
-      if (!fw.available) {
-        toast.error(
-          'Aucun appareil Cast détecté depuis ce navigateur. Utilisez Chrome sur le même Wi-Fi qu’une Chromecast / TV compatible.',
-        );
-        return;
-      }
+      if (!fw.available) return; // bouton masqué quand Cast indisponible
       const ok = await fw.requestSession();
       if (ok) {
         toast.success('Diffusion lancée 📺 — choisissez « Caster l’onglet » si votre TV le demande');
@@ -213,27 +208,9 @@ export function CastTvModal({
               </div>
             )}
 
-            {/* Méthode 1 : Google Cast */}
+            {/* Méthode 1 : TV Samsung — Mode TV (recommandé) */}
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
-              2. Chromecast / TV compatible Cast (même Wi-Fi)
-            </p>
-            <button
-              onClick={() => void requestCastSession()}
-              disabled={!selected?.youtubeId || casting}
-              className="mb-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent-primary)]/15 px-4 py-3 text-sm font-bold text-[var(--accent-primary)] disabled:opacity-40"
-            >
-              <Cast className="h-4 w-4" />
-              {casting ? 'Détection des TV…' : 'Sélecteur Cast — détecter les TV'}
-            </button>
-            <p className="mb-4 text-[11px] leading-relaxed text-white/45">
-              {castAvailable === false
-                ? 'Navigateur sans Cast détecté ici — ouvrez la page dans Chrome (Android ou ordinateur) connecté au même Wi-Fi qu’une Chromecast / TV Google TV.'
-                : 'Le téléphone et la TV doivent être sur le même Wi-Fi. Sélectionnez votre TV dans la liste détectée.'}
-            </p>
-
-            {/* Méthode 2 : Samsung TV — Mode TV */}
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
-              3. Samsung TV — navigateur Internet de la TV
+              2. TV Samsung — navigateur Internet de la TV (recommandé)
             </p>
             <button
               onClick={() => {
@@ -263,6 +240,43 @@ export function CastTvModal({
               Pour diffuser le son/image d&apos;un iPhone/iPad vers une Samsung récente, utilisez
               AirPlay depuis l&apos;app YouTube.
             </p>
+
+            {/* Méthode 2 : Google Cast — bouton actif seulement si disponible */}
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
+              3. Chromecast / TV compatible Cast (même Wi-Fi)
+            </p>
+            {castAvailable === false ? (
+              <div className="mb-2 flex items-start gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-white/40" />
+                <p className="text-[11px] leading-relaxed text-white/55">
+                  Cast non disponible dans ce navigateur (normal sur iPhone/Safari). Pour le Cast,
+                  ouvrez cette page dans <strong className="text-white/75">Chrome</strong> (Android ou
+                  ordinateur) connecté au même Wi-Fi qu&apos;une Chromecast / TV Google TV — ou
+                  utilisez le Mode TV ci-dessus, qui marche avec toutes les TV.
+                </p>
+              </div>
+            ) : (
+              <>
+                <button
+                  onClick={() => void requestCastSession()}
+                  disabled={!selected?.youtubeId || casting || castAvailable === null}
+                  className="mb-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent-primary)]/15 px-4 py-3 text-sm font-bold text-[var(--accent-primary)] disabled:opacity-40"
+                >
+                  <Cast className="h-4 w-4" />
+                  {casting
+                    ? 'Détection des TV…'
+                    : castAvailable === null
+                      ? 'Recherche du Cast…'
+                      : 'Sélecteur Cast — détecter les TV'}
+                </button>
+                <p className="mb-4 text-[11px] leading-relaxed text-white/45">
+                  Le téléphone et la TV doivent être sur le même Wi-Fi. Sélectionnez votre TV dans la
+                  liste détectée.
+                </p>
+              </>
+            )}
+
+            
             <p className="mt-3 flex items-center gap-1.5 text-[11px] text-white/40">
               <Smartphone className="h-3 w-3" /> Le téléphone reste la télécommande : scannez le QR de
               la pièce pour changer de vidéo.

@@ -520,11 +520,16 @@ export function VaultCard({
   const iconFor = (type: string) =>
     type === 'wifi' ? Wifi : type === 'streaming' ? Clapperboard : KeyRound;
 
+  // Wi-Fi d'abord (usage principal des visiteurs du QR)
+  const ordered = [...secrets].sort(
+    (a, b) => (b.type === 'wifi' ? 1 : 0) - (a.type === 'wifi' ? 1 : 0),
+  );
+
   return (
     <Shell label="Coffre-fort — infos utiles" icon={KeyRound} accent={accent} delay={delay}>
       <div className="space-y-2">
-        {secrets.length > 0 ? (
-          secrets.map((s) => {
+        {ordered.length > 0 ? (
+          ordered.map((s) => {
             const Icon = iconFor(s.type);
             return (
               <div
@@ -539,7 +544,14 @@ export function VaultCard({
                     <Icon className="h-4 w-4" style={{ color: accent }} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-white">{s.title}</p>
+                    <p className="flex items-center gap-2 truncate text-sm font-semibold text-white">
+                      {s.title}
+                      {s.type === 'wifi' && (
+                        <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide" style={{ background: `${accent}26`, color: accent }}>
+                          Wi-Fi
+                        </span>
+                      )}
+                    </p>
                     <p className="truncate font-mono text-xs text-white/60">
                       {s.username ? `${s.username} · ` : ''}
                       {s.password}

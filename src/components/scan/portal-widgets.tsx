@@ -2,10 +2,11 @@
 
 /* ═══════════════════════════════════════════════════════════════
    PORTAL SCAN WIDGETS — Blocs « portail » de la page QR
-   - RadioCard           : radios en direct (lecteur intégré)
+   - RadioCard           : radios en direct (rubrique repliable)
    - HoroscopeCard       : horoscope quotidien automatique
    - EphemeridesCard     : « Un jour dans l'histoire » (Wikipédia FR)
-   - AgendaCard          : événements à venir + anniversaires (J-7)
+   - AgendaCard          : événements + rappels programmés (avec heure)
+                           + anniversaires (J-7)
    - SmartShopPortalCard : liste commune + produits manquants +
                            alertes stock + budget + historique
                            (visiteur : lecture + ajout)
@@ -14,11 +15,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  AlarmClock,
   AlertTriangle,
   Cake,
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   Coins,
   History,
   ListChecks,
@@ -92,6 +95,7 @@ export interface AgendaEventData {
   date: string;
   type: string;
   isRecurring: boolean;
+  kind?: 'event' | 'reminder'; // reminder = rappel programmé annoncé par Maellis
 }
 
 export interface BirthdayData {
@@ -140,7 +144,7 @@ export interface PortalData {
 
 const fmtMoney = (cents: number) => `${Math.round(cents / 100).toLocaleString('fr-FR')} F CFA`;
 
-/* ═════════ RADIO — lecteur intégré ═════════ */
+/* ═════════ RADIO — rubrique repliable + lecteur intégré ═════════ */
 export function RadioCard({
   accent,
   stations,
@@ -153,6 +157,8 @@ export function RadioCard({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [errorId, setErrorId] = useState<string | null>(null);
+  // Rubrique repliée par défaut : la radio n'occupe pas tout l'écran d'accueil
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -193,41 +199,66 @@ export function RadioCard({
 
   return (
     <Shell label="Radio en direct" icon={RadioIcon} accent={accent} delay={delay}>
-      <div className="grid grid-cols-2 gap-2.5">
-        {stations.map((s) => {
-          const playing = playingId === s.id;
-          return (
-            <button
-              key={s.id}
-              onClick={() => toggle(s)}
-              className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition-colors ${
-                playing
-                  ? 'border-transparent'
-                  : 'border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]'
-              }`}
-              style={playing ? { background: `${accent}1f`, borderColor: `${accent}66` } : undefined}
-            >
-              <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                style={{ background: playing ? `${accent}2e` : 'rgba(255,255,255,0.06)' }}
+      {/* Bandeau repliable — la radio est rangée dans sa rubrique */}
+      <button
+        onClick={() => setExpanded((v) => !v)}
+        className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-3 text-left transition-colors hover:bg-white/[0.07]"
+        aria-expanded={expanded}
+      >
+        <span
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+          style={{ background: `${accent}1f` }}
+        >
+          <RadioIcon className="h-4 w-4" style={{ color: accent }} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-white">Radios de la maison</span>
+          <span className="block text-[11px] text-white/45">
+            {stations.length} station{stations.length > 1 ? 's' : ''} —{' '}
+            {expanded ? 'tout replier' : 'touchez pour écouter'}
+          </span>
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-white/40 transition-transform ${expanded ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {expanded && (
+        <div className="grid grid-cols-2 gap-2.5">
+          {stations.map((s) => {
+            const playing = playingId === s.id;
+            return (
+              <button
+                key={s.id}
+                onClick={() => toggle(s)}
+                className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition-colors ${
+                  playing
+                    ? 'border-transparent'
+                    : 'border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]'
+                }`}
+                style={playing ? { background: `${accent}1f`, borderColor: `${accent}66` } : undefined}
               >
-                {playing ? (
-                  <Pause className="h-4 w-4" style={{ color: accent }} />
-                ) : (
-                  <Play className="h-4 w-4 text-white/80" />
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-white">{s.name}</span>
-                <span className="block truncate text-[11px] text-white/45">
-                  {errorId === s.id ? 'Flux indisponible' : playing ? 'En lecture…' : s.genre || 'Direct'}
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                  style={{ background: playing ? `${accent}2e` : 'rgba(255,255,255,0.06)' }}
+                >
+                  {playing ? (
+                    <Pause className="h-4 w-4" style={{ color: accent }} />
+                  ) : (
+                    <Play className="h-4 w-4 text-white/80" />
+                  )}
                 </span>
-              </span>
-              {playing && <Volume2 className="h-4 w-4 animate-pulse" style={{ color: accent }} />}
-            </button>
-          );
-        })}
-      </div>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-white">{s.name}</span>
+                  <span className="block truncate text-[11px] text-white/45">
+                    {errorId === s.id ? 'Flux indisponible' : playing ? 'En lecture…' : s.genre || 'Direct'}
+                  </span>
+                </span>
+                {playing && <Volume2 className="h-4 w-4 animate-pulse" style={{ color: accent }} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </Shell>
   );
 }
@@ -304,7 +335,7 @@ export function EphemeridesCard({
   );
 }
 
-/* ═════════ AGENDA — événements + anniversaires ═════════ */
+/* ═════════ AGENDA — événements + rappels programmés + anniversaires ═════════ */
 export function AgendaCard({
   accent,
   agenda,
@@ -318,6 +349,12 @@ export function AgendaCard({
 }) {
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  // Heure affichée sauf si l'événement est toute la journée (00:00)
+  const withTime = (iso: string) => {
+    const d = new Date(iso);
+    if (d.getHours() === 0 && d.getMinutes() === 0) return fmtDate(iso);
+    return `${fmtDate(iso)} · ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+  };
 
   return (
     <Shell label="Calendrier & événements" icon={CalendarDays} accent={accent} delay={delay}>
@@ -370,10 +407,24 @@ export function AgendaCard({
               key={e.id}
               className="flex items-center gap-3 rounded-2xl bg-white/[0.04] p-3"
             >
-              <CalendarDays className="h-4 w-4 shrink-0" style={{ color: accent }} />
+              {e.kind === 'reminder' ? (
+                <AlarmClock className="h-4 w-4 shrink-0" style={{ color: accent }} />
+              ) : (
+                <CalendarDays className="h-4 w-4 shrink-0" style={{ color: accent }} />
+              )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-white">{e.title}</p>
-                <p className="text-[11px] text-white/45">{fmtDate(e.date)}</p>
+                <p className="flex items-center gap-2 truncate text-sm font-medium text-white">
+                  {e.title}
+                  {e.kind === 'reminder' && (
+                    <span
+                      className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide"
+                      style={{ background: `${accent}26`, color: accent }}
+                    >
+                      Rappel
+                    </span>
+                  )}
+                </p>
+                <p className="text-[11px] text-white/45">{withTime(e.date)}</p>
               </div>
             </li>
           ))}

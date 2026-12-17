@@ -33,17 +33,13 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
     },
   });
 
-  /* ── Bienvenue vocale à l'ouverture du panneau ── */
+  /* ── Accueil ÉCRIT à l'ouverture du panneau ──
+     (la bienvenue VOCALE est déjà jouée par ScanVoiceIntegration —
+     la répéter ici empilait deux annonces et donnait une boucle) */
   useEffect(() => {
     if (!open || welcomedRef.current) return;
     welcomedRef.current = true;
-    const where = householdName ? `de ${householdName}` : 'de la maison';
-    const hello = `Bienvenue ! Je suis Maellis, l'assistant vocal ${where}. Appuyez sur l'orbe et parlez : météo, actualités, horoscope…`;
-    if (!isVoiceMuted()) {
-      setTimeout(() => void voice.speak(hello), 400);
-    }
     setReply('Bonjour ! Appuyez sur l’orbe et parlez, ou écrivez votre question 👇');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const sendToMaellis = async (text: string) => {

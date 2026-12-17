@@ -90,16 +90,32 @@ function ensureVoices(): Promise<boolean> {
 
 /**
  * Prononce un texte à voix haute. Retourne true si la synthèse a
- * démarré, false si impossible (MUTE, non supporté, autoplay bloqué).
+ * démarré, false si impossible (MUTE, non supporté, doublon récent).
+ *
+ * Anti-boucle :
+ * - chaque nouvelle annonce ANNULE la précédente (une seule voix) ;
+ * - le même texte répété à moins de 45 s d'intervalle est ignoré ;
+ * - la promesse résout dès que la voix démarre (onstart), pas après
+ *   un timer arbitraire — c'était la cause des annonces répétées.
  */
+const lastSpoken: { text: string; at: number } = { text: '', at: 0 };
+const DEDUPE_MS = 45_000;
+
 export async function speak(text: string, opts: SpeakOptions = {}): Promise<boolean> {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
   if (opts.respectMute !== false && isVoiceMuted()) return false;
   const clean = text.trim();
   if (!clean) return false;
 
+  // Dédoublonnage : même annonce très rapprochée → on ne répète pas
+  const now = Date.now();
+  if (clean === lastSpoken.text && now - lastSpoken.at < DEDUPE_MS) return false;
+  lastSpoken.text = clean;
+  lastSpoken.at = now;
+
   await ensureVoices();
-  if (opts.interrupt) window.speechSynthesis.cancel();
+  // Une seule voix à la fois : l'annonce en cours est remplacée
+  window.speechSynthesis.cancel();
 
   return new Promise((resolve) => {
     try {
@@ -111,15 +127,23 @@ export async function speak(text: string, opts: SpeakOptions = {}): Promise<bool
       const voices = window.speechSynthesis.getVoices();
       const fr = voices.find((v) => v.lang?.toLowerCase().startsWith('fr'));
       if (fr) utter.voice = fr;
-      utter.onend = () => resolve(true);
-      utter.onerror = () => resolve(false);
+      let started = false;
+      utter.onstart = () => {
+        started = true;
+        resolve(true);
+      };
+      utter.onend = () => {
+        if (!started) resolve(true);
+      };
+      utter.onerror = () => {
+        if (!started) resolve(false);
+      };
       window.speechSynthesis.speak(utter);
-      // Sécurité : si rien ne démarre (autoplay bloqué), on résout vite
+      // Filet de sécurité : si rien n'a démarré après 4 s (autoplay
+      // bloqué), on libère la promesse sans réessayer en boucle.
       setTimeout(() => {
-        if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-          resolve(false);
-        }
-      }, 800);
+        if (!started) resolve(window.speechSynthesis.speaking || window.speechSynthesis.pending);
+      }, 4000);
     } catch {
       resolve(false);
     }
@@ -133,38 +157,40 @@ export async function speak(text: string, opts: SpeakOptions = {}): Promise<bool
  * Retourne une fonction de nettoyage.
  */
 export function speakOnReady(text: string, opts: SpeakOptions = {}): () => void {
-  let played = false;
-  const tryPlay = () => {
-    if (played || isVoiceMuted()) return cleanup();
-    void speak(text, opts).then((ok) => {
-      if (ok) {
-        played = true;
-        cleanup();
-      }
-    });
-  };
-
-  const onFirstGesture = () => {
-    if (played) return cleanup();
-    void speak(text, opts).then((ok) => {
-      if (ok) {
-        played = true;
-        cleanup();
-      }
-    });
-  };
+  let attempts = 0;
+  let done = false;
 
   const cleanup = () => {
-    window.removeEventListener('pointerdown', onFirstGesture, true);
-    window.removeEventListener('keydown', onFirstGesture, true);
+    window.removeEventListener('pointerdown', onGesture, true);
+    window.removeEventListener('keydown', onGesture, true);
   };
+
+  const tryPlay = () => {
+    if (done || attempts >= 2 || isVoiceMuted()) {
+      done = true;
+      cleanup();
+      return;
+    }
+    attempts++;
+    void speak(text, opts).then((ok) => {
+      if (ok) {
+        done = true;
+        cleanup();
+      }
+    });
+  };
+
+  const onGesture = () => tryPlay();
 
   void tryPlay();
   // Si l'autoplay est bloqué, le premier geste (clic n'importe où) déclenche la voix
-  window.addEventListener('pointerdown', onFirstGesture, true);
-  window.addEventListener('keydown', onFirstGesture, true);
-  // Nettoyage au bout de 60 s max
-  const timer = setTimeout(cleanup, 60000);
+  window.addEventListener('pointerdown', onGesture, true);
+  window.addEventListener('keydown', onGesture, true);
+  // Nettoyage au bout de 60 s max — jamais de re-speak en boucle
+  const timer = setTimeout(() => {
+    done = true;
+    cleanup();
+  }, 60000);
   return () => {
     clearTimeout(timer);
     cleanup();

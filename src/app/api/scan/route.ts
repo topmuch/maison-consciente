@@ -233,6 +233,7 @@ export async function POST(request: NextRequest) {
       youtubeCats,
       radioStations,
       agendaEvents,
+      reminderEvents,
       birthdayMembers,
       pantryProducts,
       purchaseHistory,
@@ -306,7 +307,8 @@ export async function POST(request: NextRequest) {
       // Coffre-fort : secrets publics (Wi-Fi, codes…) — déchiffrés, sans mot de passe
       db.secretVault
         .findMany({
-          where: { householdId, isPublic: true },
+          // Wi-Fi toujours visible sur le QR (usage invité) + secrets marqués publics
+          where: { householdId, OR: [{ isPublic: true }, { type: "wifi" }] },
           orderBy: { createdAt: "desc" },
           take: 10,
           select: {
@@ -423,13 +425,25 @@ export async function POST(request: NextRequest) {
           select: { id: true, name: true, streamUrl: true, logoUrl: true, genre: true },
         })
         .catch(() => []),
-      // Agenda : prochains événements du foyer
+      // Agenda : prochains événements du foyer + rappels programmés à venir
       db.calendarEvent
         .findMany({
           where: { householdId, date: { gte: new Date(now.getTime() - 12 * 3600000) } },
           orderBy: { date: "asc" },
           take: 10,
           select: { id: true, title: true, date: true, type: true, isRecurring: true },
+        })
+        .catch(() => []),
+      db.reminder
+        .findMany({
+          where: {
+            householdId,
+            nextFireAt: { not: null, gte: now },
+            NOT: { notified: true },
+          },
+          orderBy: { nextFireAt: "asc" },
+          take: 5,
+          select: { id: true, text: true, nextFireAt: true, type: true },
         })
         .catch(() => []),
       // Anniversaires famille (birthDate des membres actifs)
@@ -520,13 +534,24 @@ export async function POST(request: NextRequest) {
       horoscope: getDailyHoroscope(zone.household.horoscopeSign, now),
       cityName: zone.household.cityName ?? null,
       ephemerides: ephemerides ?? ([] as EphemerisEvent[]),
-      agenda: (agendaEvents ?? []).map((e) => ({
-        id: e.id,
-        title: e.title,
-        date: e.date.toISOString(),
-        type: e.type,
-        isRecurring: e.isRecurring,
-      })),
+      agenda: [
+        ...(agendaEvents ?? []).map((e) => ({
+          id: e.id,
+          title: e.title,
+          date: e.date.toISOString(),
+          type: e.type,
+          isRecurring: e.isRecurring,
+          kind: "event" as const,
+        })),
+        ...(reminderEvents ?? []).map((r) => ({
+          id: r.id,
+          title: r.text,
+          date: (r.nextFireAt ?? new Date(now)).toISOString(),
+          type: r.type,
+          isRecurring: true,
+          kind: "reminder" as const,
+        })),
+      ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).slice(0, 12),
       birthdays,
       pantry: (pantryProducts ?? []).map((p) => ({
         id: p.id,
