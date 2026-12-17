@@ -24,6 +24,11 @@ import {
   RefreshCw,
   Lock,
   Unlock,
+  Clapperboard,
+  Newspaper,
+  CalendarDays,
+  ShoppingCart,
+  UsersRound,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -51,6 +56,15 @@ import {
   type MediaLibraryItem,
 } from '@/components/scan/family-widgets';
 import { YouTubeShowcaseCard, type ScanYouTubeData } from '@/components/scan/youtube-showcase';
+import {
+  RadioCard,
+  HoroscopeCard,
+  EphemeridesCard,
+  AgendaCard,
+  SmartShopPortalCard,
+  type RadioStationData,
+  type PortalData,
+} from '@/components/scan/portal-widgets';
 
 /* ═══════════════════════════════════════════════════════════════
    PAGE SCAN QR — /scan/[slug]
@@ -104,6 +118,8 @@ interface ScanResult {
   widgets: string[];
   media: MediaData;
   youtube?: ScanYouTubeData;
+  radio?: RadioStationData[];
+  portal?: PortalData;
   suggestion: {
     title: string;
     message: string;
@@ -150,6 +166,8 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
   const [refreshKey, setRefreshKey] = useState(0);
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState(false);
+  // Onglets du portail : Divertissement | Infos | Agenda | SmartShop | Famille
+  const [tab, setTab] = useState<'fun' | 'infos' | 'agenda' | 'shop' | 'famille'>('fun');
 
   const fetchScanData = async (accessCode?: string): Promise<ScanResult | { error: string } | { locked: string }> => {
     try {
@@ -535,44 +553,211 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
               </motion.div>
             )}
 
-            {/* ── Module YouTube : rubriques & contenus façon Netflix ── */}
-            {state.data.youtube &&
-             (state.data.youtube.video.length > 0 || state.data.youtube.music.length > 0) && (
-              <div className="mb-4">
-                <YouTubeShowcaseCard accent={accent} data={state.data.youtube} delay={0.16} />
-              </div>
-            )}
+            {/* ═══ ONGLETS DU PORTAIL ═══
+                Divertissement | Infos | Agenda | SmartShop | Famille */}
+            {(() => {
+              const d = state.data;
+              const portal = d.portal;
+              const hasYouTube =
+                d.youtube && (d.youtube.video.length > 0 || d.youtube.music.length > 0);
+              const radioCount = d.radio?.length ?? 0;
+              const agendaCount = (portal?.agenda.length ?? 0) + (portal?.birthdays.length ?? 0);
+              const missingCount = portal?.pantry.filter((p) => p.status === 'missing').length ?? 0;
+              const tabs = [
+                { key: 'fun' as const, label: 'Divert.', icon: Clapperboard, badge: radioCount },
+                { key: 'infos' as const, label: 'Infos', icon: Newspaper, badge: 0 },
+                { key: 'agenda' as const, label: 'Agenda', icon: CalendarDays, badge: agendaCount },
+                { key: 'shop' as const, label: 'Courses', icon: ShoppingCart, badge: missingCount },
+                { key: 'famille' as const, label: 'Famille', icon: UsersRound, badge: 0 },
+              ];
+              const familleWidgets = (d.widgets || []).filter(
+                (w) => !['weather', 'news', 'courses', 'media', 'medialib'].includes(w)
+              );
+              return (
+                <>
+                  {/* Barre d'onglets (collante) */}
+                  <div className="sticky top-2 z-30 mb-4 grid grid-cols-5 gap-1 rounded-2xl border border-white/[0.1] bg-[#181226]/95 p-1.5 shadow-lg backdrop-blur-xl">
+                    {tabs.map((t) => {
+                      const active = tab === t.key;
+                      return (
+                        <button
+                          key={t.key}
+                          onClick={() => setTab(t.key)}
+                          className="relative flex flex-col items-center gap-1 rounded-xl py-2 transition-colors"
+                          style={active ? { background: `${accent}1f` } : undefined}
+                          aria-current={active ? 'page' : undefined}
+                        >
+                          <t.icon
+                            className="h-4 w-4"
+                            style={{ color: active ? accent : 'rgba(255,255,255,0.55)' }}
+                          />
+                          <span
+                            className={`text-[10px] font-bold tracking-wide ${
+                              active ? 'text-white' : 'text-white/50'
+                            }`}
+                          >
+                            {t.label}
+                          </span>
+                          {t.badge > 0 && (
+                            <span
+                              className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                              style={{ background: `${accent}2e`, color: accent }}
+                            >
+                              {t.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-            {/* ── Widgets famille (config par zone, défauts selon la pièce) ── */}
-            {(state.data.widgets || []).map((w, i) => renderWidget(w, i))}
+                  {/* ── ONGLET DIVERTISSEMENT : Films + Musique (Netflix) + Radio ── */}
+                  {tab === 'fun' && (
+                    <div>
+                      {hasYouTube && d.youtube && (
+                        <div className="mb-4">
+                          <YouTubeShowcaseCard accent={accent} data={d.youtube} delay={0.1} />
+                        </div>
+                      )}
+                      <RadioCard accent={accent} stations={d.radio ?? []} delay={0.16} />
+                      {!hasYouTube && radioCount === 0 && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-6 text-center backdrop-blur-xl"
+                        >
+                          <Clapperboard className="mx-auto mb-3 h-8 w-8" style={{ color: accent }} />
+                          <p className="text-sm font-semibold text-white">Divertissement à venir</p>
+                          <p className="mt-1 text-xs leading-relaxed text-white/50">
+                            La famille prépare des films, des musiques et des radios pour cette
+                            pièce — repassez bientôt !
+                          </p>
+                        </motion.div>
+                      )}
+                      {(d.widgets || []).includes('media') && renderWidget('media', 0)}
+                      {(d.widgets || []).includes('medialib') && renderWidget('medialib', 1)}
+                    </div>
+                  )}
 
-            {/* Suggestion contextuelle */}
-            <motion.section
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4, duration: 0.45 }}
-              className="mb-4 rounded-3xl border p-5"
-              style={{ borderColor: `${accent}2a`, background: `${accent}09` }}
-            >
-              <p
-                className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.22em]"
-                style={{ color: accent }}
-              >
-                Maellis vous suggère
-              </p>
-              <h2 className="mb-1.5 text-base font-semibold text-white">
-                {state.data.suggestion.title}
-              </h2>
-              <p className="text-sm leading-relaxed text-white/65">
-                {state.data.suggestion.message}
-              </p>
-              {full?.suggestion && (
-                <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-white/[0.05] p-3">
-                  <span className="text-lg leading-none">{full.suggestionIcon || '✨'}</span>
-                  <p className="text-xs leading-relaxed text-white/60">{full.suggestion}</p>
-                </div>
-              )}
-            </motion.section>
+                  {/* ── ONGLET INFOS : Actualités + Météo + Horoscope ── */}
+                  {tab === 'infos' && (
+                    <div>
+                      {/* Liens épinglés par le foyer */}
+                      {(portal?.pinnedNewsLinks.length ?? 0) > 0 && (
+                        <motion.section
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 0.08, duration: 0.45 }}
+                          className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
+                        >
+                          <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">
+                            À lire — liens du foyer
+                          </p>
+                          <ul className="space-y-2">
+                            {portal!.pinnedNewsLinks.map((l) => (
+                              <li key={l.id}>
+                                <a
+                                  href={l.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center gap-2.5 rounded-2xl bg-white/[0.04] p-3 transition-colors hover:bg-white/[0.08]"
+                                >
+                                  <Newspaper className="h-4 w-4 shrink-0" style={{ color: accent }} />
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-sm font-medium text-white">
+                                      {l.title}
+                                    </span>
+                                    {l.source && (
+                                      <span className="block text-[11px] text-white/40">{l.source}</span>
+                                    )}
+                                  </span>
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </motion.section>
+                      )}
+                      {/* Météo du jour (+ ville du foyer) */}
+                      {portal?.cityName && (
+                        <p className="mb-1 px-1 text-xs text-white/45">
+                          🌦️ Météo à {portal.cityName}
+                        </p>
+                      )}
+                      {renderWidget('weather', 0)}
+                      {renderWidget('news', 1)}
+                      {/* Horoscope quotidien */}
+                      {portal?.horoscope && (
+                        <HoroscopeCard accent={accent} horoscope={portal.horoscope} delay={0.2} />
+                      )}
+                    </div>
+                  )}
+
+                  {/* ── ONGLET AGENDA : événements + anniversaires + éphémérides ── */}
+                  {tab === 'agenda' && portal && (
+                    <div>
+                      <AgendaCard
+                        accent={accent}
+                        agenda={portal.agenda}
+                        birthdays={portal.birthdays}
+                        delay={0.1}
+                      />
+                      <EphemeridesCard accent={accent} events={portal.ephemerides} delay={0.16} />
+                    </div>
+                  )}
+                  {tab === 'agenda' && !portal && (
+                    <p className="rounded-3xl border border-white/[0.08] bg-white/[0.04] p-6 text-center text-sm text-white/50">
+                      Agenda indisponible pour le moment.
+                    </p>
+                  )}
+
+                  {/* ── ONGLET SMARTSHOP : liste + stocks + budget + historique ── */}
+                  {tab === 'shop' && portal && (
+                    <SmartShopPortalCard
+                      accent={accent}
+                      list={d.shoppingList}
+                      pantry={portal.pantry}
+                      budget={portal.budget}
+                      history={portal.purchaseHistory}
+                      zoneSlug={decodeURIComponent(slug)}
+                      delay={0.1}
+                    />
+                  )}
+                  {tab === 'shop' && !portal && renderWidget('courses', 0)}
+
+                  {/* ── ONGLET FAMILLE : mur, post-its, coffre-fort, recettes… ── */}
+                  {tab === 'famille' && (
+                    <div>
+                      {familleWidgets.map((w, i) => renderWidget(w, i))}
+                      {/* Suggestion contextuelle */}
+                      <motion.section
+                        initial={{ opacity: 0, y: 14 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.2, duration: 0.45 }}
+                        className="mb-4 rounded-3xl border p-5"
+                        style={{ borderColor: `${accent}2a`, background: `${accent}09` }}
+                      >
+                        <p
+                          className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.22em]"
+                          style={{ color: accent }}
+                        >
+                          Maellis vous suggère
+                        </p>
+                        <h2 className="mb-1.5 text-base font-semibold text-white">
+                          {d.suggestion.title}
+                        </h2>
+                        <p className="text-sm leading-relaxed text-white/65">{d.suggestion.message}</p>
+                        {full?.suggestion && (
+                          <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-white/[0.05] p-3">
+                            <span className="text-lg leading-none">{full.suggestionIcon || '✨'}</span>
+                            <p className="text-xs leading-relaxed text-white/60">{full.suggestion}</p>
+                          </div>
+                        )}
+                      </motion.section>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Footer */}
             <motion.p

@@ -18,6 +18,14 @@ export interface NewsItem {
 
 /* ── Catalogue des sources (ids = RSS_SOURCES_LIST du panneau réglages) ── */
 export const NEWS_SOURCES: Record<string, { name: string; url: string }> = {
+  aps: {
+    name: 'APS (Sénégal)',
+    url: 'https://aps.sn/feed/',
+  },
+  senenews: {
+    name: 'SeneNews',
+    url: 'https://senenews.com/feed',
+  },
   franceinfo: {
     name: 'France Info',
     url: 'https://www.francetvinfo.fr/titres.rss',

@@ -59,6 +59,26 @@ const YoutubeManager = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const RadioManager = dynamic(
+  () => import('@/components/radio/radio-manager').then(m => ({ default: m.RadioManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const InfosManager = dynamic(
+  () => import('@/components/infos/infos-manager').then(m => ({ default: m.InfosManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const AgendaManager = dynamic(
+  () => import('@/components/agenda/agenda-manager').then(m => ({ default: m.AgendaManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const PantryPanel = dynamic(
+  () => import('@/components/smart-shop/pantry-panel').then(m => ({ default: m.PantryPanel })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const RecipeList = dynamic(
   () => import('@/components/recipes/recipe-list').then(m => ({ default: m.RecipeList })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -219,6 +239,18 @@ export function ViewRouter() {
 
     case 'youtube':
       return <YoutubeManager />;
+
+    case 'radio':
+      return <RadioManager />;
+
+    case 'infos':
+      return <InfosManager />;
+
+    case 'agenda':
+      return <AgendaManager />;
+
+    case 'stock':
+      return <PantryPanel />;
 
     case 'wizard':
       return <GuidedConfig />;

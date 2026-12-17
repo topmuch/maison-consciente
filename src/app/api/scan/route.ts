@@ -17,6 +17,9 @@ import type { InteractionContext } from "@/core/types";
 import { decryptSecret } from "@/lib/aes-crypto";
 import { getCachedHeadlines, DEFAULT_NEWS_SOURCES } from "@/lib/news-service";
 import { youTubeThumb } from "@/lib/youtube-utils";
+import { getDailyHoroscope } from "@/lib/horoscope";
+import { getEphemerides, type EphemerisEvent } from "@/lib/ephemerides";
+import { pantryStatus } from "@/lib/pantry-utils";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
@@ -129,7 +132,15 @@ export async function POST(request: NextRequest) {
           select: { interactions: true },
         },
         household: {
-          select: { id: true, name: true, newsSettings: true, scanAccessCode: true },
+          select: {
+            id: true,
+            name: true,
+            newsSettings: true,
+            scanAccessCode: true,
+            cityName: true,
+            horoscopeSign: true,
+            coordinates: true,
+          },
         },
       },
     });
@@ -193,6 +204,18 @@ export async function POST(request: NextRequest) {
       weekday: getWeekday(now),
     };
 
+    /* ── Météo localisée : coordonnées du foyer si renseignées ── */
+    const rawCoords = zone.household.coordinates as
+      | { lat?: number; lon?: number; latitude?: number; longitude?: number }
+      | string
+      | null;
+    const coords =
+      typeof rawCoords === "string"
+        ? parseJson<{ lat?: number; lon?: number } | null>(rawCoords, null)
+        : rawCoords;
+    const lat = coords?.lat ?? coords?.latitude;
+    const lon = coords?.lon ?? coords?.longitude;
+
     /* ── Contenu famille (portail familial, pas invité) ── */
     const [
       contextSuggestion,
@@ -208,10 +231,17 @@ export async function POST(request: NextRequest) {
       news,
       mediaLibrary,
       youtubeCats,
+      radioStations,
+      agendaEvents,
+      birthdayMembers,
+      pantryProducts,
+      purchaseHistory,
+      pinnedNewsLinks,
+      ephemerides,
     ] = await Promise.all([
       generateContextSuggestion(zone.name, householdId),
       generateSuggestion(zone.id, context).catch(() => ({ greeting: "Bienvenue" })),
-      fetchWeather().catch(() => ({
+      fetchWeather(lat, lon).catch(() => ({
         temperature: 20,
         condition: "N/A",
         icon: "🌡️",
@@ -257,6 +287,8 @@ export async function POST(request: NextRequest) {
             id: true,
             name: true,
             storeName: true,
+            budgetCents: true,
+            spentCents: true,
             items: {
               orderBy: { createdAt: "asc" },
               select: {
@@ -379,6 +411,62 @@ export async function POST(request: NextRequest) {
           },
         })
         .catch(() => [] as ScanYouTubeCategoryRow[]),
+      // Radio : stations actives diffusées dans cette zone (liste de zones vide = partout)
+      db.radioStation
+        .findMany({
+          where: {
+            householdId,
+            isActive: true,
+            OR: [{ zones: { none: {} } }, { zones: { some: { id: zone.id } } }],
+          },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          select: { id: true, name: true, streamUrl: true, logoUrl: true, genre: true },
+        })
+        .catch(() => []),
+      // Agenda : prochains événements du foyer
+      db.calendarEvent
+        .findMany({
+          where: { householdId, date: { gte: new Date(now.getTime() - 12 * 3600000) } },
+          orderBy: { date: "asc" },
+          take: 10,
+          select: { id: true, title: true, date: true, type: true, isRecurring: true },
+        })
+        .catch(() => []),
+      // Anniversaires famille (birthDate des membres actifs)
+      db.familyMember
+        .findMany({
+          where: { householdId, isActive: true, birthDate: { not: null } },
+          select: { id: true, name: true, birthDate: true, avatarColor: true },
+        })
+        .catch(() => []),
+      // Stock maison (SmartShop)
+      db.pantryProduct
+        .findMany({
+          where: { householdId },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, quantity: true, minQuantity: true, unit: true, category: true },
+        })
+        .catch(() => []),
+      // Historique des achats (10 derniers)
+      db.purchaseHistory
+        .findMany({
+          where: { householdId },
+          orderBy: { boughtAt: "desc" },
+          take: 10,
+          select: { id: true, itemName: true, boughtAt: true, category: true },
+        })
+        .catch(() => []),
+      // Liens d'actualité épinglés par le foyer
+      db.newsLink
+        .findMany({
+          where: { householdId, isActive: true },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          take: 6,
+          select: { id: true, title: true, url: true, source: true },
+        })
+        .catch(() => []),
+      // Éphémérides du jour (Wikipédia FR)
+      getEphemerides(now).catch(() => [] as EphemerisEvent[]),
     ]);
 
     // ── Module YouTube (façon Netflix) : contenus de cette zone ──
@@ -393,6 +481,75 @@ export async function POST(request: NextRequest) {
     } else if (youtubeUrl && !finalWidgets.includes("media")) {
       finalWidgets = ["media", ...finalWidgets];
     }
+
+    /* ── Portail QR : agenda, anniversaires, stocks, budget, horoscope ── */
+    // Anniversaires : prochaine occurrence + compte à rebours (J-7 → rappel)
+    const birthdays = (birthdayMembers ?? [])
+      .map((m) => {
+        const bd = m.birthDate as Date;
+        const next = new Date(now.getFullYear(), bd.getMonth(), bd.getDate());
+        if (next.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) {
+          next.setFullYear(next.getFullYear() + 1);
+        }
+        const inDays = Math.ceil(
+          (next.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000
+        );
+        return {
+          id: m.id,
+          name: m.name,
+          avatarColor: m.avatarColor,
+          date: next.toISOString(),
+          turningAge: next.getFullYear() - bd.getFullYear(),
+          inDays,
+        };
+      })
+      .filter((b) => b.inDays <= 60)
+      .sort((a, b) => a.inDays - b.inDays);
+
+    // Budget courses : liste active + dépenses du mois (listes complétées)
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthlyLists = await db.shoppingList
+      .findMany({
+        where: { householdId, completedAt: { gte: monthStart } },
+        select: { spentCents: true },
+      })
+      .catch(() => [] as Array<{ spentCents: number }>);
+    const monthlySpentCents = monthlyLists.reduce((sum, l) => sum + (l.spentCents || 0), 0);
+
+    const portal = {
+      horoscope: getDailyHoroscope(zone.household.horoscopeSign, now),
+      cityName: zone.household.cityName ?? null,
+      ephemerides: ephemerides ?? ([] as EphemerisEvent[]),
+      agenda: (agendaEvents ?? []).map((e) => ({
+        id: e.id,
+        title: e.title,
+        date: e.date.toISOString(),
+        type: e.type,
+        isRecurring: e.isRecurring,
+      })),
+      birthdays,
+      pantry: (pantryProducts ?? []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        quantity: p.quantity,
+        minQuantity: p.minQuantity,
+        unit: p.unit,
+        category: p.category,
+        status: pantryStatus(p.quantity, p.minQuantity),
+      })),
+      budget: {
+        monthlySpentCents,
+        listBudgetCents: activeList?.budgetCents ?? 0,
+        listSpentCents: activeList?.spentCents ?? 0,
+      },
+      purchaseHistory: (purchaseHistory ?? []).map((h) => ({
+        id: h.id,
+        itemName: h.itemName,
+        boughtAt: h.boughtAt.toISOString(),
+        category: h.category,
+      })),
+      pinnedNewsLinks: pinnedNewsLinks ?? [],
+    };
 
     // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
     const interaction = await db.interaction.create({
@@ -424,6 +581,16 @@ export async function POST(request: NextRequest) {
       media,
       // Module YouTube centralisé (rubriques + contenus de la zone)
       youtube,
+      // Radio en direct (stations de la zone)
+      radio: (radioStations ?? []).map((s) => ({
+        id: s.id,
+        name: s.name,
+        streamUrl: s.streamUrl,
+        logoUrl: s.logoUrl,
+        genre: s.genre,
+      })),
+      // Portail QR : Infos / Agenda / SmartShop enrichis
+      portal,
       // Suggestion contextuelle simplifiée (compatible spec utilisateur)
       suggestion: contextSuggestion,
       // Suggestion complète avec greeting + recipe + soundscape

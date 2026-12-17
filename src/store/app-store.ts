@@ -19,6 +19,10 @@ export type AppView =
   | 'smart-shop'
   | 'media'
   | 'youtube'
+  | 'radio'
+  | 'infos'
+  | 'agenda'
+  | 'stock'
   | 'wizard';
 
 interface AppState {

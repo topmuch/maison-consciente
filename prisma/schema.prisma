@@ -119,6 +119,14 @@ model Household {
   partnerStores      PartnerStore[]
   priceHistories     PriceHistory[]
   youtubeCategories  YouTubeCategory[]
+  /**
+   * ═══ PORTAIL QR — Radio / Infos / Agenda / Stocks ═══
+   */
+  cityName           String? // Ville pour la météo du QR (ex: "Dakar")
+  horoscopeSign      String? // Signe astrologique de la maison (ex: "Bélier")
+  radioStations      RadioStation[]
+  newsLinks          NewsLink[]
+  pantryProducts     PantryProduct[]
 }
 
 /**
@@ -207,6 +215,7 @@ model Zone {
   interactions Interaction[]
   messages     Message[]
   youtubeItems YouTubeItemZone[]
+  radioStations RadioStation[]
 
   @@index([householdId])
 }
@@ -253,6 +262,68 @@ model YouTubeItemZone {
 
   @@id([itemId, zoneId])
   @@index([zoneId])
+}
+
+/**
+ * ═══ RADIO — Stations en direct (module QR Divertissement) ═══
+ * Stations gérées au dashboard, associées à une ou plusieurs
+ * zones de QR codes (liste de zones vide = diffusée partout).
+ * Flux par défaut prévérifiés : RFM, Sud FM, Zik FM… (Sénégal).
+ */
+model RadioStation {
+  id          String    @id @default(uuid())
+  householdId String
+  name        String
+  streamUrl   String
+  logoUrl     String?
+  genre       String? // "Info" | "Musique" | "Religieux" | "Généraliste"
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  zones       Zone[] // diffusion par zone (vide = toutes les zones du foyer)
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, isActive])
+}
+
+/**
+ * ═══ NEWS LINK — Liens d'actualité épinglés par le foyer ═══
+ * Complète le flux RSS automatique (Actualités du QR : « les deux »).
+ */
+model NewsLink {
+  id          String    @id @default(uuid())
+  householdId String
+  title       String
+  url         String
+  source      String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, isActive])
+}
+
+/**
+ * ═══ PANTRY — Stock de la maison (SmartShop) ═══
+ * Chaque produit a une quantité et un seuil d'alerte :
+ * quantity <= minQuantity → produit manquant (à racheter),
+ * quantity <= minQuantity * 2 → bientôt épuisé (badge d'alerte).
+ */
+model PantryProduct {
+  id          String    @id @default(uuid())
+  householdId String
+  name        String
+  quantity    Float     @default(1)
+  minQuantity Float     @default(1) // seuil d'alerte
+  unit        String    @default("pièce")
+  category    String? // "alimentaire" | "hygiène" | "entretien" | "boissons" | "autre"
+  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+  @@index([householdId, updatedAt(sort: Desc)])
 }
 
 /**
@@ -714,6 +785,7 @@ model FamilyMember {
   householdId        String
   userId             String? // Lien optionnel vers un User
   name               String // Nom d'affichage
+  birthDate          DateTime? // Date de naissance — anniversaires affichés sur le QR (J-7)
   role               String        @default("Parent") // "Parent" | "Child" | "Elderly" | "Other"
   avatarColor        String        @default("#d4a853") // Couleur d'avatar pour la carte
   trackingToken      String        @unique // Token unique pour l'API mobile (UUID)

@@ -28,6 +28,7 @@ export async function PATCH(
       isActive,
       expectedHomeBefore,
       autoDeleteDays,
+      birthDate,
     } = body as {
       name?: string;
       role?: string;
@@ -36,6 +37,7 @@ export async function PATCH(
       isActive?: boolean;
       expectedHomeBefore?: string | null;
       autoDeleteDays?: number;
+      birthDate?: string | null;
     };
 
     // Validate ownership
@@ -90,6 +92,10 @@ export async function PATCH(
     }
     if (autoDeleteDays !== undefined && autoDeleteDays >= 1 && autoDeleteDays <= 365) {
       updateData.autoDeleteDays = autoDeleteDays;
+    }
+    // Anniversaire (portail QR) : date ISO ou AAAA-MM-JJ, null pour effacer
+    if (birthDate !== undefined) {
+      updateData.birthDate = birthDate ? new Date(birthDate) : null;
     }
 
     const member = await prisma.familyMember.update({
