@@ -529,8 +529,7 @@ export function ScanPortalView({ slug }: { slug: string }) {
                 {state.data.zone.name}
               </h1>
               <p className="mt-1.5 text-sm text-white/55">
-                {greeting}
-                {full?.greeting ? ` — ${full.greeting}` : ' — bienvenue'}
+                {full?.greeting ?? `${greeting} — bienvenue`}
               </p>
               <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs text-white/60">
                 <MapPin className="h-3 w-3" style={{ color: accent }} />
