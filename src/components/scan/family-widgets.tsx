@@ -1112,10 +1112,20 @@ export function WeatherCard({
   delay,
 }: {
   accent: string;
-  weather: WeatherData;
+  weather?: WeatherData | null;
   delay?: number;
 }) {
-  if (weather.condition === 'N/A') return null;
+  if (!weather || weather.condition === 'N/A') {
+    // Widget activé mais météo indisponible : état vide gracieux
+    // (la carte reste visible plutôt que de disparaître).
+    return (
+      <Shell label="Météo" icon={Droplets} accent={accent} delay={delay}>
+        <p className="text-sm text-white/60">
+          Météo indisponible pour le moment — réessayez dans quelques minutes.
+        </p>
+      </Shell>
+    );
+  }
 
   const tip =
     weather.temperature <= 6

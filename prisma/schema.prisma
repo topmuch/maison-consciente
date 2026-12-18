@@ -585,6 +585,7 @@ model CalendarEvent {
   date        DateTime
   type        String    @default("reminder") // "birthday" | "holiday" | "reminder" | "checkout"
   isRecurring Boolean   @default(false)
+  announced   Boolean   @default(false) // annoncé vocalement par le scheduler
   createdAt   DateTime  @default(now())
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 

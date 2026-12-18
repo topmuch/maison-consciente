@@ -15,7 +15,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Mic, X, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useMaellisVoice } from '@/hooks/useMaellisVoice';
-import { isVoiceMuted, speakOnReady } from '@/lib/maellis-voice';
+import { isVoiceMuted, speak, speakOnReady } from '@/lib/maellis-voice';
 import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
 
 export function ScanVoiceAssistant({ slug, householdName }: { slug: string; householdName?: string | null }) {
@@ -213,6 +213,39 @@ export function ScanVoiceIntegration({
       }
     };
     es.addEventListener('reminder:fire', onReminderFire as EventListener);
+
+    // RDV & événements de l'agenda à l'heure (scheduler serveur)
+    const onAppointmentFire = (event: MessageEvent) => {
+      try {
+        const data = JSON.parse(event.data) as {
+          title?: string;
+          location?: string | null;
+          date?: string;
+          kind?: string;
+        };
+        const title = data.title ?? 'Rendez-vous';
+        const at = data.date
+          ? ` prévu à ${new Date(data.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+          : '';
+        const where = data.location ? `, à ${data.location}` : '';
+        const isBirthday = data.kind === 'birthday';
+        toast(`📅 ${title}${at}${where}`, {
+          description: isBirthday ? 'Anniversaire du foyer' : 'Rendez-vous — annonce vocale',
+        });
+        if (!isVoiceMuted()) {
+          const spoken = isBirthday
+            ? `Aujourd'hui : ${title} !`
+            : `Rendez-vous : ${title}${at}${where}.`;
+          void speak(spoken, { interrupt: true });
+        }
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          new Notification('📅 Maellis — Rendez-vous', { body: `${title}${at}${where}` });
+        }
+      } catch {
+        // payload invalide
+      }
+    };
+    es.addEventListener('appointment:fire', onAppointmentFire as EventListener);
     return () => es.close();
   }, [slug]);
 

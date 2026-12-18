@@ -3,6 +3,8 @@
 
    Lance toutes les 30 s (singleton via src/instrumentation.ts) :
    1. Trouve les rappels échus (nextFireAt <= maintenant, actifs)
+   1b. Annonce les RDV (Appointment.reminderSent) et les événements
+       de l'agenda (CalendarEvent.announced) arrivés à échéance
    2. Broadcaste `reminder:fire` en SSE → tous les appareils ouverts
       du foyer annoncent à voix haute (page QR + dashboard)
    3. Écrit une notification écrite dans Household.notificationLog
@@ -15,6 +17,7 @@
    le serveur déclenche toujours ; l'app rattrape à la réouverture.
    ═══════════════════════════════════════════════════════════════ */
 
+import crypto from 'crypto';
 import { db } from '@/core/db';
 import { broadcastEvent } from '@/lib/sse';
 import { computeNextStrict, isValidRecurrence } from '@/lib/reminder-utils';
@@ -40,6 +43,9 @@ export function startReminderScheduler(): void {
 async function tick(): Promise<void> {
   const now = new Date();
 
+  // Colonnes agenda garanties avant toute requête de ce tick
+  await ensureAgendaColumns().catch(() => {});
+
   const due = await db.reminder.findMany({
     where: {
       nextFireAt: { not: null, lte: now },
@@ -48,6 +54,11 @@ async function tick(): Promise<void> {
     take: MAX_BATCH,
     orderBy: { nextFireAt: 'asc' },
   });
+
+  // RDV et événements de l'agenda, annoncés à leur heure — TOUJOURS
+  // (pas seulement quand un rappel est aussi échu)
+  await announceAgenda(now);
+
   if (!due.length) return;
 
   for (const reminder of due) {
@@ -86,11 +97,128 @@ async function tick(): Promise<void> {
   }
 }
 
+/* ── Self-heal : garantit les colonnes d'annonce de l'agenda ──
+   En production, si `prisma db push` n'a pas pu s'exécuter au
+   démarrage (volume persistant avec drift, lock…), les colonnes
+   `CalendarEvent.announced` et `Appointment.reminderSent` peuvent
+   manquer → Prisma 500 à chaque tick. Ce fallback les ajoute à la
+   demande (une seule exécution par process, résultat en cache). */
+let agendaColumnsReady: Promise<boolean> | null = null;
+
+function ensureAgendaColumns(): Promise<boolean> {
+  if (!agendaColumnsReady) {
+    agendaColumnsReady = (async () => {
+      const fixes: Array<[string, string]> = [
+        ['CalendarEvent', 'announced'],
+        ['Appointment', 'reminderSent'],
+      ];
+      let ok = true;
+      for (const [table, column] of fixes) {
+        try {
+          await db.$queryRawUnsafe(`SELECT "${column}" FROM "${table}" LIMIT 1`);
+        } catch {
+          try {
+            await db.$executeRawUnsafe(
+              `ALTER TABLE "${table}" ADD COLUMN "${column}" BOOLEAN NOT NULL DEFAULT false`
+            );
+            console.info(`[REMINDER-SCHEDULER] colonne ${table}.${column} ajoutée (self-heal)`);
+          } catch (alterError) {
+            console.error(`[REMINDER-SCHEDULER] self-heal ${table}.${column} :`, alterError);
+            ok = false;
+          }
+        }
+      }
+      return ok;
+    })();
+  }
+  return agendaColumnsReady;
+}
+
+/* ── RDV & événements de l'agenda : annoncer à l'heure ──
+   - Appointment : annoncé une fois (reminderSent) à sa date, avec
+     rattrapage même si l'app était fermée (le serveur déclenche).
+   - CalendarEvent : annoncé une fois (announced) si l'échéance date
+     de moins de 2 h (au-delà, marqué sans annonce pour éviter le
+     rappel d'un vieux rendez-vous à la réouverture). */
+const AGENDA_CATCHUP_MS = 2 * 60 * 60 * 1000;
+
+function agendaText(type: string, title: string): string {
+  if (type === 'birthday') return `🎉 Anniversaire aujourd'hui : ${title}`;
+  if (type === 'holiday') return `🌴 Événement aujourd'hui : ${title}`;
+  return `📅 Rendez-vous : ${title}`;
+}
+
+async function announceAgenda(now: Date): Promise<void> {
+  if (!(await ensureAgendaColumns())) return;
+
+  /* ── RDV (Appointment) ── */
+  const dueAppointments = await db.appointment.findMany({
+    where: { reminderSent: false, date: { lte: now } },
+    take: MAX_BATCH,
+    orderBy: { date: 'asc' },
+  });
+  for (const appt of dueAppointments) {
+    try {
+      // Annonce vocale seulement si l'échéance est récente (< 2 h) :
+      // au-delà, on marque sans annoncer pour éviter le déluge au
+      // premier tick après une longue absence ou un import de démo.
+      const overdueMs = now.getTime() - appt.date.getTime();
+      if (overdueMs <= AGENDA_CATCHUP_MS) {
+        broadcastEvent(appt.householdId, 'appointment:fire', {
+          id: appt.id,
+          title: appt.title,
+          location: appt.location,
+          date: appt.date.toISOString(),
+          kind: 'appointment',
+        });
+        await appendNotification(
+          appt.householdId,
+          `📅 Rendez-vous : ${appt.title}${appt.location ? ` — ${appt.location}` : ''}`,
+        );
+      }
+      await db.appointment.update({
+        where: { id: appt.id },
+        data: { reminderSent: true },
+      });
+    } catch (err) {
+      console.error(`[REMINDER-SCHEDULER] RDV ${appt.id} :`, err);
+    }
+  }
+
+  /* ── Événements de l'agenda (CalendarEvent) ── */
+  const dueEvents = await db.calendarEvent.findMany({
+    where: { announced: false, date: { lte: now } },
+    take: MAX_BATCH,
+    orderBy: { date: 'asc' },
+  });
+  for (const event of dueEvents) {
+    try {
+      const overdueMs = now.getTime() - event.date.getTime();
+      if (overdueMs <= AGENDA_CATCHUP_MS) {
+        broadcastEvent(event.householdId, 'appointment:fire', {
+          id: event.id,
+          title: event.title,
+          location: null,
+          date: event.date.toISOString(),
+          kind: event.type,
+        });
+        await appendNotification(event.householdId, agendaText(event.type, event.title));
+      }
+      await db.calendarEvent.update({
+        where: { id: event.id },
+        data: { announced: true },
+      });
+    } catch (err) {
+      console.error(`[REMINDER-SCHEDULER] événement ${event.id} :`, err);
+    }
+  }
+}
+
 /**
  * Ajoute l'annonce au journal de notifications du foyer (Json).
  * Structure alignée sur NotificationLogEntry (notification-config).
  */
-async function appendNotification(householdId: string, text: string): Promise<void> {
+async function appendNotification(householdId: string, message: string): Promise<void> {
   try {
     const household = await db.household.findUnique({
       where: { id: householdId },
@@ -101,7 +229,7 @@ async function appendNotification(householdId: string, text: string): Promise<vo
       : [];
     const entry = {
       type: 'immediate',
-      message: `⏰ Rappel : ${text}`,
+      message,
       priority: 'high',
       createdAt: new Date().toISOString(),
       consumed: false,

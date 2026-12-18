@@ -71,14 +71,22 @@ export function VoiceAnnouncements() {
         ];
 
         let announcement: string;
-        if (isMorning && !alreadyGreetedToday && name) {
-          // Bonjour matinal complet (nom + journée)
-          localStorage.setItem(MORNING_KEY, todayKey);
-          announcement = `${greetingByHour(hour, name)}, j'espère que vous avez passé une bonne nuit. Je vous souhaite une excellente journée !`;
+        if (isMorning && name) {
+          // ── MATIN (avant midi) : TOUJOURS un bonjour personnalisé ──
+          // 1re connexion du jour : briefing complet (nuit + journée) ;
+          // connexions suivantes : version courte, mais jamais le
+          // message générique — le nom et la journée du foyer sont
+          // toujours annoncés.
+          const firstToday = !alreadyGreetedToday;
+          if (firstToday) localStorage.setItem(MORNING_KEY, todayKey);
+          announcement = greetingByHour(hour, name);
+          if (firstToday) {
+            announcement += ", j'espère que vous avez passé une bonne nuit.";
+          }
           const appts = eventsToday.slice(0, 3);
           if (appts.length === 1) {
             const a = appts[0];
-            announcement += ` Je vous rappelle que vous avez un rendez-vous aujourd'hui : ${a.title}`;
+            announcement += ` Vous avez un rendez-vous aujourd'hui : ${a.title}`;
             if (a.at) announcement += `, prévu à ${hhmm(a.at)}`;
             announcement += '.';
           } else if (appts.length > 1) {
@@ -90,9 +98,19 @@ export function VoiceAnnouncements() {
           } else {
             announcement += " Vous n'avez aucun rendez-vous aujourd'hui.";
           }
+          announcement += ' Je vous souhaite une excellente journée !';
         } else if (name) {
-          // Bienvenue personnalisée à chaque connexion
-          announcement = `Bonjour ${name}, bienvenue sur votre espace personnel ! Je suis votre assistant vocal et je suis là pour vous accompagner.`;
+          // ── Après-midi / soir : bienvenue + prochain RDV restant ──
+          announcement = `Bonjour ${name}, bienvenue sur votre espace personnel !`;
+          const upcoming = eventsToday
+            .filter((a) => a.at && new Date(a.at).getTime() > Date.now())
+            .slice(0, 1);
+          if (upcoming.length === 1) {
+            const a = upcoming[0];
+            announcement += ` Prochain rendez-vous aujourd'hui : ${a.title}`;
+            if (a.at) announcement += ` à ${hhmm(a.at)}`;
+          }
+          announcement += ' Je suis là pour vous accompagner.';
         } else {
           announcement = "Bienvenue ! Je suis Maellis, votre assistant vocal.";
         }
@@ -152,6 +170,38 @@ export function VoiceAnnouncements() {
       }
     };
     es.addEventListener('reminder:fire', onReminderFire as EventListener);
+
+    /* ── RDV & événements de l'agenda à l'heure (scheduler serveur) ── */
+    const onAppointmentFire = (event: MessageEvent) => {
+      try {
+        const data = JSON.parse(event.data) as {
+          title?: string;
+          location?: string | null;
+          date?: string;
+          kind?: string;
+        };
+        const title = data.title ?? 'Rendez-vous';
+        const at = data.date ? ` prévu à ${hhmm(data.date)}` : '';
+        const where = data.location ? `, à ${data.location}` : '';
+        const isBirthday = data.kind === 'birthday';
+        const spoken = isBirthday
+          ? `Aujourd'hui : ${title} !`
+          : `Rendez-vous : ${title}${at}${where}.`;
+        // Notification écrite — TOUJOURS (même MUTE actif)
+        toast(`📅 ${title}${at}${where}`, {
+          description: isBirthday ? 'Anniversaire du foyer' : 'Rendez-vous — annonce vocale',
+        });
+        // Annonce vocale — si le son est actif
+        void speak(spoken, { interrupt: true });
+        // Notification navigateur (si permission accordée)
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          new Notification('📅 Maellis — Rendez-vous', { body: `${title}${at}${where}` });
+        }
+      } catch {
+        // payload invalide — ignorer
+      }
+    };
+    es.addEventListener('appointment:fire', onAppointmentFire as EventListener);
 
     return () => {
       cancelled = true;
