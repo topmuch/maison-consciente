@@ -44,11 +44,13 @@ export function useVoiceMutedState(): boolean {
 function useStateSafe(initial: boolean) {
   const [muted, setMuted] = useState(initial);
   useEffect(() => {
-    setMuted(isVoiceMuted());
+    // Lecture localStorage hors rendu (évite un setState synchrone en effet)
+    const raf = requestAnimationFrame(() => setMuted(isVoiceMuted()));
     const onToggle = (e: Event) => setMuted(Boolean((e as CustomEvent).detail));
     window.addEventListener('mc-voice-muted', onToggle);
     window.addEventListener('storage', onToggle);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener('mc-voice-muted', onToggle);
       window.removeEventListener('storage', onToggle);
     };
@@ -65,6 +67,55 @@ export interface SpeakOptions {
   interrupt?: boolean;
   /** N'annonce rien si le MUTE est actif (défaut : vrai) */
   respectMute?: boolean;
+  /** Ding-dong avant l'annonce (défaut : vrai — demandé par le foyer) */
+  chime?: boolean;
+}
+
+/* ── AudioContext partagé (ding-dong + ducking) ── */
+let sharedAudioCtx: AudioContext | null = null;
+function getSharedAudioCtx(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const Ctor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  try {
+    if (!sharedAudioCtx) sharedAudioCtx = new Ctor();
+    if (sharedAudioCtx.state === "suspended") void sharedAudioCtx.resume().catch(() => {});
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ding-dong discret (La5 → Mi5, WebAudio synthétisé — aucun fichier)
+ * joué avant chaque annonce vocale. Résout après ~380 ms.
+ */
+async function playChime(): Promise<void> {
+  try {
+    const ctx = getSharedAudioCtx();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.02;
+    const notes = [880, 659.25];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const t = t0 + i * 0.18;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    });
+    await new Promise((r) => setTimeout(r, 380));
+  } catch {
+    // Chime impossible (autoplay strict…) — on parle quand même
+  }
 }
 
 /* Attends que les voix du navigateur soient chargées (Chrome async) */
@@ -117,34 +168,54 @@ export async function speak(text: string, opts: SpeakOptions = {}): Promise<bool
   // Une seule voix à la fois : l'annonce en cours est remplacée
   window.speechSynthesis.cancel();
 
+  // Ding-dong avant l'annonce (désactivable via opts.chime === false)
+  if (opts.chime !== false) {
+    await playChime();
+  }
+  // Ducking : la musique de fond baisse pendant la voix, remonte après
+  const duckOn = () => window.dispatchEvent(new CustomEvent("maellis-voice-start"));
+  const duckOff = () => window.dispatchEvent(new CustomEvent("maellis-voice-end"));
+  duckOn();
+
   return new Promise((resolve) => {
     try {
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = opts.lang ?? 'fr-FR';
+      utter.lang = opts.lang ?? "fr-FR";
       utter.rate = opts.rate ?? 1.0;
       utter.pitch = opts.pitch ?? 1.0;
       utter.volume = opts.volume ?? 1.0;
       const voices = window.speechSynthesis.getVoices();
-      const fr = voices.find((v) => v.lang?.toLowerCase().startsWith('fr'));
+      const fr = voices.find((v) => v.lang?.toLowerCase().startsWith("fr"));
       if (fr) utter.voice = fr;
       let started = false;
+      let ended = false;
+      const finishDuck = () => {
+        if (!ended) {
+          ended = true;
+          duckOff();
+        }
+      };
       utter.onstart = () => {
         started = true;
         resolve(true);
       };
       utter.onend = () => {
+        finishDuck();
         if (!started) resolve(true);
       };
       utter.onerror = () => {
+        finishDuck();
         if (!started) resolve(false);
       };
       window.speechSynthesis.speak(utter);
       // Filet de sécurité : si rien n'a démarré après 4 s (autoplay
       // bloqué), on libère la promesse sans réessayer en boucle.
       setTimeout(() => {
+        finishDuck();
         if (!started) resolve(window.speechSynthesis.speaking || window.speechSynthesis.pending);
       }, 4000);
     } catch {
+      duckOff();
       resolve(false);
     }
   });

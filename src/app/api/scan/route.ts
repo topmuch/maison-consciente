@@ -15,6 +15,7 @@ import { generateSuggestion } from "@/core/conscious-engine";
 import { scanSchema } from "@/core/validations/schemas";
 import type { InteractionContext } from "@/core/types";
 import { decryptSecret } from "@/lib/aes-crypto";
+import { resolveCoords } from "@/lib/weather-geocode";
 import { getCachedHeadlines, DEFAULT_NEWS_SOURCES } from "@/lib/news-service";
 import { youTubeThumb } from "@/lib/youtube-utils";
 import { getDailyHoroscope } from "@/lib/horoscope";
@@ -218,8 +219,14 @@ export async function POST(request: NextRequest) {
             null,
           )
         : rawCoords;
-    const lat = coords?.lat ?? coords?.latitude;
-    const lon = coords?.lon ?? coords?.longitude;
+    // Coordonnées du foyer, sinon géocodage de sa VILLE (météo du bon lieu)
+    const resolved = await resolveCoords(
+      coords?.lat ?? coords?.latitude,
+      coords?.lon ?? coords?.longitude,
+      zone.household.cityName,
+    );
+    const lat = resolved.lat;
+    const lon = resolved.lon;
 
     /* ── Contenu famille (portail familial, pas invité) ── */
     const [
@@ -353,7 +360,7 @@ export async function POST(request: NextRequest) {
         .findMany({
           where: { isActive: true, OR: [{ householdId }, { householdId: null }] },
           orderBy: { createdAt: "desc" },
-          take: 3,
+          take: 12,
           select: {
             id: true,
             title: true,

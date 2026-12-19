@@ -165,6 +165,14 @@ export async function PATCH(request: NextRequest) {
       data.newsSettings = { ...existingNews, ...p.newsSettings };
     }
 
+    // Localisation du foyer — météo exacte sur les QR (module maison)
+    if (p.cityName !== undefined) {
+      data.cityName = p.cityName || null;
+    }
+    if (p.coordinates !== undefined) {
+      data.coordinates = p.coordinates ? JSON.stringify(p.coordinates) : null;
+    }
+
     // Code d'accès foyer (Ext. 1) — chaîne vide = désactivé
     if (p.scanAccessCode !== undefined) {
       data.scanAccessCode = p.scanAccessCode || null;

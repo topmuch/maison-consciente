@@ -135,6 +135,112 @@ export interface MediaLibraryItem {
   createdAt: string;
 }
 
+/* ── WiFi de la maison (module Coffre-fort public, type « wifi ») ── */
+export interface WifiSecret {
+  id: string;
+  ssid: string;
+  note?: string | null;
+  password: string;
+}
+
+/**
+ * Carte WiFi — affichée sur le QR d'Entrée et le QR Maison.
+ * Le mot de passe est MASQUÉ ; il faut cliquer pour l'afficher,
+ * et un bouton le copie en un tap (demande du foyer).
+ */
+export function WifiCard({
+  accent,
+  wifi,
+  delay = 0,
+}: {
+  accent: string;
+  wifi: WifiSecret;
+  delay?: number;
+}) {
+  const [show, setShow] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard refusé — l'utilisateur peut sélectionner à la main
+    }
+  };
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, duration: 0.45 }}
+      className="mb-4 rounded-3xl border p-5 backdrop-blur-xl"
+      style={{ borderColor: `${accent}3a`, background: `${accent}12` }}
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+          <Wifi className="h-3.5 w-3.5" />
+          WiFi de la maison
+        </p>
+        {copied && (
+          <span className="text-[10px] font-bold" style={{ color: accent }}>
+            ✓ Copié
+          </span>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-black/25 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-wider text-white/45">Réseau</p>
+            <p className="truncate text-base font-bold text-white">{wifi.ssid}</p>
+          </div>
+          <Wifi className="h-6 w-6 shrink-0" style={{ color: accent }} />
+        </div>
+
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-wider text-white/45">
+              {show ? 'Mot de passe' : 'Mot de passe (caché)'}
+            </p>
+            <p className="truncate text-base font-bold tracking-[0.14em] text-white">
+              {show ? wifi.password : '••••••••••'}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Le mot de passe ne s'affiche qu'au clic */}
+            <button
+              onClick={() => setShow((v) => !v)}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 px-3 text-xs font-semibold text-white/85 transition-colors hover:bg-white/10"
+              aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+            >
+              {show ? 'Masquer' : 'Afficher'}
+            </button>
+            <button
+              onClick={() => void copy(wifi.password)}
+              className="flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+              style={{ background: `${accent}dd`, color: '#0a0712' }}
+              aria-label="Copier le mot de passe"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copier
+            </button>
+          </div>
+        </div>
+
+        {wifi.note && (
+          <p className="mt-2 text-[11px] text-white/45">{wifi.note}</p>
+        )}
+      </div>
+      <p className="mt-2.5 text-[11px] leading-relaxed text-white/45">
+        Connectez votre téléphone au réseau ci-dessus — le mot de passe ne
+        s&apos;affiche qu&apos;à la demande, pour préserver l&apos;intimité du foyer.
+      </p>
+    </motion.section>
+  );
+}
+
 /* ── Carte coquille commune ── */
 function Shell({
   label,

@@ -13,11 +13,210 @@ import {
   Bell,
   ChevronRight,
   Loader2,
+  Wifi,
+  Thermometer,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { TemplateSelector } from '@/components/themes/TemplateSelector';
 import { NotificationSettingsPanel } from '@/components/notifications/NotificationSettingsPanel';
+import { toast } from 'sonner';
+
+/* ═══════════════════════════════════════════════════════
+   MODULE MAISON — WiFi + Ville (météo exacte)
+   Le WiFi enregistré s'affiche sur le QR d'Entrée et le QR
+   Maison (mot de passe masqué au public, révélé au clic).
+   La ville/coord. corrige la météo (Dakar 25°C et non Paris).
+   ═══════════════════════════════════════════════════════ */
+
+function HouseholdModulesCard() {
+  const [ssid, setSsid] = useState('');
+  const [wifiPassword, setWifiPassword] = useState('');
+  const [wifiId, setWifiId] = useState<string | null>(null);
+  const [cityName, setCityName] = useState('');
+  const [lat, setLat] = useState('');
+  const [lon, setLon] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        // WiFi existant (coffre-fort public type « wifi »)
+        const res = await fetch('/api/vault');
+        if (res.ok) {
+          const data = await res.json();
+          const wifi = (data.secrets || []).find((s: { type: string }) => s.type === 'wifi');
+          if (wifi) {
+            setWifiId(wifi.id);
+            setSsid(wifi.title || '');
+            setWifiPassword(wifi.password || '');
+          }
+        }
+        // Ville du foyer (météo)
+        const res2 = await fetch('/api/household/settings');
+        if (res2.ok) {
+          const data2 = await res2.json();
+          if (data2.cityName) setCityName(data2.cityName);
+        }
+      } catch {
+        /* chargement silencieux */
+      }
+    })();
+  }, []);
+
+  const saveWifi = async () => {
+    if (!ssid.trim() || !wifiPassword.trim() || saving) return;
+    setSaving(true);
+    try {
+      const payload = {
+        title: ssid.trim(),
+        username: 'Réseau WiFi du foyer',
+        password: wifiPassword.trim(),
+        type: 'wifi',
+        isPublic: true,
+      };
+      const res = await fetch('/api/vault', {
+        method: wifiId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(wifiId ? { id: wifiId, ...payload } : payload),
+      });
+      const data = await res.json();
+      if (res.ok && (data.success !== false)) {
+        if (!wifiId && data.secret?.id) setWifiId(data.secret.id);
+        toast.success('WiFi enregistré — visible sur le QR d\u2019Entrée et le QR Maison');
+      } else {
+        toast.error(data.error || 'Enregistrement impossible');
+      }
+    } catch {
+      toast.error('Erreur réseau');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveCity = async () => {
+    if (!cityName.trim() || saving) return;
+    setSaving(true);
+    try {
+      const hasCoords = lat.trim() && lon.trim();
+      const res = await fetch('/api/household/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cityName: cityName.trim(),
+          coordinates: hasCoords
+            ? { lat: parseFloat(lat), lon: parseFloat(lon) }
+            : null,
+        }),
+      });
+      if (res.ok) {
+        toast.success('Ville enregistrée — la météo des QR correspond à votre lieu');
+      } else {
+        const data = await res.json().catch(() => null);
+        toast.error(data?.error || 'Enregistrement impossible');
+      }
+    } catch {
+      toast.error('Erreur réseau');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0.15}>
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-4 flex items-center gap-2">
+        <Wifi className="w-4 h-4" />
+        Module maison — WiFi &amp; localisation
+      </h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {/* ── WiFi ── */}
+        <Card className="rounded-2xl border-border bg-card">
+          <CardContent className="p-5">
+            <div className="flex items-center gap-2.5 mb-3">
+              <div className="w-9 h-9 rounded-xl bg-cyan-500/10 flex items-center justify-center">
+                <Wifi className="w-5 h-5 text-cyan-400" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-foreground">WiFi de la maison</p>
+                <p className="text-[11px] text-muted-foreground">Affiché sur le QR d&apos;Entrée et le QR Maison — mot de passe caché au public</p>
+              </div>
+            </div>
+            <div className="space-y-2.5">
+              <input
+                value={ssid}
+                onChange={(e) => setSsid(e.target.value)}
+                placeholder="Nom du réseau (ex: MAELLIS-Maison)"
+                className="w-full rounded-xl border border-border bg-black/20 px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground/50 focus:outline-none focus:border-cyan-500/40"
+              />
+              <input
+                type="text"
+                value={wifiPassword}
+                onChange={(e) => setWifiPassword(e.target.value)}
+                placeholder="Mot de passe WiFi"
+                className="w-full rounded-xl border border-border bg-black/20 px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground/50 focus:outline-none focus:border-cyan-500/40"
+              />
+              <button
+                onClick={saveWifi}
+                disabled={!ssid.trim() || !wifiPassword.trim() || saving}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-cyan-500/15 text-sm font-semibold text-cyan-400 transition-colors hover:bg-cyan-500/25 disabled:opacity-40"
+              >
+                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {wifiId ? 'Mettre à jour le WiFi' : 'Enregistrer le WiFi'}
+              </button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* ── Ville / météo ── */}
+        <Card className="rounded-2xl border-border bg-card">
+          <CardContent className="p-5">
+            <div className="flex items-center gap-2.5 mb-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/10 flex items-center justify-center">
+                <Thermometer className="w-5 h-5 text-amber-400" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-foreground">Ville du foyer (météo)</p>
+                <p className="text-[11px] text-muted-foreground">Corrige la météo affichée sur tous les QR (ex: Dakar)</p>
+              </div>
+            </div>
+            <div className="space-y-2.5">
+              <input
+                value={cityName}
+                onChange={(e) => setCityName(e.target.value)}
+                placeholder="Ville (ex: Dakar)"
+                className="w-full rounded-xl border border-border bg-black/20 px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground/50 focus:outline-none focus:border-amber-500/40"
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  value={lat}
+                  onChange={(e) => setLat(e.target.value)}
+                  placeholder="Latitude (opt.)"
+                  inputMode="decimal"
+                  className="w-full rounded-xl border border-border bg-black/20 px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground/50 focus:outline-none focus:border-amber-500/40"
+                />
+                <input
+                  value={lon}
+                  onChange={(e) => setLon(e.target.value)}
+                  placeholder="Longitude (opt.)"
+                  inputMode="decimal"
+                  className="w-full rounded-xl border border-border bg-black/20 px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground/50 focus:outline-none focus:border-amber-500/40"
+                />
+              </div>
+              <button
+                onClick={saveCity}
+                disabled={!cityName.trim() || saving}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-amber-500/15 text-sm font-semibold text-amber-400 transition-colors hover:bg-amber-500/25 disabled:opacity-40"
+              >
+                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Enregistrer la ville
+              </button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </motion.div>
+  );
+}
 
 /* ═══════════════════════════════════════════════════════
    MAELLIS — Dashboard Settings Index Page
@@ -173,6 +372,9 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       </motion.div>
+
+      {/* Module maison : WiFi + ville (météo exacte) */}
+      <HouseholdModulesCard />
 
       {/* Quick Links */}
       <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0.2}>

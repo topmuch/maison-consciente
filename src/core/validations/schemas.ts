@@ -175,6 +175,12 @@ export const updateHouseholdSettingsSchema = householdIdentitySchema
     newsSettings: newsSettingsSchema.optional(),
     // Code d'accès du foyer (Ext. 1) — vide/null = pas de code
     scanAccessCode: z.string().trim().max(20).nullable().optional(),
+    // Localisation du foyer — météo exacte sur les QR (ville ou coordonnées GPS)
+    cityName: z.string().trim().max(80).nullable().optional(),
+    coordinates: z
+      .object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
+      .nullable()
+      .optional(),
   })
   .partial();
 

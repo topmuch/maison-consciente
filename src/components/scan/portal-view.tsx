@@ -53,6 +53,7 @@ import {
   WeatherCard,
   WellnessCard,
   TimerCard,
+  WifiCard,
   type FamilyMessage,
   type ShoppingListData,
   type PublicSecret,
@@ -76,6 +77,7 @@ import {
 } from '@/components/scan/portal-widgets';
 import { ScanVoiceIntegration } from '@/components/voice/scan-voice-assistant';
 import { CastTvModal } from '@/components/scan/cast-tv-modal';
+import { SoundBed } from '@/components/ambient/sound-bed';
 
 /* ═══════════════════════════════════════════════════════════════
    PORTAIL FAMILIAL — CONCEPT 1 « COCKPIT IMMERSIF »
@@ -664,6 +666,8 @@ export function ScanPortalView({ slug }: { slug: string }) {
             const family = d.family ?? [];
             const homeCount = family.filter((f) => f.status === 'home' || f.status === 'en_route').length;
             const photos = (d.mediaLibrary ?? []).filter((m) => m?.mimeType?.startsWith('image/'));
+            const isEntrance = /entr[ée]|hall|couloir/i.test(d.zone.name);
+            const wifiSecret = (d.publicSecrets ?? []).find((s) => s.type === 'wifi');
             const hasYouTube =
               d.youtube && (d.youtube.video.length > 0 || d.youtube.music.length > 0);
             const radioCount = d.radio?.length ?? 0;
@@ -785,24 +789,24 @@ export function ScanPortalView({ slug }: { slug: string }) {
                         <button
                           key={t}
                           onClick={() => setTab(t)}
-                          className="group relative flex h-11 w-11 flex-col items-center justify-center rounded-2xl transition-all duration-300 min-[1400px]:h-14 min-[1400px]:w-14"
+                          className="group relative flex h-[54px] w-[54px] flex-col items-center justify-center rounded-2xl transition-all duration-300 min-[1400px]:h-16 min-[1400px]:w-16"
                           style={active ? { background: `${accent}26`, boxShadow: `0 0 18px ${accent}44` } : undefined}
                           aria-current={active ? 'page' : undefined}
                           title={meta.label}
                         >
                           <meta.icon
-                            className="h-5 w-5 min-[1400px]:h-6 min-[1400px]:w-6"
+                            className="h-6 w-6 min-[1400px]:h-7 min-[1400px]:w-7"
                             style={{ color: active ? accent : 'rgba(255,255,255,0.55)' }}
                           />
                           <span
-                            className="mt-0.5 text-[8px] font-bold leading-none min-[1400px]:text-[9px]"
+                            className="mt-1 text-[10px] font-bold leading-none min-[1400px]:text-[11px]"
                             style={{ color: active ? accent : 'rgba(255,255,255,0.45)' }}
                           >
                             {meta.label}
                           </span>
                           {badge > 0 && (
                             <span
-                              className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                              className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold"
                               style={{ background: accent, color: '#0a0712' }}
                             >
                               {badge}
@@ -825,6 +829,61 @@ export function ScanPortalView({ slug }: { slug: string }) {
                           exit={{ opacity: 0, y: -8 }}
                           transition={{ duration: 0.35 }}
                         >
+                          {/* ═══ Bannière d'accueil ENTRÉE : bienvenue, message vocal, WiFi ═══ */}
+                          {isEntrance && (
+                            <motion.section
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.05, duration: 0.45 }}
+                              className="mb-4 rounded-3xl border p-5 text-center backdrop-blur-xl"
+                              style={{ borderColor: `${accent}44`, background: 'rgba(14,11,24,0.74)' }}
+                            >
+                              <p
+                                className="text-[clamp(20px,5.5vw,30px)] font-bold leading-snug text-white"
+                                style={{ fontFamily: "Georgia, 'Times New Roman', serif", textShadow: '0 2px 18px rgba(0,0,0,0.6)' }}
+                              >
+                                Bonjour, bienvenue chez {d.zone.householdName} 👋
+                              </p>
+                              <p className="mt-2 text-sm leading-relaxed text-white/70">
+                                Nous sommes peut-être absents — laissez-nous un message vocal
+                                🎙️ ou connectez-vous à notre WiFi 📶
+                              </p>
+                              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                                <button
+                                  onClick={() => setTab('famille')}
+                                  className="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold"
+                                  style={{ background: `${accent}dd`, color: '#0a0712' }}
+                                >
+                                  🎙️ Laisser un message vocal
+                                </button>
+                                {wifiSecret && (
+                                  <a
+                                    href="#wifi-maison"
+                                    className="flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-4 text-xs font-bold text-white"
+                                  >
+                                    📶 Se connecter au WiFi
+                                  </a>
+                                )}
+                              </div>
+                            </motion.section>
+                          )}
+
+                          {/* ═══ WiFi de la maison (Entrée) — mot de passe révélé au clic ═══ */}
+                          {isEntrance && wifiSecret && (
+                            <div id="wifi-maison">
+                              <WifiCard
+                                accent={accent}
+                                wifi={{
+                                  id: wifiSecret.id,
+                                  ssid: wifiSecret.title,
+                                  note: wifiSecret.username,
+                                  password: wifiSecret.password,
+                                }}
+                                delay={0.1}
+                              />
+                            </div>
+                          )}
+
                           {/* À la une (héros multimédia réel) */}
                           {heroItem && (
                             <motion.section
@@ -1214,6 +1273,9 @@ export function ScanPortalView({ slug }: { slug: string }) {
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                {/* ═══ Musique de fond douce (ducking pendant la voix) ═══ */}
+                <SoundBed />
 
                 {/* ═══ Orbe vocal Maellis — centré en bas (maquette) ═══ */}
                 <ScanVoiceIntegration

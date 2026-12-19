@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { ScanVoiceAssistant } from '@/components/voice/scan-voice-assistant';
 import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
+import { WifiCard, type WifiSecret } from '@/components/scan/family-widgets';
+import { SoundBed } from '@/components/ambient/sound-bed';
 
 /* ═══════════════════════════════════════════════════════════════
    HUB MAISON « CONTRÔLE DE LA MAISON » — design Maellis premium
@@ -160,6 +162,7 @@ type MaisonState =
       zones: MaisonZone[];
       weather: HubWeather | null;
       family: HubFamilyMember[];
+      wifi: WifiSecret | null;
     }
   | { status: 'error'; message: string };
 
@@ -183,6 +186,7 @@ export function MaisonHubView({ code }: { code: string }) {
     household?: { name: string };
     weather?: HubWeather | null;
     family?: HubFamilyMember[];
+    wifi?: WifiSecret | null;
     zones?: MaisonZone[];
   }) => {
     if (!data.success) {
@@ -201,6 +205,7 @@ export function MaisonHubView({ code }: { code: string }) {
       zones: data.zones || [],
       weather: data.weather ?? null,
       family: data.family ?? [],
+      wifi: data.wifi ?? null,
     });
   };
 
@@ -260,6 +265,7 @@ export function MaisonHubView({ code }: { code: string }) {
   const householdName = state.status === 'success' ? state.householdName : 'Maison';
   const weather = state.status === 'success' ? state.weather : null;
   const family = state.status === 'success' ? state.family : [];
+  const wifi = state.status === 'success' ? state.wifi : null;
   const homeCount = family.filter((f) => f.status === 'home' || f.status === 'en_route').length;
   const voiceSlug = zones[0]?.qrCode ?? '';
 
@@ -307,8 +313,8 @@ export function MaisonHubView({ code }: { code: string }) {
         fontFamily: "'Sora', 'Inter', ui-sans-serif, system-ui, sans-serif",
       }}
     >
-      {/* Police Sora — chargée pour ce hub uniquement */}
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&display=swap" />
+      {/* Polices Sora + Playfair Display (titres façon maquette hôtel) — scope hub */}
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&family=Playfair+Display:wght@600;700&display=swap" />
       <style>{`
         .maellis-hub a:focus-visible,
         .maellis-hub button:focus-visible {
@@ -345,13 +351,13 @@ export function MaisonHubView({ code }: { code: string }) {
           <div className="flex items-center gap-2.5">
             {/* Météo réelle du foyer — chip visible dès qu'elle est disponible */}
             {weather && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-sm font-semibold text-white backdrop-blur-xl min-[1400px]:px-4 min-[1400px]:text-base">
-                <span aria-hidden>{weather.icon}</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-2 text-[15px] font-semibold text-white backdrop-blur-xl min-[1400px]:px-4 min-[1400px]:text-base">
+                <span aria-hidden className="text-[17px]">{weather.icon}</span>
                 {weather.temp}°C
               </span>
             )}
             <span
-              className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-sm font-semibold text-white backdrop-blur-xl min-[1400px]:px-4 min-[1400px]:py-2 min-[1400px]:text-lg"
+              className="rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-2 text-[15px] font-semibold text-white backdrop-blur-xl min-[1400px]:px-4 min-[1400px]:py-2 min-[1400px]:text-lg"
               aria-label="Heure locale"
             >
               {clock}
@@ -458,6 +464,9 @@ export function MaisonHubView({ code }: { code: string }) {
                   </p>
                 </div>
 
+                {/* WiFi de la maison — mot de passe révélé au clic, copiable */}
+                {wifi && <WifiCard accent={TEAL} wifi={wifi} delay={0.08} />}
+
                 {/* Carte « Famille à la maison » (statuts de présence réels) */}
                 {family.length > 0 && (
                   <motion.div
@@ -466,28 +475,28 @@ export function MaisonHubView({ code }: { code: string }) {
                     transition={{ delay: 0.1, duration: 0.4 }}
                     className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
                   >
-                    <div className="mb-3.5 flex items-center gap-2">
-                      <Users className="h-5 w-5" style={{ color: TEAL }} />
-                      <p className="text-[15px] font-semibold text-white/85">
+                    <div className="mb-4 flex items-center gap-2">
+                      <Users className="h-6 w-6" style={{ color: TEAL }} />
+                      <p className="text-[16px] font-semibold text-white/85">
                         Famille à la maison
                       </p>
                       {homeCount > 0 && (
                         <span
-                          className="ml-auto rounded-full px-2.5 py-0.5 text-xs font-bold"
+                          className="ml-auto rounded-full px-2.5 py-0.5 text-[13px] font-bold"
                           style={{ background: 'rgba(52,211,153,0.22)', color: '#6ee7b7' }}
                         >
                           {homeCount} présent{homeCount > 1 ? 's' : ''}
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-4">
+                    <div className="flex flex-wrap gap-5">
                       {family.map((m) => {
                         const st = STATUS_LABELS[m.status] || STATUS_LABELS.offline;
                         return (
                           <div key={m.name} className="flex flex-col items-center gap-1">
                             <div className="relative">
                               <div
-                                className="flex h-12 w-12 items-center justify-center rounded-full text-base font-bold text-white"
+                                className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-bold text-white"
                                 style={{
                                   background: `linear-gradient(140deg, ${m.avatarColor}, ${m.avatarColor}88)`,
                                   boxShadow: `0 0 14px ${m.avatarColor}55`,
@@ -496,14 +505,14 @@ export function MaisonHubView({ code }: { code: string }) {
                                 {m.name.trim().charAt(0).toUpperCase() || '?'}
                               </div>
                               <span
-                                className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2"
+                                className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full border-2"
                                 style={{ background: st.color, borderColor: '#0a0712' }}
                               />
                             </div>
-                            <p className="max-w-[76px] truncate text-[13px] font-medium text-white/90">
+                            <p className="mt-0.5 max-w-[86px] truncate text-[14px] font-medium text-white/90">
                               {m.name}
                             </p>
-                            <p className="text-[11px]" style={{ color: st.color }}>
+                            <p className="text-[12px]" style={{ color: st.color }}>
                               {st.label}
                             </p>
                           </div>
@@ -513,8 +522,93 @@ export function MaisonHubView({ code }: { code: string }) {
                   </motion.div>
                 )}
 
-                {/* Tuiles zones : photo réelle à gauche → bento 2 colonnes (tablette) */}
-                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                {/* Tuiles zones — MOBILE : GRANDES PHOTOS pleine largeur (maquette hôtel :
+                    numéro, icône, titre serif et badge « infos » SUR la photo) */}
+                <div className="flex flex-col gap-4 md:hidden">
+                  {zones.length > 0 ? (
+                    zones.map((zone, i) => {
+                      const photo = roomPhoto(zone.name);
+                      const accent = accentOf(zone);
+                      const Icon = ZONE_ICONS[zone.icon.toLowerCase()] || MapPin;
+                      return (
+                        <motion.div
+                          key={zone.id}
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 0.12 + i * 0.06, duration: 0.4 }}
+                        >
+                          <Link
+                            href={`/scan/${zone.qrCode}`}
+                            className="group relative block overflow-hidden rounded-[26px] border border-white/[0.1] shadow-xl transition-transform duration-300 active:scale-[0.985]"
+                            style={{ touchAction: 'manipulation' }}
+                          >
+                            <div className="relative h-[200px] w-full">
+                              {photo ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={photo}
+                                  alt={zone.name}
+                                  loading="lazy"
+                                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                                />
+                              ) : (
+                                <div
+                                  className="absolute inset-0 flex items-center justify-center"
+                                  style={{ background: `linear-gradient(160deg, ${accent}44, rgba(20,16,32,0.92))` }}
+                                >
+                                  <Icon className="h-14 w-14" style={{ color: accent }} />
+                                </div>
+                              )}
+                              <div
+                                className="absolute inset-0"
+                                style={{
+                                  background:
+                                    'linear-gradient(180deg, rgba(10,7,18,0.10) 0%, rgba(10,7,18,0.30) 45%, rgba(10,7,18,0.92) 100%)',
+                                }}
+                              />
+                              {/* Numéro de la pièce */}
+                              <span className="absolute left-4 top-3.5 text-[12px] font-bold tracking-[0.18em] text-white/70">
+                                {String(i + 1).padStart(2, '0')}
+                              </span>
+                              {/* Bandeau bas : icône + titre serif + badge infos */}
+                              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 p-4">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <Icon
+                                    className="h-7 w-7 shrink-0"
+                                    style={{ color: accent, filter: `drop-shadow(0 0 6px ${accent}88)` }}
+                                  />
+                                  <span
+                                    className="truncate text-[21px] font-bold text-white"
+                                    style={{
+                                      fontFamily: "'Playfair Display', Georgia, serif",
+                                      textShadow: '0 1px 12px rgba(0,0,0,0.65)',
+                                    }}
+                                  >
+                                    {zone.name}
+                                  </span>
+                                </div>
+                                <span className="shrink-0 rounded-full border border-white/20 bg-black/50 px-3.5 py-1.5 text-[13px] font-bold text-white backdrop-blur">
+                                  {zone.interactionCount} infos
+                                </span>
+                              </div>
+                            </div>
+                          </Link>
+                        </motion.div>
+                      );
+                    })
+                  ) : (
+                    <div className="rounded-3xl border border-white/[0.08] bg-white/[0.04] p-8 text-center backdrop-blur-xl">
+                      <MapPin className="mx-auto mb-3 h-8 w-8 text-white/25" />
+                      <p className="text-[15px] text-white/55">Aucune zone configurée pour le moment</p>
+                      <p className="mt-1 text-[13px] text-white/35">
+                        Les zones apparaîtront ici dès leur création dans le dashboard
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Tuiles zones — TABLETTE : bento 2 colonnes avec vignette photo */}
+                <div className="hidden gap-3.5 md:grid md:grid-cols-2">
                   {zones.length > 0 ? (
                     zones.map((zone, i) => {
                       const accent = accentOf(zone);
@@ -672,6 +766,9 @@ export function MaisonHubView({ code }: { code: string }) {
           )}
         </AnimatePresence>
       </div>
+
+      {/* ─── Musique de fond douce (ducking pendant la voix) ─── */}
+      <SoundBed />
 
       {/* ─── Orbe vocal Maellis (production : STT → /api/scan-voice) ─── */}
       {state.status === 'success' && zones.length > 0 && (

@@ -26,6 +26,15 @@ import { useMaellisVoice } from '@/hooks/useMaellisVoice';
 import { isVoiceMuted, speak, speakOnReady } from '@/lib/maellis-voice';
 import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
 
+/* ── Salutation selon l'heure (le foyer a demandé bonjour/bonsoir
+   au lieu d'un texte générique) ── */
+function hourGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Bonjour';
+  if (h < 18) return 'Bon après-midi';
+  return 'Bonsoir';
+}
+
 export function ScanVoiceAssistant({
   slug,
   householdName,
@@ -62,7 +71,7 @@ export function ScanVoiceAssistant({
   useEffect(() => {
     if (!open || welcomedRef.current) return;
     welcomedRef.current = true;
-    setReply('Bonjour ! Appuyez sur l’orbe et parlez, ou écrivez votre question 👇');
+    setReply(`${hourGreeting()} ! Appuyez sur l’orbe et parlez, ou écrivez votre question 👇`);
   }, [open]);
 
   /* Nettoyage enregistreur à la fermeture */
@@ -112,7 +121,7 @@ export function ScanVoiceAssistant({
   const handleOrbTap = async () => {
     if (!open) {
       setOpen(true);
-      if (!reply) setReply('Bonjour ! Appuyez sur l’orbe et parlez, ou écrivez votre question 👇');
+      if (!reply) setReply(`${hourGreeting()} ! Appuyez sur l’orbe et parlez, ou écrivez votre question 👇`);
       // Ne pas lancer l'écoute automatiquement : le 1er tap OUvre,
       // le visiteur décide ensuite (évite le blocage autoplay/permission).
       return;
@@ -393,10 +402,10 @@ export function ScanVoiceIntegration({
   align?: 'right' | 'center';
 }) {
   useEffect(() => {
-    // Bienvenue vocale (nom du foyer) — rejouée au 1er geste si autoplay bloqué
-    const where = householdName ? `de ${householdName}` : 'de la maison';
+    // Bienvenue vocale : BONJOUR / BONSOIR selon l'heure (demande du foyer)
+    const where = householdName ? `chez ${householdName}` : 'de la maison';
     const cleanup = speakOnReady(
-      `Bienvenue ! Je suis Maellis, l'assistant vocal ${where}. Les annonces de la maison vous accompagnent pendant votre visite.`,
+      `${hourGreeting()} ! Je suis Maellis, l'assistant vocal ${where}. Les annonces de la maison vous accompagnent pendant votre visite.`,
     );
     // Permission notification navigateur (annonces même en arrière-plan de l'onglet)
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
