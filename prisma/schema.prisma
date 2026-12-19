@@ -95,6 +95,9 @@ model Household {
   shoppingListItems     ShoppingListItem[]
   partnerStores         PartnerStore[]
   priceHistories         PriceHistory[]
+  /* ═══ DIVERTISSEMENT — PLAYLISTS & MÉDIAS ═══ */
+  mediaAssets          MediaAsset[]
+  playlists            Playlist[]
 }
 
 /* ═══ GUEST PROFILE — Mémoire Voyageurs (Hospitalité) ═══ */
@@ -741,4 +744,107 @@ model PriceHistory {
 
   @@index([householdId, barcode])
   @@index([barcode, recordedAt(sort: Desc)])
+}
+
+/* ═══════════════════════════════════════════════════════
+   DIVERTISSEMENT — Bibliothèque multimédia & Playlists
+   Sources : YouTube (actif) — netflix/local prévus plus tard
+   ═══════════════════════════════════════════════════════ */
+
+/* ── MEDIA ASSET — un film / une vidéo de la bibliothèque ── */
+model MediaAsset {
+  id            String    @id @default(uuid())
+  householdId   String
+  title         String
+  type          String    @default("movie")     // "movie" | "serie" | "youtube" | "music"
+  source        String    @default("youtube")   // "youtube" actif — "netflix" prévu plus tard
+  url           String                          // URL complète (YouTube)
+  youtubeId     String?                         // ID extrait pour embed + miniature
+  durationSec   Int       @default(0)           // Durée en secondes
+  genre         String    @default("")
+  year          Int?
+  posterUrl     String?                         // Miniature (auto YouTube si vide)
+  description   String    @default("")
+  actors        String    @default("[]")        // JSON array — "films similaires"
+  addedByName   String    @default("")          // Membre famille ou "Dashboard"
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  playlistItems PlaylistItem[]
+  progress      WatchProgress?
+
+  @@index([householdId, type])
+  @@index([householdId, genre])
+}
+
+/* ── PLAYLIST — "Soirée Famille", "Action Express"… ── */
+model Playlist {
+  id              String    @id @default(uuid())
+  householdId     String
+  name            String
+  type            String    @default("movie")     // "movie" | "serie" | "youtube" | "music"
+  zoneSlug        String?                         // Pièce associée (slug QR du salon…)
+  createdByName   String    @default("")          // Créateur (nom famille)
+  /* ── Programmation automatique ── */
+  scheduleEnabled Boolean   @default(false)
+  scheduleDay     String?                         // "monday"…"sunday"
+  scheduleTime    String?                         // "20:00"
+  recurring       String    @default("weekly")    // "daily" | "weekly" | "monthly" | "once"
+  lastFiredAt     DateTime?
+  /* ── Statistiques ── */
+  plays           Int       @default(0)
+  lastPlayedAt    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  household       Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  items           PlaylistItem[]
+  votes           PlaylistVote[]
+
+  @@index([householdId, type])
+  @@index([householdId, scheduleEnabled])
+}
+
+/* ── PLAYLIST ITEM — un média dans une playlist (ordre = position) ── */
+model PlaylistItem {
+  id          String     @id @default(uuid())
+  playlistId  String
+  mediaId     String
+  position    Int        @default(0)
+  addedByName String     @default("")          // "Aminata a ajouté…"
+  createdAt   DateTime   @default(now())
+  playlist    Playlist   @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  media       MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@index([playlistId, position])
+  @@index([mediaId])
+}
+
+/* ── WATCH PROGRESS — Continue Watching (partagé par foyer) ── */
+model WatchProgress {
+  id          String     @id @default(uuid())
+  householdId String
+  mediaId     String     @unique
+  positionSec Int        @default(0)           // Position de reprise en secondes
+  durationSec Int        @default(0)
+  deviceLabel String     @default("")          // Fallback par appareil ("TV Salon", "Tablette")
+  memberName  String     @default("")          // Dernier spectateur
+  updatedAt   DateTime   @updatedAt
+  media       MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, mediaId])
+  @@index([householdId, updatedAt(sort: Desc)])
+}
+
+/* ── PLAYLIST VOTE — "On regarde quoi ce soir ?" 👍 / 👎 ── */
+model PlaylistVote {
+  id         String   @id @default(uuid())
+  playlistId String
+  mediaId    String
+  memberName String
+  value      Int                                        // 1 = pouce levé, -1 = pouce baissé
+  createdAt  DateTime @default(now())
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+
+  @@unique([playlistId, mediaId, memberName])
+  @@index([playlistId])
 }

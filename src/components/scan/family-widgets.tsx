@@ -33,6 +33,7 @@ import {
   RotateCcw,
   Send,
   Smartphone,
+  Sparkles,
   StickyNote,
   Timer,
   Wind,
@@ -45,6 +46,7 @@ import {
   Clock,
   X,
 } from 'lucide-react';
+import { formatDuration } from '@/lib/youtube';
 
 /* ── Types partagés avec l'API /api/scan ── */
 export interface FamilyMessage {
@@ -1352,6 +1354,740 @@ export function TimerCard({
           </button>
         ))}
       </div>
+    </Shell>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PLAYLISTS CARD — Section "MES PLAYLISTS" du Salon
+   CRUD lecture : lancer (player YouTube), votes famille 👍/👎,
+   reprise de lecture (continue watching), recommandations IA
+   "Maellis, quel film ce soir ?" + ajout aux playlists communes.
+   La gestion complète (CRUD, bibliothèque, programmation) vit
+   dans le dashboard.
+   ═══════════════════════════════════════════════════════════════ */
+
+export interface PlaylistMedia {
+  id: string;
+  title: string;
+  type: string;
+  youtubeId: string | null;
+  posterUrl: string | null;
+  durationSec: number;
+  genre: string;
+  year: number | null;
+}
+
+export interface PlaylistItemData {
+  id: string;
+  addedByName: string;
+  media: PlaylistMedia;
+}
+
+export interface PlaylistData {
+  id: string;
+  name: string;
+  type: string;
+  scheduleEnabled: boolean;
+  scheduleDay: string | null;
+  scheduleTime: string | null;
+  recurring: string;
+  plays: number;
+  lastPlayedAt: string | null;
+  items: PlaylistItemData[];
+  votes: Array<{ mediaId: string; memberName: string; value: number }>;
+}
+
+export interface FamilyMemberData {
+  id: string;
+  name: string;
+  role: string;
+  avatarColor: string;
+}
+
+export interface RecommendationData {
+  mediaId: string;
+  title: string;
+  posterUrl: string | null;
+  genre: string;
+  year: number | null;
+  durationSec: number;
+  reason: string;
+}
+
+const TYPE_BADGES: Record<string, { label: string; color: string }> = {
+  movie: { label: 'Film', color: '#ff7a59' },
+  serie: { label: 'Série', color: '#8b5cf6' },
+  youtube: { label: 'YouTube', color: '#fb7185' },
+  music: { label: 'Musique', color: '#00e5d0' },
+};
+
+const DAY_LABELS: Record<string, string> = {
+  monday: 'Lun.',
+  tuesday: 'Mar.',
+  wednesday: 'Mer.',
+  thursday: 'Jeu.',
+  friday: 'Ven.',
+  saturday: 'Sam.',
+  sunday: 'Dim.',
+};
+
+const MEMBER_KEY = 'maellis-member-name';
+
+/* ── La playlist est-elle programmée maintenant (±30 min) ? ── */
+function isDueNow(pl: PlaylistData): boolean {
+  if (!pl.scheduleEnabled || !pl.scheduleDay || !pl.scheduleTime) return false;
+  const now = new Date();
+  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  if (days[now.getDay()] !== pl.scheduleDay) return false;
+  const [h, m] = pl.scheduleTime.split(':').map((v) => parseInt(v, 10));
+  if (!Number.isFinite(h)) return false;
+  const sched = new Date();
+  sched.setHours(h, Number.isFinite(m) ? m : 0, 0, 0);
+  return Math.abs(now.getTime() - sched.getTime()) <= 30 * 60 * 1000;
+}
+
+function fmtClock(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h}:${String(m % 60).padStart(2, '0')}`;
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function deviceLabelFor(): string {
+  if (typeof window === 'undefined') return 'Famille';
+  const w = window.innerWidth;
+  return w < 640 ? 'Mobile' : w < 1024 ? 'Tablette' : 'TV / Salon';
+}
+
+/* ── Player plein écran (overlay) avec reprise + sauvegarde position ── */
+function PlaylistPlayer({
+  accent,
+  media,
+  startSec,
+  memberName,
+  onClose,
+}: {
+  accent: string;
+  media: PlaylistMedia;
+  startSec: number;
+  memberName: string;
+  onClose: () => void;
+}) {
+  const openedAtRef = useRef(Date.now());
+  const baseSecRef = useRef(startSec);
+  const savedRef = useRef(false);
+
+  const currentPosition = () =>
+    baseSecRef.current + Math.floor((Date.now() - openedAtRef.current) / 1000);
+
+  const saveProgress = async (final = false) => {
+    if (savedRef.current && final) return;
+    const pos = currentPosition();
+    if (pos < 5) return;
+    try {
+      await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'watch-progress',
+          mediaId: media.id,
+          positionSec: pos,
+          durationSec: media.durationSec,
+          deviceLabel: deviceLabelFor(),
+          memberName: memberName || 'Famille',
+        }),
+      });
+      if (final) savedRef.current = true;
+    } catch {
+      // sauvegarde best-effort
+    }
+  };
+
+  useEffect(() => {
+    const interval = setInterval(() => saveProgress(false), 20000);
+    return () => clearInterval(interval);
+     
+  }, []);
+
+  const embed = media.youtubeId
+    ? `https://www.youtube-nocookie.com/embed/${media.youtubeId}?rel=0&autoplay=1${
+        startSec > 5 ? `&start=${Math.floor(startSec)}` : ''
+      }`
+    : null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm"
+      role="dialog"
+      aria-label={`Lecture de ${media.title}`}
+      onClick={() => {
+        saveProgress(true);
+        onClose();
+      }}
+    >
+      <motion.div
+        initial={{ scale: 0.94, y: 12 }}
+        animate={{ scale: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+        className="w-full max-w-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-base font-bold text-white sm:text-lg">{media.title}</p>
+            <p className="text-xs text-white/50">
+              {media.genre || 'Vidéo'}
+              {media.year ? ` • ${media.year}` : ''}
+              {startSec > 5 ? ` • reprise à ${fmtClock(startSec)}` : ''}
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              saveProgress(true);
+              onClose();
+            }}
+            aria-label="Fermer le lecteur"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/80 transition-colors hover:bg-white/[0.12]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-white/[0.12] shadow-2xl">
+          {embed ? (
+            <iframe
+              src={embed}
+              title={media.title}
+              allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+              allowFullScreen
+              className="aspect-video w-full"
+            />
+          ) : (
+            <div className="flex aspect-video items-center justify-center text-sm text-white/50">
+              Lecture indisponible
+            </div>
+          )}
+        </div>
+        <p className="mt-3 text-center text-[11px] text-white/40">
+          La position est sauvegardée automatiquement — toute la famille reprendra ici.
+        </p>
+        <div
+          className="mx-auto mt-2 h-1 w-24 rounded-full"
+          style={{ background: accent, opacity: 0.6 }}
+        />
+      </motion.div>
+    </motion.div>
+  );
+}
+
+export function PlaylistsCard({
+  accent,
+  zoneSlug,
+  playlists,
+  members,
+  delay = 0,
+}: {
+  accent: string;
+  zoneSlug: string;
+  playlists: PlaylistData[];
+  members: FamilyMemberData[];
+  delay?: number;
+}) {
+  const [member, setMember] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [player, setPlayer] = useState<{ media: PlaylistMedia; startSec: number } | null>(null);
+  const [progressMap, setProgressMap] = useState<Record<string, number>>({});
+  const [recs, setRecs] = useState<RecommendationData[] | null>(null);
+  const [recsMode, setRecsMode] = useState<'tonight' | 'similar'>('tonight');
+  const [recsLoading, setRecsLoading] = useState(false);
+  const [addTarget, setAddTarget] = useState<string>(playlists[0]?.id ?? '');
+  const [toast, setToast] = useState<string | null>(null);
+  const [localVotes, setLocalVotes] = useState<PlaylistData['votes']>([]);
+  const [localPlays, setLocalPlays] = useState<Record<string, number>>({});
+
+  /* ── Identité du membre (localStorage) ── */
+  useEffect(() => {
+    try {
+      setMember(localStorage.getItem(MEMBER_KEY) || '');
+    } catch {
+      // localStorage indisponible
+    }
+  }, []);
+
+  const chooseMember = (name: string) => {
+    setMember(name);
+    try {
+      localStorage.setItem(MEMBER_KEY, name);
+    } catch {
+      // localStorage indisponible
+    }
+  };
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  const votes = [...playlists.flatMap((p) => p.votes), ...localVotes];
+
+  /* ── Reprise : charger les positions quand une playlist s'ouvre ── */
+  const loadProgress = async (pl: PlaylistData) => {
+    try {
+      const results = await Promise.all(
+        pl.items.map(async (it) => {
+          const res = await fetch(`/api/media/progress?mediaId=${it.media.id}`);
+          const json = await res.json();
+          return [it.media.id, json?.progress?.positionSec ?? 0] as const;
+        })
+      );
+      setProgressMap((prev) => ({ ...prev, ...Object.fromEntries(results) }));
+    } catch {
+      // positions indisponibles — lecture depuis le début
+    }
+  };
+
+  const openPlaylist = (pl: PlaylistData) => {
+    const next = openId === pl.id ? null : pl.id;
+    setOpenId(next);
+    if (next) loadProgress(pl);
+  };
+
+  const launchMedia = async (pl: PlaylistData, media: PlaylistMedia) => {
+    // Stats de lecture (best-effort)
+    fetch('/api/scan/actions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'playlist-play', playlistId: pl.id }),
+    })
+      .then((r) => (r.ok ? setLocalPlays((p) => ({ ...p, [pl.id]: (p[pl.id] ?? pl.plays) + 1 })) : null))
+      .catch(() => null);
+
+    const startSec = progressMap[media.id] ?? 0;
+    // Ne pas reprendre si le média est presque terminé
+    const resume = media.durationSec > 0 && startSec >= media.durationSec - 30 ? 0 : startSec;
+    setPlayer({ media, startSec: resume });
+  };
+
+  const vote = async (playlistId: string, mediaId: string, value: number) => {
+    if (!member) {
+      showToast('Choisissez votre nom pour voter');
+      return;
+    }
+    try {
+      const res = await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'playlist-vote',
+          playlistId,
+          mediaId,
+          memberName: member,
+          voteValue: value,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        // Retirer mon vote local précédent sur ce média puis appliquer la réponse
+        const filtered = localVotes.filter(
+          (v) => !(v.mediaId === mediaId && v.memberName === member)
+        );
+        setLocalVotes(json.vote ? [...filtered, json.vote] : filtered);
+      }
+    } catch {
+      showToast('Vote impossible — réessayez');
+    }
+  };
+
+  const fetchRecs = async (mode: 'tonight' | 'similar', similarTo?: string) => {
+    setRecsLoading(true);
+    setRecsMode(mode);
+    try {
+      const res = await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'playlist-recommend',
+          zoneSlug,
+          mode,
+          similarTo,
+        }),
+      });
+      const json = await res.json();
+      setRecs(json.success ? json.recommendations : []);
+    } catch {
+      setRecs([]);
+    } finally {
+      setRecsLoading(false);
+    }
+  };
+
+  const addToPlaylist = async (media: PlaylistMedia) => {
+    if (!addTarget) return;
+    if (!member) {
+      showToast('Choisissez votre nom pour ajouter');
+      return;
+    }
+    try {
+      const res = await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'playlist-add-item',
+          zoneSlug,
+          playlistId: addTarget,
+          mediaId: media.mediaId,
+          memberName: member,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        const pl = playlists.find((p) => p.id === addTarget);
+        showToast(`${media.title} ajouté à « ${pl?.name || 'playlist'} » — famille notifiée`);
+      } else {
+        showToast(json.error || 'Ajout impossible');
+      }
+    } catch {
+      showToast('Ajout impossible');
+    }
+  };
+
+  if (playlists.length === 0) {
+    return (
+      <Shell label="Mes Playlists" icon={Clapperboard} accent={accent} delay={delay}>
+        <p className="py-2 text-sm text-white/50">
+          Aucune playlist pour l'instant — créez-en une depuis le dashboard Maellis.
+        </p>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell label="Mes Playlists" icon={Clapperboard} accent={accent} delay={delay}>
+      {/* ── Qui es-tu ? (pour les votes famille) ── */}
+      {members.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[10px] uppercase tracking-wider text-white/40">Qui ?</span>
+          {members.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => chooseMember(m.name)}
+              className="rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all"
+              style={
+                member === m.name
+                  ? { borderColor: m.avatarColor, background: `${m.avatarColor}22`, color: m.avatarColor }
+                  : { borderColor: 'rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.55)' }
+              }
+              aria-pressed={member === m.name}
+            >
+              {m.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ── Liste des playlists ── */}
+      <div className="space-y-2">
+        {playlists.map((pl) => {
+          const badge = TYPE_BADGES[pl.type] || TYPE_BADGES.movie;
+          const total = pl.items.reduce((sum, it) => sum + (it.media.durationSec || 0), 0);
+          const isOpen = openId === pl.id;
+          const plays = localPlays[pl.id] ?? pl.plays;
+
+          return (
+            <div
+              key={pl.id}
+              className="rounded-2xl border border-white/[0.07] bg-white/[0.03] transition-colors"
+            >
+              {/* ── Ligne playlist ── */}
+              <div className="flex items-center gap-3 p-3">
+                {/* Bouton play corail avec glow */}
+                <button
+                  onClick={() => launchMedia(pl, pl.items[0]?.media)}
+                  disabled={pl.items.length === 0}
+                  aria-label={`Lancer ${pl.name}`}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 disabled:opacity-40"
+                  style={{
+                    background: 'rgba(255,122,89,0.18)',
+                    boxShadow: '0 0 18px rgba(255,122,89,0.35)',
+                    color: '#ff9a80',
+                  }}
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                </button>
+
+                <button
+                  onClick={() => openPlaylist(pl)}
+                  className="min-w-0 flex-1 text-left"
+                  aria-expanded={isOpen}
+                >
+                  <p className="truncate text-[16px] font-bold leading-tight text-white">{pl.name}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                      style={{ background: `${badge.color}22`, color: badge.color }}
+                    >
+                      {badge.label}
+                    </span>
+                    <span className="text-[11px] text-white/45">
+                      {pl.items.length} élément{pl.items.length > 1 ? 's' : ''} •{' '}
+                      {formatDuration(total)}
+                    </span>
+                    {plays > 0 && (
+                      <span className="text-[11px] text-white/35">
+                        • {plays} lecture{plays > 1 ? 's' : ''}
+                      </span>
+                    )}
+                    {pl.scheduleEnabled && pl.scheduleDay && pl.scheduleTime && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{ background: `${accent}1a`, color: accent }}
+                      >
+                        <Clock className="h-2.5 w-2.5" />
+                        {DAY_LABELS[pl.scheduleDay] || pl.scheduleDay} {pl.scheduleTime}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              </div>
+
+              {/* ── Bannière programmée maintenant ── */}
+              {isDueNow(pl) && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.97 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-xl px-3 py-2"
+                  style={{
+                    background: `${accent}1f`,
+                    border: `1px solid ${accent}55`,
+                    boxShadow: `0 0 16px ${accent}44`,
+                  }}
+                >
+                  <p className="text-[11px] font-bold" style={{ color: accent }}>
+                    Programmée maintenant — c'est l'heure !
+                  </p>
+                  <button
+                    onClick={() => launchMedia(pl, pl.items[0]?.media)}
+                    className="flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                    style={{ background: accent, color: '#07050f' }}
+                  >
+                    <Play className="h-3 w-3 fill-current" /> Lancer
+                  </button>
+                </motion.div>
+              )}
+
+              {/* ── Détail : éléments + votes ── */}
+              {isOpen && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  className="border-t border-white/[0.06] px-3 pb-3 pt-2"
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">
+                      Au programme
+                    </span>
+                    <button
+                      onClick={() => launchMedia(pl, pl.items[0]?.media)}
+                      className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-opacity hover:opacity-85"
+                      style={{ background: `${accent}22`, color: accent }}
+                    >
+                      <Play className="h-3 w-3 fill-current" /> Lancer maintenant
+                    </button>
+                  </div>
+                  <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                    {pl.items.map((it, idx) => {
+                      const pos = progressMap[it.media.id] ?? 0;
+                      const pct =
+                        it.media.durationSec > 0 && pos > 5
+                          ? Math.min(100, Math.round((pos / it.media.durationSec) * 100))
+                          : 0;
+                      const ups = votes.filter((v) => v.mediaId === it.media.id && v.value === 1).length;
+                      const downs = votes.filter((v) => v.mediaId === it.media.id && v.value === -1).length;
+                      const mine = votes.find(
+                        (v) => v.mediaId === it.media.id && v.memberName === member
+                      );
+                      return (
+                        <div
+                          key={it.id}
+                          className="flex items-center gap-2.5 rounded-xl bg-white/[0.03] p-2"
+                        >
+                          <span className="w-4 text-center text-[10px] text-white/35">{idx + 1}</span>
+                          { }
+                          <img
+                            src={
+                              it.media.posterUrl ||
+                              (it.media.youtubeId
+                                ? `https://i.ytimg.com/vi/${it.media.youtubeId}/hqdefault.jpg`
+                                : '')
+                            }
+                            alt={`Miniature ${it.media.title}`}
+                            loading="lazy"
+                            className="h-11 w-[72px] shrink-0 rounded-lg object-cover"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <button
+                              onClick={() => launchMedia(pl, it.media)}
+                              className="block w-full truncate text-left text-[13px] font-semibold text-white/90 hover:text-white"
+                              title={`Lire ${it.media.title}`}
+                            >
+                              {it.media.title}
+                            </button>
+                            <p className="text-[10px] text-white/40">
+                              {formatDuration(it.media.durationSec)}
+                              {it.media.year ? ` • ${it.media.year}` : ''}
+                              {it.addedByName ? ` • ajouté par ${it.addedByName}` : ''}
+                            </p>
+                            {pct > 0 && pct < 95 && (
+                              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{ width: `${pct}%`, background: accent }}
+                                />
+                              </div>
+                            )}
+                            {pct >= 95 && (
+                              <p className="mt-0.5 text-[10px]" style={{ color: accent }}>
+                                Vu en famille
+                              </p>
+                            )}
+                          </div>
+                          {/* Votes 👍 / 👎 */}
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              onClick={() => vote(pl.id, it.media.id, 1)}
+                              aria-label={`Voter pour ${it.media.title}`}
+                              className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[11px] font-bold transition-colors"
+                              style={
+                                mine?.value === 1
+                                  ? { background: 'rgba(52,211,153,0.18)', color: '#34d399' }
+                                  : { color: 'rgba(255,255,255,0.45)' }
+                              }
+                            >
+                              👍{ups > 0 ? ` ${ups}` : ''}
+                            </button>
+                            <button
+                              onClick={() => vote(pl.id, it.media.id, -1)}
+                              aria-label={`Ne pas voter pour ${it.media.title}`}
+                              className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[11px] font-bold transition-colors"
+                              style={
+                                mine?.value === -1
+                                  ? { background: 'rgba(251,113,133,0.18)', color: '#fb7185' }
+                                  : { color: 'rgba(255,255,255,0.45)' }
+                              }
+                            >
+                              👎{downs > 0 ? ` ${downs}` : ''}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <button
+                    onClick={() => fetchRecs('tonight')}
+                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 py-2 text-[12px] font-semibold text-white/70 transition-colors hover:bg-white/[0.05]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" style={{ color: accent }} />
+                    Maellis, quel film ce soir ?
+                  </button>
+                </motion.div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* ── Recommandations IA ── */}
+      {(recs !== null || recsLoading) && (
+        <div className="mt-3 rounded-2xl border border-white/[0.08] p-3" style={{ background: `${accent}0a` }}>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em]" style={{ color: accent }}>
+              {recsMode === 'similar' ? 'Sur le même style' : 'Suggestions Maellis'}
+            </p>
+            <button onClick={() => setRecs(null)} aria-label="Fermer les suggestions">
+              <X className="h-3.5 w-3.5 text-white/40" />
+            </button>
+          </div>
+          {recsLoading ? (
+            <p className="py-3 text-center text-xs text-white/50">Maellis réfléchit…</p>
+          ) : recs && recs.length > 0 ? (
+            <div className="space-y-2">
+              {recs.map((r) => (
+                <div key={r.mediaId} className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] p-2">
+                  { }
+                  <img
+                    src={r.posterUrl || ''}
+                    alt={`Miniature ${r.title}`}
+                    loading="lazy"
+                    className="h-12 w-[80px] shrink-0 rounded-lg object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-bold text-white">{r.title}</p>
+                    <p className="line-clamp-2 text-[10px] leading-snug text-white/55">{r.reason}</p>
+                    <p className="mt-0.5 text-[10px] text-white/35">
+                      {r.genre}
+                      {r.year ? ` • ${r.year}` : ''} • {formatDuration(r.durationSec)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col gap-1">
+                    <select
+                      value={addTarget}
+                      onChange={(e) => setAddTarget(e.target.value)}
+                      aria-label="Playlist cible"
+                      className="max-w-[110px] rounded-lg border border-white/10 bg-black/40 px-1.5 py-1 text-[10px] text-white/80 outline-none"
+                    >
+                      {playlists.map((p) => (
+                        <option key={p.id} value={p.id} className="bg-[#14101f]">
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => addToPlaylist(r)}
+                      className="flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold"
+                      style={{ background: `${accent}22`, color: accent }}
+                    >
+                      <Plus className="h-3 w-3" /> Ajouter
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <p className="text-center text-[10px] text-white/35">
+                Ajouter notifie toute la famille sur le Mur Familial
+              </p>
+            </div>
+          ) : (
+            <p className="py-3 text-center text-xs text-white/50">
+              Aucune suggestion — ajoutez des films à la bibliothèque
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* ── Toast ── */}
+      {toast && (
+        <motion.p
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mt-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-center text-[11px] font-medium text-white/85"
+        >
+          {toast}
+        </motion.p>
+      )}
+
+      {/* ── Player plein écran ── */}
+      {player && (
+        <PlaylistPlayer
+          accent={accent}
+          media={player.media}
+          startSec={player.startSec}
+          memberName={member}
+          onClose={() => setPlayer(null)}
+        />
+      )}
     </Shell>
   );
 }

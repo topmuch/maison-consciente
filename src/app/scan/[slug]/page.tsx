@@ -35,6 +35,7 @@ import {
   WeatherCard,
   WellnessCard,
   TimerCard,
+  PlaylistsCard,
   type FamilyMessage,
   type ShoppingListData,
   type PublicSecret,
@@ -43,6 +44,8 @@ import {
   type ContactData,
   type WeatherData,
   type MediaData,
+  type PlaylistData,
+  type FamilyMemberData,
 } from '@/components/scan/family-widgets';
 
 /* ═══════════════════════════════════════════════════════════════
@@ -113,6 +116,8 @@ interface ScanResult {
   recipes: RecipeData[];
   soundscapes: SoundscapeData[];
   emergencyContacts: ContactData[];
+  playlists: PlaylistData[];
+  familyMembers: FamilyMemberData[];
   weather: WeatherData;
   context: { hour: number; weekday: string };
 }
@@ -249,6 +254,17 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
         );
       case 'media':
         return <MediaCard key={key} accent={accent} media={d.media} delay={0.12 + i * 0.05} />;
+      case 'playlists':
+        return (
+          <PlaylistsCard
+            key={key}
+            accent={accent}
+            zoneSlug={zoneSlug}
+            playlists={d.playlists || []}
+            members={d.familyMembers || []}
+            delay={0.12 + i * 0.05}
+          />
+        );
       case 'sos':
         return (
           <SosCard key={key} accent={accent} contacts={d.emergencyContacts} delay={0.12 + i * 0.05} />

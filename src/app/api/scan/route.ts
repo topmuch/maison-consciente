@@ -39,7 +39,7 @@ function defaultWidgetsForZone(zoneName: string): string[] {
   if (n.includes("chambre") || n.includes("bedroom"))
     return ["ambiance", "media", "wellness", "weather", "messages", "sos"];
   if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
-    return ["weather", "messages", "courses", "vault", "ambiance", "media", "wellness", "sos"];
+    return ["weather", "messages", "courses", "vault", "ambiance", "media", "playlists", "wellness", "sos"];
   if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
     return ["vault", "weather", "messages", "courses", "sos"];
   if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
@@ -272,6 +272,49 @@ export async function POST(request: NextRequest) {
         .catch(() => []),
     ]);
 
+    /* ── Playlists (si les widgets incluent "playlists") — items + votes + reprise ── */
+    let playlists: unknown[] = [];
+    if (widgets.includes("playlists")) {
+      playlists = await db.playlist
+        .findMany({
+          where: { householdId },
+          orderBy: { createdAt: "desc" },
+          take: 12,
+          select: {
+            id: true,
+            name: true,
+            type: true,
+            scheduleEnabled: true,
+            scheduleDay: true,
+            scheduleTime: true,
+            recurring: true,
+            plays: true,
+            lastPlayedAt: true,
+            items: {
+              orderBy: { position: "asc" },
+              select: {
+                id: true,
+                addedByName: true,
+                media: {
+                  select: {
+                    id: true,
+                    title: true,
+                    type: true,
+                    youtubeId: true,
+                    posterUrl: true,
+                    durationSec: true,
+                    genre: true,
+                    year: true,
+                  },
+                },
+              },
+            },
+            votes: { select: { mediaId: true, memberName: true, value: true } },
+          },
+        })
+        .catch(() => []);
+    }
+
     // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
     const interaction = await db.interaction.create({
       data: {
@@ -312,6 +355,16 @@ export async function POST(request: NextRequest) {
       recipes,
       soundscapes,
       emergencyContacts,
+      playlists,
+      // Membres de la famille (identification pour votes / playlists)
+      familyMembers: await db.familyMember
+        .findMany({
+          where: { householdId, isActive: true },
+          orderBy: { createdAt: "asc" },
+          take: 10,
+          select: { id: true, name: true, role: true, avatarColor: true },
+        })
+        .catch(() => []),
       // Météo temps réel
       weather,
       // Contexte de l'interaction

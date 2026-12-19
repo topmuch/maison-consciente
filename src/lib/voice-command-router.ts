@@ -13,6 +13,8 @@ export type VoiceIntent =
   | 'recipe_search' | 'recipe_random' | 'recipe_ingredients' | 'recipe_step_next' | 'recipe_step_prev'
   // Maison
   | 'timer' | 'alarm' | 'calculate' | 'whatsapp' | 'navigate'
+  // Divertissement — Playlists
+  | 'playlist_launch' | 'movie_recommend' | 'playlist_add'
   // Notifications
   | 'reminder_set' | 'reminder_list'
   // Préférences / Apprentissage
@@ -59,6 +61,40 @@ const COMMAND_PATTERNS: CommandPattern[] = [
       /\b(actualités|actualite|nouvelles|journal|info|titres|headlines)\b/i,
       /\b(quoi de neuf|dernières nouvelles|que se passe)\b/i,
     ],
+  },
+
+  // ═══ DIVERTISSEMENT — PLAYLISTS ═══
+  {
+    intent: 'playlist_launch',
+    patterns: [
+      /\b(?:lance|mets|met|démarre|demarre|joue|lance la lecture de)\s+(?:la\s+)?playlist\s+(.+)/i,
+      /\b(?:on\s+)?regarde\s+la\s+playlist\s+(.+)/i,
+    ],
+    extractEntities: (text) => {
+      const m = text.match(/playlist\s+(.+)/i);
+      return { playlistName: m ? m[1].trim() : '' };
+    },
+  },
+  {
+    intent: 'movie_recommend',
+    patterns: [
+      /\bquel\s+film\s+(?:ce\s+soir|on\s+regarde|regarder)\b/i,
+      /\b(?:recommande|propose|suggère|suggere)\s+(?:[-–]moi\s+)?(?:un\s+)?film/i,
+      /\bquel\s+film\s+ce\s+soir\s*\?/i,
+      /\bon\s+regarde\s+quoi\s+ce\s+soir/i,
+    ],
+  },
+  {
+    intent: 'playlist_add',
+    patterns: [
+      /\b(?:ajoute|ajouter)\s+(.+?)\s+(?:à|a|dans)\s+(?:ma|la|cette)\s+playlist\s+(.+)/i,
+    ],
+    extractEntities: (text) => {
+      const m = text.match(/(?:ajoute|ajouter)\s+(.+?)\s+(?:à|a|dans)\s+(?:ma|la|cette)\s+playlist\s+(.+)/i);
+      return m
+        ? { mediaTitle: m[1].trim().replace(/^['"]|['"]$/g, ''), playlistName: m[2].trim() }
+        : {};
+    },
   },
 
   // ═══ SPORT ═══
@@ -357,6 +393,7 @@ export function getSupportedCommands(): { category: string; commands: string[] }
     { category: '📝 Informations', commands: ['"Météo"', '"Actualités"', '"Sport"', '"Horoscope"', '"Blague"', '"Citation"', '"Savais-tu"'] },
     { category: '🍳 Cuisine', commands: ['"Recette [plat]"', '"Recette aléatoire"', '"Ingrédients"', '"Étape suivante"'] },
     { category: '🏠 Maison', commands: ['"Minuteur 5 minutes"', '"Calcule 15 + 27"', '"Contacter propriétaire"', '"Itinéraire [lieu]"'] },
+    { category: '🎬 Divertissement', commands: ['"Lance la playlist Soirée Famille"', '"Quel film ce soir ?"', '"Ajoute Interstellar à la playlist Soirée Famille"'] },
     { category: '🧠 Apprentissage', commands: ['"J\'aime le jazz"', '"Je suis Scorpion"', '"Je suis végétarien"'] },
     { category: '⚙️ Système', commands: ['"Comment tu t\'appelles"', '"Mode silencieux"', '"Aide"'] },
     { category: '🎯 Activités', commands: ['"Activités"', "Que faire ?", "C'est cher ?", '"Horaires"', '"Comment y aller ?"'] },

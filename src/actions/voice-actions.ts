@@ -14,6 +14,7 @@
 
 import { prisma } from '@/lib/db';
 import { getAuthUser } from '@/lib/server-auth';
+import { recommendForHousehold } from '@/lib/playlist-recommend';
 import {
   parseVoiceCommand,
   stripWakeWord,
@@ -110,6 +111,169 @@ export async function executeVoiceCommand(
 }
 
 /* ═══ HELPERS ═══ */
+
+/* ── Playlist : "Maellis, lance la playlist Soirée Famille" ── */
+async function handlePlaylistLaunch(
+  householdId: string,
+  playlistName: string
+): Promise<VoiceActionResponse> {
+  if (!playlistName) {
+    return {
+      message: 'Quelle playlist voulez-vous lancer ?',
+      actionType: 'playlist_launch_error',
+    };
+  }
+  try {
+    const name = playlistName.trim().replace(/[?.!]+$/, '');
+    const playlists = await prisma.playlist.findMany({
+      where: { householdId },
+      include: { items: { orderBy: { position: 'asc' }, take: 1, select: { media: { select: { title: true } } } } },
+    });
+    const pl = playlists.find((p) => p.name.toLowerCase().includes(name.toLowerCase()));
+    if (!pl) {
+      const names = playlists.map((p) => p.name).slice(0, 4).join(', ');
+      return {
+        message: names
+          ? `Je ne trouve pas la playlist ${name}. Vos playlists sont : ${names}.`
+          : `Il n'y a pas encore de playlist dans le foyer.`,
+        actionType: 'playlist_launch_error',
+      };
+    }
+    await prisma.playlist.update({
+      where: { id: pl.id },
+      data: { plays: { increment: 1 }, lastPlayedAt: new Date() },
+    });
+    const first = pl.items[0]?.media?.title;
+    return {
+      message: `C'est parti pour ${pl.name} !${first ? ` On commence avec ${first}.` : ''} Scannez le QR du Salon pour l'afficher sur grand écran.`,
+      actionType: 'playlist_launched',
+      data: { playlistId: pl.id, name: pl.name },
+    };
+  } catch {
+    return {
+      message: "Je n'ai pas réussi à lancer la playlist, réessayez.",
+      actionType: 'playlist_launch_error',
+    };
+  }
+}
+
+/* ── Recommandations : "Maellis, quel film ce soir ?" ── */
+async function handleMovieRecommend(householdId: string): Promise<VoiceActionResponse> {
+  try {
+    const { recommendations, engine } = await recommendForHousehold({
+      householdId,
+      mode: 'tonight',
+      limit: 3,
+    });
+    if (recommendations.length === 0) {
+      return {
+        message: "Votre bibliothèque est vide. Ajoutez des films depuis le dashboard Playlists !",
+        actionType: 'recommendations_empty',
+      };
+    }
+    const listed = recommendations
+      .map((r, i) => `${i + 1}. ${r.title}${r.genre ? `, ${r.genre.toLowerCase()}` : ''}`)
+      .join('. ');
+    return {
+      message: `Ce soir je propose : ${listed}. Dites-moi lequel vous tente, ou lancez une playlist !`,
+      actionType: 'recommendations',
+      data: { recommendations, engine },
+    };
+  } catch {
+    return {
+      message: "Je n'ai pas trouvé de suggestion pour le moment, réessayez plus tard.",
+      actionType: 'recommendations_error',
+    };
+  }
+}
+
+/* ── Ajout : "Maellis, ajoute Interstellar à la playlist Soirée Famille" ── */
+async function handlePlaylistAdd(
+  householdId: string,
+  mediaTitle: string,
+  playlistName: string
+): Promise<VoiceActionResponse> {
+  if (!mediaTitle || !playlistName) {
+    return {
+      message: "Dites par exemple : ajoute Interstellar à la playlist Soirée Famille.",
+      actionType: 'playlist_add_error',
+    };
+  }
+  try {
+    const playlists = await prisma.playlist.findMany({
+      where: { householdId },
+      select: { id: true, name: true },
+    });
+    const pl = playlists.find((p) => p.name.toLowerCase().includes(playlistName.toLowerCase()));
+    if (!pl) {
+      const names = playlists.map((p) => p.name).slice(0, 4).join(', ');
+      return {
+        message: names
+          ? `Je ne connais pas la playlist ${playlistName}. Vos playlists : ${names}.`
+          : "Il n'y a pas encore de playlist dans le foyer.",
+        actionType: 'playlist_add_error',
+      };
+    }
+
+    const media = await prisma.mediaAsset.findFirst({
+      where: {
+        householdId,
+        title: { contains: mediaTitle.trim() },
+      },
+      select: { id: true, title: true },
+    });
+    if (!media) {
+      return {
+        message: `${mediaTitle} n'est pas dans la bibliothèque. Ajoutez-le d'abord depuis le dashboard.`,
+        actionType: 'playlist_add_error',
+      };
+    }
+
+    const dup = await prisma.playlistItem.findFirst({
+      where: { playlistId: pl.id, mediaId: media.id },
+      select: { id: true },
+    });
+    if (dup) {
+      return {
+        message: `${media.title} est déjà dans ${pl.name}.`,
+        actionType: 'playlist_add_error',
+      };
+    }
+
+    const last = await prisma.playlistItem.findFirst({
+      where: { playlistId: pl.id },
+      orderBy: { position: 'desc' },
+      select: { position: true },
+    });
+    await prisma.playlistItem.create({
+      data: {
+        playlistId: pl.id,
+        mediaId: media.id,
+        position: (last?.position ?? -1) + 1,
+        addedByName: 'Maellis',
+      },
+    });
+    await prisma.message.create({
+      data: {
+        householdId,
+        senderId: null,
+        zoneId: null,
+        content: `Maellis a ajouté « ${media.title} » à la playlist ${pl.name}`,
+        type: 'note',
+      },
+    });
+    return {
+      message: `C'est fait ! ${media.title} a été ajouté à ${pl.name}. La famille est notifiée sur le Mur Familial.`,
+      actionType: 'playlist_added',
+      data: { playlistId: pl.id, mediaId: media.id },
+    };
+  } catch {
+    return {
+      message: "Je n'ai pas réussi à ajouter le film, réessayez.",
+      actionType: 'playlist_add_error',
+    };
+  }
+}
 
 function randomPick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -208,6 +372,16 @@ export async function processVoiceCommand(
       return handleRecipeStep(householdId, 'prev');
     case 'timer':
       return handleTimer(command.entities.seconds);
+    case 'playlist_launch':
+      return handlePlaylistLaunch(householdId, command.entities.playlistName || '');
+    case 'movie_recommend':
+      return handleMovieRecommend(householdId);
+    case 'playlist_add':
+      return handlePlaylistAdd(
+        householdId,
+        command.entities.mediaTitle || '',
+        command.entities.playlistName || ''
+      );
     case 'calculate':
       return handleCalculate(command.entities.expression);
     case 'whatsapp':

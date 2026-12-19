@@ -37,6 +37,7 @@ import {
   Plug,
   ClipboardCheck,
   ArrowLeft,
+  Clapperboard,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -103,6 +104,7 @@ const NAV_MODULES: NavEntry[] = [
   { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard?view=messages', view: 'messages' },
   { icon: BookOpen, label: 'Recettes', href: '/dashboard?view=recipes', view: 'recipes' },
   { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard?view=smart-shop', view: 'smart-shop' },
+  { icon: Clapperboard, label: 'Playlists & Films', href: '/dashboard/playlists' },
   { icon: Clock, label: 'Historique', href: '/dashboard?view=interactions', view: 'interactions' },
   { icon: Tablet, label: 'Tablette', href: '/dashboard?view=display', view: 'display' },
 ];
@@ -259,6 +261,7 @@ function getBreadcrumbLabel(pathname: string, currentView?: string): string {
   if (pathname.startsWith('/dashboard/widgets')) return 'Widgets';
   if (pathname.startsWith('/dashboard/settings')) return 'Paramètres';
   if (pathname.startsWith('/dashboard/family')) return 'Famille';
+  if (pathname.startsWith('/dashboard/playlists')) return 'Playlists & Films';
   if (pathname.startsWith('/dashboard/admin')) return 'Superadmin';
   if (pathname === '/dashboard' && currentView && VIEW_LABELS[currentView]) {
     return VIEW_LABELS[currentView];
