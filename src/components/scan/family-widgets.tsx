@@ -48,6 +48,7 @@ import {
   Clock,
   X,
   Images,
+  UtensilsCrossed,
 } from 'lucide-react';
 
 /* ── Types partagés avec l'API /api/scan ── */
@@ -133,6 +134,119 @@ export interface MediaLibraryItem {
   name: string;
   mimeType: string;
   createdAt: string;
+  /** URL inline PUBLIC (/api/media?id=…) — utilisée par le Mode TV */
+  url?: string;
+}
+
+/* ── Menu de la semaine (module maison → QR Cuisine) ── */
+export interface MenuDay {
+  date: string;
+  label: string;
+  midi: string;
+  soir: string;
+  today: boolean;
+}
+
+export interface HouseholdMenu {
+  today: { midi: string; soir: string } | null;
+  week: MenuDay[];
+}
+
+/**
+ * Carte Menu du jour — renseignée par l'admin dans le dashboard
+ * (module maison). Grand format lisible depuis la cuisine (TV).
+ * `showWeek=false` → seulement le menu du jour (accueil).
+ */
+export function MenuCard({
+  accent,
+  menu,
+  delay = 0,
+  showWeek = true,
+}: {
+  accent: string;
+  menu: HouseholdMenu | null | undefined;
+  delay?: number;
+  showWeek?: boolean;
+}) {
+  if (!menu) return null;
+  const hasToday = Boolean(menu.today?.midi || menu.today?.soir);
+  const weekFilled = (menu.week ?? []).filter((d) => d.midi || d.soir);
+  if (!hasToday && weekFilled.length === 0) return null;
+
+  const block = (emoji: string, label: string, value: string) => (
+    <div className="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-white/45">
+        {emoji} {label}
+      </p>
+      <p className="text-[17px] font-bold leading-snug text-white min-[1400px]:text-xl">
+        {value || <span className="text-white/35">Non défini</span>}
+      </p>
+    </div>
+  );
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, duration: 0.45 }}
+      className="mb-4 rounded-3xl border p-5 backdrop-blur-xl"
+      style={{ borderColor: `${accent}3a`, background: `${accent}12` }}
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+          <UtensilsCrossed className="h-3.5 w-3.5" />
+          Menu du jour
+        </p>
+        <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold" style={{ background: `${accent}22`, color: accent }}>
+          {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
+        </span>
+      </div>
+
+      {menu.today ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {block("☀️", "Midi", menu.today.midi)}
+          {block("🌙", "Soir", menu.today.soir)}
+        </div>
+      ) : weekFilled.length > 0 ? (
+        <p className="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm text-white/60">
+          Menu du jour non renseigné — consultez la semaine ci-dessous.
+        </p>
+      ) : null}
+
+      {showWeek && weekFilled.length > 0 && (
+        <div className="mt-4 border-t border-white/10 pt-3">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-white/45">
+            La semaine
+          </p>
+          <ul className="space-y-1.5">
+            {(menu.week ?? []).map((d) => {
+              const filled = d.midi || d.soir;
+              if (!filled) return null;
+              return (
+                <li
+                  key={d.date}
+                  className="flex items-baseline gap-3 rounded-xl px-3 py-2 text-sm"
+                  style={d.today ? { background: `${accent}18` } : undefined}
+                >
+                  <span
+                    className="w-28 shrink-0 font-semibold"
+                    style={{ color: d.today ? accent : "rgba(255,255,255,0.65)" }}
+                  >
+                    {d.today ? "Aujourd'hui" : d.label}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-white/85">
+                    {d.midi ? `☀️ ${d.midi}` : "☀️ —"}
+                    <span className="mx-1.5 text-white/25">·</span>
+                    {d.soir ? `🌙 ${d.soir}` : "🌙 —"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </motion.section>
+  );
 }
 
 /* ── WiFi de la maison (module Coffre-fort public, type « wifi ») ── */

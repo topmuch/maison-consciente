@@ -54,6 +54,8 @@ import {
   WellnessCard,
   TimerCard,
   WifiCard,
+  MenuCard,
+  type HouseholdMenu,
   type FamilyMessage,
   type ShoppingListData,
   type PublicSecret,
@@ -226,6 +228,7 @@ interface ScanResult {
   shoppingList: ShoppingListData | null;
   publicSecrets: PublicSecret[];
   recipes: RecipeData[];
+  menu: HouseholdMenu;
   soundscapes: SoundscapeData[];
   emergencyContacts: ContactData[];
   weather: WeatherData;
@@ -667,7 +670,17 @@ export function ScanPortalView({ slug }: { slug: string }) {
             const homeCount = family.filter((f) => f.status === 'home' || f.status === 'en_route').length;
             const photos = (d.mediaLibrary ?? []).filter((m) => m?.mimeType?.startsWith('image/'));
             const isEntrance = /entr[ée]|hall|couloir/i.test(d.zone.name);
+            const isKitchen = /cuisine|kitchen/i.test(d.zone.name);
             const wifiSecret = (d.publicSecrets ?? []).find((s) => s.type === 'wifi');
+            // Vidéos du foyer (bibliothèque) jouables par le Mode TV (fichier inline public)
+            const tvMediaVideos = (d.mediaLibrary ?? [])
+              .filter((m) => m?.mimeType?.startsWith('video/'))
+              .map((m) => ({
+                id: `media-${m.id}`,
+                title: m.name,
+                youtubeId: null as string | null,
+                mediaUrl: m.url ?? null,
+              }));
             const hasYouTube =
               d.youtube && (d.youtube.video.length > 0 || d.youtube.music.length > 0);
             const radioCount = d.radio?.length ?? 0;
@@ -884,6 +897,9 @@ export function ScanPortalView({ slug }: { slug: string }) {
                             </div>
                           )}
 
+                          {/* ═══ Menu du jour (Cuisine) — module maison ═══ */}
+                          {isKitchen && <MenuCard accent={accent} menu={d.menu} delay={0.08} showWeek={false} />}
+
                           {/* À la une (héros multimédia réel) */}
                           {heroItem && (
                             <motion.section
@@ -940,8 +956,8 @@ export function ScanPortalView({ slug }: { slug: string }) {
                             </div>
                           )}
 
-                          {/* Diffuser sur TV (Cast + Mode TV Samsung) */}
-                          {(d.youtube?.video?.length ?? 0) > 0 && (
+                          {/* Diffuser sur TV (Mode TV Samsung : YouTube + médias du foyer) */}
+                          {((d.youtube?.video?.length ?? 0) > 0 || tvMediaVideos.length > 0) && (
                             <motion.button
                               initial={{ opacity: 0, y: 14 }}
                               animate={{ opacity: 1, y: 0 }}
@@ -1011,8 +1027,7 @@ export function ScanPortalView({ slug }: { slug: string }) {
                               className="mb-4 flex w-full items-center justify-center gap-2 rounded-3xl border border-white/10 bg-white/[0.07] p-4 text-sm font-bold text-white backdrop-blur-xl transition-colors hover:bg-white/[0.12]"
                             >
                               <Tv2 className="h-4 w-4" style={{ color: accent }} />
-                              Diffuser sur TV
-                            </motion.button>
+                              Diffuser sur TV                            </motion.button>
                           )}
                           <RadioCard accent={accent} stations={d.radio ?? []} delay={0.16} />
                           {(d.widgets || []).includes('media') && !hasYouTube && renderWidget('media', 1)}
@@ -1044,6 +1059,8 @@ export function ScanPortalView({ slug }: { slug: string }) {
                           exit={{ opacity: 0, y: -8 }}
                           transition={{ duration: 0.35 }}
                         >
+                          {/* Menu de la semaine (module maison) puis recettes */}
+                          <MenuCard accent={accent} menu={d.menu} delay={0.08} showWeek />
                           <RecipesCard accent={accent} recipes={d.recipes} delay={0.1} />
                           {(d.widgets || []).includes('timers') && renderWidget('timers', 1)}
                         </motion.div>
@@ -1287,15 +1304,19 @@ export function ScanPortalView({ slug }: { slug: string }) {
                   open={tvModal}
                   onClose={() => setTvModal(false)}
                   videos={[
-                    ...(d.youtube?.video ?? []),
-                    ...(d.youtube?.music ?? []),
-                  ].flatMap((cat) =>
-                    (cat.items ?? []).map((it) => ({
-                      id: it.id,
-                      title: it.title,
-                      youtubeId: it.youtubeId,
-                    }))
-                  )}
+                    ...[
+                      ...(d.youtube?.video ?? []),
+                      ...(d.youtube?.music ?? []),
+                    ].flatMap((cat) =>
+                      (cat.items ?? []).map((it) => ({
+                        id: it.id,
+                        title: it.title,
+                        youtubeId: it.youtubeId,
+                        mediaUrl: null as string | null,
+                      }))
+                    ),
+                    ...tvMediaVideos,
+                  ]}
                 />
               </motion.div>
             );

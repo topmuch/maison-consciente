@@ -143,6 +143,8 @@ export async function POST(request: NextRequest) {
             horoscopeSign: true,
             coordinates: true,
             displayConfig: true,
+            settings: true,
+            timezone: true,
           },
         },
       },
@@ -227,6 +229,55 @@ export async function POST(request: NextRequest) {
     );
     const lat = resolved.lat;
     const lon = resolved.lon;
+
+    /* ── Menu de la semaine (module maison — demandé par le foyer) ──
+       L'admin saisit midi/soir pour 7 jours dans le dashboard ; la
+       carte Menu s'affiche dans le QR Cuisine (accueil + recettes). */
+    const hhSettings = parseJson<Record<string, Record<string, { midi?: string; soir?: string }>>>(
+      (zone.household.settings as string) || "{}",
+      {},
+    );
+    const menuByDay = hhSettings.menu ?? {};
+    const menuTz = zone.household.timezone || "Europe/Paris";
+    const isoFmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: menuTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const labelFmt = new Intl.DateTimeFormat("fr-FR", {
+      timeZone: menuTz,
+      weekday: "long",
+      day: "numeric",
+      month: "short",
+    });
+    const menuTodayIso = isoFmt.format(now);
+    const menuWeek: Array<{
+      date: string;
+      label: string;
+      midi: string;
+      soir: string;
+      today: boolean;
+    }> = [];
+    for (let i = 0; i < 7; i++) {
+      const day = new Date(now.getTime() + i * 86400000);
+      const iso = isoFmt.format(day);
+      const entry = menuByDay[iso] ?? {};
+      menuWeek.push({
+        date: iso,
+        label: labelFmt.format(day),
+        midi: entry.midi ?? "",
+        soir: entry.soir ?? "",
+        today: i === 0,
+      });
+    }
+    const menuTodayEntry = menuByDay[menuTodayIso] ?? null;
+    const menu = {
+      today: menuTodayEntry
+        ? { midi: menuTodayEntry.midi ?? "", soir: menuTodayEntry.soir ?? "" }
+        : null,
+      week: menuWeek,
+    };
 
     /* ── Contenu famille (portail familial, pas invité) ── */
     const [
@@ -727,12 +778,20 @@ export async function POST(request: NextRequest) {
       shoppingList: activeList,
       publicSecrets,
       recipes,
+      // Menu de la semaine (module maison → QR Cuisine)
+      menu,
       soundscapes,
       emergencyContacts,
       // Flux RSS du foyer (widget News)
       news,
-      // Bibliothèque multimédia (widget Medialib)
-      mediaLibrary,
+      // Bibliothèque multimédia (widget Medialib) — URL inline PUBLIC pour le cast TV
+      mediaLibrary: (mediaLibrary ?? []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        mimeType: m.mimeType,
+        createdAt: m.createdAt,
+        url: `/api/media?id=${m.id}`,
+      })),
       // Météo temps réel
       weather,
       // Famille à la maison (statuts de présence réels)
