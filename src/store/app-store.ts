@@ -5,6 +5,8 @@ export type AppView =
   | 'onboarding'
   | 'zones'
   | 'zone-detail'
+  | 'zone-edit'
+  | 'maison'
   | 'scan'
   | 'interactions'
   | 'messages'

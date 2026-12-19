@@ -34,6 +34,16 @@ const ZoneDetail = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const ZoneEdit = dynamic(
+  () => import('@/components/zones/zone-edit').then(m => ({ default: m.ZoneEdit })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const MaisonModules = dynamic(
+  () => import('@/components/maison/maison-modules').then(m => ({ default: m.MaisonModules })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const SettingsPage = dynamic(
   () => import('@/components/settings/settings-page').then(m => ({ default: m.SettingsPage })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -262,6 +272,12 @@ export function ViewRouter() {
 
     case 'wizard':
       return <GuidedConfig />;
+
+    case 'zone-edit':
+      return <ZoneEdit />;
+
+    case 'maison':
+      return <MaisonModules />;
 
     default:
       return <Dashboard />;

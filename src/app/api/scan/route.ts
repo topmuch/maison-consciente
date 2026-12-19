@@ -101,7 +101,9 @@ function defaultWidgetsForZone(zoneName: string): string[] {
   if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
     return ["weather", "news", "messages", "courses", "vault", "ambiance", "media", "medialib", "wellness", "sos"];
   if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
-    return ["vault", "weather", "news", "messages", "courses", "sos"];
+    // Entrée : accueil des invités — PAS de courses ici (choix foyer) ;
+    // WiFi (coffre-fort public), infos et météo seulement.
+    return ["vault", "weather", "news", "messages", "sos"];
   if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
     return ["weather", "ambiance", "wellness", "timers", "sos"];
   if (n.includes("bureau") || n.includes("office"))

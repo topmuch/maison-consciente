@@ -108,6 +108,7 @@ const NAV_MAIN: NavEntry[] = [
 
 const NAV_MODULES: NavEntry[] = [
   { icon: MapPin, label: 'Zones & QR', href: '/dashboard?view=zones', view: 'zones' },
+  { icon: Home, label: 'Module maison', href: '/dashboard?view=maison', view: 'maison' },
   { icon: Youtube, label: 'YouTube', href: '/dashboard?view=youtube', view: 'youtube' },
   { icon: Radio, label: 'Radio', href: '/dashboard?view=radio', view: 'radio' },
   { icon: Newspaper, label: 'Infos', href: '/dashboard?view=infos', view: 'infos' },
@@ -285,6 +286,8 @@ function getBreadcrumbLabel(pathname: string, currentView?: string): string {
 const VIEW_LABELS: Record<string, string> = {
   zones: 'Zones & QR',
   'zone-detail': 'Zones & QR',
+  'zone-edit': 'Zones & QR — modifier une zone',
+  maison: 'Module maison',
   youtube: 'YouTube',
   radio: 'Radio',
   infos: 'Infos & Actualités',

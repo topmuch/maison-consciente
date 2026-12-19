@@ -281,15 +281,9 @@ function QRCodeDialog({
    ZONE MANAGER COMPONENT
    ═══════════════════════════════════════════════════════════════ */
 
-/* ═══ MAISON QR DIALOG — QR hub de navigation par zones ═══ */
+/* ═══ ONGLET QR MAISON — QR hub de navigation par zones (page dédiée) ═══ */
 
-function MaisonQRDialog({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+function MaisonQrPanel() {
   const [loading, setLoading] = useState(false);
   const [maisonUrl, setMaisonUrl] = useState<string | null>(null);
   const [householdName, setHouseholdName] = useState('');
@@ -318,10 +312,8 @@ function MaisonQRDialog({
   }, []);
 
   useEffect(() => {
-    if (open) {
-      loadMaison();
-    }
-  }, [open, loadMaison]);
+    loadMaison();
+  }, [loadMaison]);
 
   const handleDownload = () => {
     if (!maisonUrl) return;
@@ -349,116 +341,129 @@ function MaisonQRDialog({
     img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
   };
 
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="glass rounded-2xl inner-glow border-white/[0.06] p-12 text-center">
+        <p className="text-sm text-[#f87171]">{error}</p>
+        <Button variant="ghost" onClick={loadMaison} className="mt-4 text-[var(--accent-primary)]">
+          Réessayer
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-sm glass-strong rounded-2xl border-white/[0.08] p-6">
-        <DialogHeader>
-          <DialogTitle className="font-serif text-lg text-[#e2e8f0] flex items-center gap-2">
-            <Home className="w-5 h-5 text-[var(--accent-primary)]" />
-            QR Code Maison
-          </DialogTitle>
-          <DialogDescription className="text-[#64748b]">
-            Un seul QR pour naviguer dans toutes les zones — idéal sur un chevalet de table
-          </DialogDescription>
-        </DialogHeader>
-
-        {loading ? (
-          <div className="flex items-center justify-center py-10">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
-          </div>
-        ) : error ? (
-          <div className="py-8 text-center">
-            <p className="text-sm text-[#f87171]">{error}</p>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-4 py-4">
-            <motion.div
-              initial={{ scale: 0.85, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-              className="relative p-4 rounded-2xl bg-white shadow-lg shadow-black/20"
-            >
-              {maisonUrl && (
-                <QRCode
-                  id="qr-maison-hub"
-                  value={maisonUrl}
-                  size={180}
-                  bgColor="#ffffff"
-                  fgColor="#04201c"
-                  level="H"
-                />
-              )}
-            </motion.div>
-
-            <div className="w-full rounded-xl bg-[var(--accent-primary)]/[0.07] border border-[var(--accent-primary)]/20 p-3.5">
-              <p className="text-xs text-[var(--accent-primary)] font-medium mb-1 flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5" />
-                Comment ça marche
-              </p>
-              <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-                Au scan, vos invités voient la liste de toutes les zones de{' '}
-                <span className="text-[#e2e8f0]">{householdName || 'votre maison'}</span>{' '}
-                ({zoneCount} zone{zoneCount > 1 ? 's' : ''}) et peuvent naviguer zone par zone.
-                Imprimez-le et posez-le sur un chevalet à l&apos;entrée.
-              </p>
-            </div>
-
-            <div className="w-full px-1">
-              <p className="text-[10px] text-[#475569] uppercase tracking-wider font-medium mb-1.5">
-                URL du hub maison
-              </p>
-              <div className="flex items-center gap-2 p-2.5 rounded-lg glass border-white/[0.06]">
-                <code className="text-xs text-[#94a3b8] flex-1 truncate font-mono">
-                  {maisonUrl}
-                </code>
-                <motion.button
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() => {
-                    if (maisonUrl) {
-                      navigator.clipboard.writeText(maisonUrl);
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 2000);
-                    }
-                  }}
-                  className="shrink-0 p-1.5 rounded-md hover:bg-white/[0.06] transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
-                  title="Copier l'URL"
-                  aria-label="Copier l'URL du hub"
-                >
-                  {copied ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#34d399]" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5 text-[#64748b]" />
-                  )}
-                </motion.button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <DialogFooter className="gap-2">
-          <Button
-            variant="ghost"
-            onClick={onClose}
-            className="text-[#64748b] hover:text-[#e2e8f0] hover:bg-white/[0.04] transition-all"
+    <div className="grid md:grid-cols-2 gap-6 items-start">
+      {/* QR */}
+      <Card className="glass rounded-2xl inner-glow border-white/[0.06]">
+        <CardContent className="p-6 flex flex-col items-center gap-4">
+          <motion.div
+            initial={{ scale: 0.85, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 200, damping: 20 }}
+            className="relative p-4 rounded-2xl bg-white shadow-lg shadow-black/20"
           >
-            Fermer
-          </Button>
+            {maisonUrl && (
+              <QRCode
+                id="qr-maison-hub"
+                value={maisonUrl}
+                size={200}
+                bgColor="#ffffff"
+                fgColor="#04201c"
+                level="H"
+              />
+            )}
+          </motion.div>
+          <div className="w-full">
+            <p className="text-[10px] text-[#475569] uppercase tracking-wider font-medium mb-1.5">
+              URL du hub maison
+            </p>
+            <div className="flex items-center gap-2 p-2.5 rounded-lg glass border-white/[0.06]">
+              <code className="text-xs text-[#94a3b8] flex-1 truncate font-mono">
+                {maisonUrl}
+              </code>
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={() => {
+                  if (maisonUrl) {
+                    navigator.clipboard.writeText(maisonUrl);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  }
+                }}
+                className="shrink-0 p-1.5 rounded-md hover:bg-white/[0.06] transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                title="Copier l'URL"
+                aria-label="Copier l'URL du hub"
+              >
+                {copied ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#34d399]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-[#64748b]" />
+                )}
+              </motion.button>
+            </div>
+          </div>
           <Button
             onClick={handleDownload}
-            disabled={!maisonUrl || loading}
-            className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all disabled:opacity-50"
+            disabled={!maisonUrl}
+            className="w-full bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] transition-all disabled:opacity-50"
           >
             <Download className="w-4 h-4 mr-2" />
             Télécharger PNG
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </CardContent>
+      </Card>
+
+      {/* Explication */}
+      <div className="space-y-4">
+        <Card className="glass rounded-2xl inner-glow border-white/[0.06] p-5">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-11 h-11 rounded-xl bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/30 flex items-center justify-center shrink-0">
+              <Home className="w-6 h-6 text-[var(--accent-primary)]" />
+            </div>
+            <div>
+              <h3 className="font-serif text-base font-semibold text-[#e2e8f0] flex items-center gap-2">
+                QRcode Maison
+                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--accent-primary)]/15 text-[var(--accent-primary)] border border-[var(--accent-primary)]/25">
+                  Chevalet
+                </span>
+              </h3>
+              <p className="text-xs text-[#64748b]">{householdName || 'Votre maison'} · {zoneCount} zone{zoneCount > 1 ? 's' : ''}</p>
+            </div>
+          </div>
+          <p className="text-xs leading-relaxed text-[#94a3b8]">
+            Un seul QR pour naviguer dans toutes les zones — au scan, vos invités voient la
+            liste des pièces (tuiles avec photos), la météo du foyer, la famille présente et
+            l&apos;assistant vocal Maellis. Imprimez-le et posez-le sur un chevalet à
+            l&apos;entrée.
+          </p>
+        </Card>
+        <Card className="glass rounded-2xl inner-glow border-white/[0.06] p-5">
+          <p className="text-xs font-semibold text-[var(--accent-primary)] mb-2 flex items-center gap-1.5">
+            <Info className="w-3.5 h-3.5" />
+            Comment ça marche
+          </p>
+          <ul className="text-[11px] leading-relaxed text-[#94a3b8] space-y-1.5 list-disc pl-4">
+            <li>Chaque scan ouvre le hub « Contrôle de la Maison » (toutes vos zones).</li>
+            <li>Le hub s&apos;adapte automatiquement : mobile (liste), tablette (bento), TV (carrousel).</li>
+            <li>Le WiFi configuré dans le Module maison s&apos;affiche sur ce hub (mot de passe caché).</li>
+          </ul>
+        </Card>
+      </div>
+    </div>
   );
 }
 
-type ZoneTab = 'zones' | 'custom-qr' | 'batch-export' | 'nfc' | 'analytics';
+type ZoneTab = 'zones' | 'maison-qr' | 'custom-qr' | 'batch-export' | 'nfc' | 'analytics';
 
 export function ZoneManager() {
   const { setView } = useAppStore();
@@ -470,12 +475,9 @@ export function ZoneManager() {
 
   // Dialog states
   const [createOpen, setCreateOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
-  const [maisonOpen, setMaisonOpen] = useState(false);
   const [selectedZone, setSelectedZone] = useState<Zone | null>(null);
-  const [editingZone, setEditingZone] = useState<Zone | null>(null);
   const [deletingZone, setDeletingZone] = useState<Zone | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -590,18 +592,6 @@ export function ZoneManager() {
     setCreateOpen(true);
   };
 
-  const openEditDialog = (zone: Zone) => {
-    setEditingZone(zone);
-    setFormName(zone.name);
-    setFormIcon(zone.icon);
-    setFormColor(zone.color);
-    setFormMessage(zone.config?.displayMessage || '');
-    setFormYoutubeUrl(zone.config?.youtubeUrl || '');
-    setFormYoutubeLabel(zone.config?.youtubeLabel || '');
-    setFormWidgets(zone.config?.widgets || []);
-    setEditOpen(true);
-  };
-
   const openDeleteDialog = (zone: Zone) => {
     setDeletingZone(zone);
     setDeleteOpen(true);
@@ -642,45 +632,6 @@ export function ZoneManager() {
       toast.success('Zone créée avec succès');
       setCreateOpen(false);
       resetForm();
-      fetchZones();
-    } catch {
-      toast.error('Erreur de connexion au serveur');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleEdit = async () => {
-    if (!editingZone || !formName.trim()) {
-      toast.error('Veuillez entrer un nom de zone');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/zones/${editingZone.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: formName.trim(),
-          icon: formIcon,
-          color: formColor,
-          config: {
-            ...(editingZone.config || {}),
-            displayMessage: formMessage.trim(),
-            youtubeUrl: formYoutubeUrl.trim(),
-            youtubeLabel: formYoutubeLabel.trim(),
-            widgets: formWidgets,
-          },
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        toast.error(data.error || 'Erreur lors de la modification');
-        return;
-      }
-      toast.success('Zone modifiée avec succès');
-      setEditOpen(false);
-      setEditingZone(null);
       fetchZones();
     } catch {
       toast.error('Erreur de connexion au serveur');
@@ -952,18 +903,6 @@ export function ZoneManager() {
             {canManage && (
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                 <Button
-                  onClick={() => setMaisonOpen(true)}
-                  className="bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/40 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/25 font-medium shadow-[0_0_16px_var(--accent-primary-glow)] transition-all duration-400"
-                >
-                  <Home className="w-4 h-4 mr-2" />
-                  <span className="hidden sm:inline">QR Maison</span>
-                  <span className="sm:hidden">Maison</span>
-                </Button>
-              </motion.div>
-            )}
-            {canManage && (
-              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                <Button
                   onClick={() => setView('onboarding')}
                   className="bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/40 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/25 font-medium shadow-[0_0_16px_var(--accent-primary-glow)] transition-all duration-400"
                 >
@@ -996,6 +935,7 @@ export function ZoneManager() {
       >
         {([
           { value: 'zones' as ZoneTab, label: 'Zones', icon: MapPin },
+          { value: 'maison-qr' as ZoneTab, label: 'QR Maison', icon: Home },
           { value: 'custom-qr' as ZoneTab, label: 'QR Logo', icon: QrCode },
           { value: 'batch-export' as ZoneTab, label: 'Export PDF', icon: Download },
           { value: 'nfc' as ZoneTab, label: 'NFC', icon: Sparkles },
@@ -1016,6 +956,23 @@ export function ZoneManager() {
         ))}
       </motion.div>
 
+      {/* ── QR Maison Tab (hub de navigation par zones) ── */}
+      {activeTab === 'maison-qr' && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
+        >
+          {canManage ? (
+            <MaisonQrPanel />
+          ) : (
+            <div className="glass rounded-2xl inner-glow border-white/[0.06] p-12 text-center">
+              <p className="text-sm text-[#64748b]">Seuls les propriétaires peuvent gérer le QR Maison.</p>
+            </div>
+          )}
+        </motion.div>
+      )}
+
       {/* ── Custom QR Tab ── */}
       {activeTab === 'custom-qr' && (
         <motion.div
@@ -1023,36 +980,6 @@ export function ZoneManager() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
         >
-          {canManage && (
-            <div
-              onClick={() => setMaisonOpen(true)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setMaisonOpen(true); }}
-              className="mb-6 cursor-pointer rounded-2xl p-[1.5px] bg-gradient-to-r from-[var(--accent-primary)]/60 via-[var(--accent-primary)]/20 to-transparent transition-all duration-300 hover:from-[var(--accent-primary)]/90"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl bg-[#0a1f1b]/90 p-5">
-                <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/30 shrink-0">
-                  <Home className="w-6 h-6 text-[var(--accent-primary)]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-serif text-base font-semibold text-[#e2e8f0] flex items-center gap-2">
-                    QRcode Maison
-                    <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--accent-primary)]/15 text-[var(--accent-primary)] border border-[var(--accent-primary)]/25">
-                      Chevalet
-                    </span>
-                  </h3>
-                  <p className="text-xs text-[#64748b] mt-1 leading-relaxed">
-                    Un seul QR qui liste toutes les zones — au scan, vos invités naviguent zone par zone. Parfait posé sur un chevalet à l&apos;entrée.
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 text-[var(--accent-primary)] text-xs font-medium shrink-0">
-                  <QrCode className="w-4 h-4" />
-                  Afficher le QR
-                </div>
-              </div>
-            </div>
-          )}
           {/* ── Logo personnalisé des QR ── */}
           <div className="mb-6 glass rounded-2xl inner-glow border-white/[0.06] p-5">
             <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -1224,9 +1151,10 @@ export function ZoneManager() {
                             <QrCode className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            onClick={(e) => { e.stopPropagation(); openEditDialog(zone); }}
+                            onClick={(e) => { e.stopPropagation(); setView('zone-edit', zone.id); }}
                             className="p-1.5 rounded-lg hover:bg-white/[0.06] text-[#64748b] hover:text-[var(--accent-primary)] transition-all duration-300 min-h-[44px] min-w-[44px] flex items-center justify-center"
                             aria-label="Modifier la zone"
+                            title="Modifier la zone (page dédiée)"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -1391,9 +1319,9 @@ export function ZoneManager() {
       )}
 
       {/* ═══════════════════════════════════════════════════════════
-         MAISON QR DIALOG
+         MAISON QR — désormais un onglet dédié « QR Maison »
+         (plus de dialog flottant)
          ═══════════════════════════════════════════════════════════ */}
-      <MaisonQRDialog open={maisonOpen} onClose={() => setMaisonOpen(false)} />
 
       {/* ═══════════════════════════════════════════════════════════
          CREATE DIALOG
@@ -1435,43 +1363,9 @@ export function ZoneManager() {
       </Dialog>
 
       {/* ═══════════════════════════════════════════════════════════
-         EDIT DIALOG
+         EDIT — la modification se fait sur une PAGE dédiée
+         (vue zone-edit ouverte par le crayon, plus de modale)
          ═══════════════════════════════════════════════════════════ */}
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="sm:max-w-md glass-strong rounded-2xl border-white/[0.08] p-6 max-h-[88vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="font-serif text-lg text-[#e2e8f0]">
-              Modifier la zone
-            </DialogTitle>
-            <DialogDescription className="text-[#64748b]">
-              Modifiez les informations de la zone
-            </DialogDescription>
-          </DialogHeader>
-          <ZoneFormContent />
-          <DialogFooter className="gap-3 pt-2">
-            <Button
-              variant="ghost"
-              onClick={() => setEditOpen(false)}
-              disabled={submitting}
-              className="text-[#64748b] hover:text-[#e2e8f0] hover:bg-white/[0.04] transition-all duration-300"
-            >
-              Annuler
-            </Button>
-            <Button
-              onClick={handleEdit}
-              disabled={submitting}
-              className="bg-gradient-gold text-[#04201c] font-semibold shadow-[0_0_16px_var(--accent-primary-glow)] hover:shadow-[0_0_24px_var(--accent-primary-glow)] transition-all duration-400 disabled:opacity-50"
-            >
-              {submitting ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin text-[#04201c]" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 mr-2" />
-              )}
-              Enregistrer
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* ═══════════════════════════════════════════════════════════
          DELETE DIALOG

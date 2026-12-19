@@ -100,7 +100,7 @@ import { SoundBed } from '@/components/ambient/sound-bed';
    • Salon / défaut  → Accueil · Divert. · Infos · Agenda · Courses · Famille · Photos
    • Cuisine         → Accueil · RECETTES · Infos · Agenda · Courses · Famille
    • Chambre         → Accueil · Divert. · Infos · Agenda · Famille · Photos
-   • Entrée/hall     → Accueil · Infos · Agenda · Courses · Famille
+   • Entrée/hall     → Accueil · Infos · Agenda · Famille (WiFi + message vocal, PAS de courses)
    • Bain / WC       → Accueil · Infos · Famille
    • Bureau          → Accueil · Divert. · Infos · Agenda · Famille
    • Extérieur       → Accueil · Infos · Agenda · Famille
@@ -169,8 +169,9 @@ function zoneTabs(zoneName: string): TabKey[] {
     return ['accueil', 'recettes', 'infos', 'agenda', 'shop', 'famille'];
   if (n.includes('bain') || n.includes('bathroom') || n.includes('wc') || n.includes('toilette'))
     return ['accueil', 'infos', 'famille'];
+  // Entrée : accueil des invités (message vocal, WiFi) — PAS d'onglet Courses
   if (n.includes('entr') || n.includes('hall') || n.includes('couloir'))
-    return ['accueil', 'infos', 'agenda', 'shop', 'famille'];
+    return ['accueil', 'infos', 'agenda', 'famille'];
   if (n.includes('chambre') || n.includes('bedroom'))
     return ['accueil', 'divert', 'infos', 'agenda', 'famille', 'photos'];
   if (n.includes('bureau') || n.includes('office'))
@@ -280,6 +281,20 @@ function PhotoThumb({ item, accent }: { item: MediaLibraryItem; accent: string }
   );
 }
 
+/* ── Recette « découverte » TheMealDB (onglet Recettes de la cuisine) ── */
+interface DiscoveryMeal {
+  id: string;
+  title: string;
+  thumbnail: string | null;
+  category: string | null;
+  area: string | null;
+  instructions: string | null;
+  tags: string[];
+  ingredients: { name: string; measure: string }[];
+  ingredientCount: number;
+  estimatedDifficulty: 'facile' | 'moyen' | 'avancé';
+}
+
 export function ScanPortalView({ slug }: { slug: string }) {
   const [state, setState] = useState<ScanState>({ status: 'loading' });
   const [hour, setHour] = useState<number | null>(null);
@@ -293,6 +308,9 @@ export function ScanPortalView({ slug }: { slug: string }) {
   const [heroPlaying, setHeroPlaying] = useState<ScanYouTubeItem | null>(null);
   // Modal « Diffuser sur TV » (Google Cast + Mode TV Samsung)
   const [tvModal, setTvModal] = useState(false);
+  // Recettes « découverte » TheMealDB (cuisine — même source que le dashboard)
+  const [discovery, setDiscovery] = useState<DiscoveryMeal[]>([]);
+  const [discoMeal, setDiscoMeal] = useState<DiscoveryMeal | null>(null);
 
   const zoneSlug = decodeURIComponent(slug);
 
@@ -406,6 +424,29 @@ export function ScanPortalView({ slug }: { slug: string }) {
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  /* ── Recettes découverte TheMealDB : chargées pour la cuisine uniquement ── */
+  const isKitchenZone =
+    state.status === 'success' && /cuisine|kitchen/i.test(state.data.zone.name);
+
+  useEffect(() => {
+    if (!isKitchenZone) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/themealdb?action=discover&count=8');
+        const data = await res.json();
+        if (!cancelled && data?.success && Array.isArray(data.meals)) {
+          setDiscovery(data.meals as DiscoveryMeal[]);
+        }
+      } catch {
+        /* silencieux — la section découverte reste cachée */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isKitchenZone]);
 
   const accent =
     state.status === 'success'
@@ -1062,6 +1103,78 @@ export function ScanPortalView({ slug }: { slug: string }) {
                           {/* Menu de la semaine (module maison) puis recettes */}
                           <MenuCard accent={accent} menu={d.menu} delay={0.08} showWeek />
                           <RecipesCard accent={accent} recipes={d.recipes} delay={0.1} />
+
+                          {/* ═══ Découverte TheMealDB — idées de plats du monde (avec photos) ═══ */}
+                          {discovery.length > 0 && (
+                            <motion.section
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.14, duration: 0.45 }}
+                              className="mb-4 rounded-3xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-xl"
+                            >
+                              <div className="mb-4 flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/55">
+                                    🌍 Découverte — plats du monde
+                                  </p>
+                                  <p className="mt-1 text-xs text-white/45">
+                                    Idées de recettes avec photos, touchez pour voir la préparation
+                                  </p>
+                                </div>
+                                <ChefHat className="h-5 w-5 shrink-0" style={{ color: accent }} />
+                              </div>
+                              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[1400px]:grid-cols-4">
+                                {discovery.map((meal) => (
+                                  <button
+                                    key={meal.id}
+                                    onClick={() => setDiscoMeal(meal)}
+                                    className="group overflow-hidden rounded-2xl border border-white/10 bg-black/30 text-left transition-all duration-300 hover:border-white/25 hover:shadow-lg"
+                                    style={{ boxShadow: `0 0 0 0 ${accent}` }}
+                                  >
+                                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/40">
+                                      {meal.thumbnail ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                          src={meal.thumbnail}
+                                          alt={meal.title}
+                                          loading="lazy"
+                                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                        />
+                                      ) : (
+                                        <div
+                                          className="absolute inset-0 flex items-center justify-center text-3xl"
+                                          style={{ background: `linear-gradient(135deg, ${accent}33, rgba(0,0,0,0.5))` }}
+                                        >
+                                          🍽️
+                                        </div>
+                                      )}
+                                      <span
+                                        className="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                        style={{ background: `${accent}e6`, color: '#0a0712' }}
+                                      >
+                                        {meal.category || 'Plat du monde'}
+                                      </span>
+                                    </div>
+                                    <div className="p-2.5">
+                                      <p className="line-clamp-2 min-h-[2.4em] text-xs font-semibold leading-snug text-white">
+                                        {meal.title}
+                                      </p>
+                                      <p className="mt-1 flex items-center gap-1.5 text-[10px] text-white/45">
+                                        {meal.area && <span>📍 {meal.area}</span>}
+                                        <span
+                                          className="rounded-full px-1.5 py-0.5 font-semibold"
+                                          style={{ background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.65)' }}
+                                        >
+                                          {meal.estimatedDifficulty}
+                                        </span>
+                                      </p>
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            </motion.section>
+                          )}
+
                           {(d.widgets || []).includes('timers') && renderWidget('timers', 1)}
                         </motion.div>
                       )}
@@ -1285,6 +1398,95 @@ export function ScanPortalView({ slug }: { slug: string }) {
                             allowFullScreen
                             className="aspect-video w-full"
                           />
+                        </div>
+                      </motion.div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* ═══ Modale « découverte » : préparation d'une recette TheMealDB ═══ */}
+                <AnimatePresence>
+                  {discoMeal && (
+                    <motion.div
+                      key="disco-modal"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-4 backdrop-blur-sm"
+                      onClick={() => setDiscoMeal(null)}
+                    >
+                      <motion.div
+                        initial={{ scale: 0.94, y: 12 }}
+                        animate={{ scale: 1, y: 0 }}
+                        exit={{ scale: 0.94, y: 12 }}
+                        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                        className="max-h-[86vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/15 bg-[#120e1c] shadow-2xl"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="relative aspect-[16/9] w-full overflow-hidden">
+                          {discoMeal.thumbnail ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={discoMeal.thumbnail}
+                              alt={discoMeal.title}
+                              className="absolute inset-0 h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div
+                              className="absolute inset-0"
+                              style={{ background: `linear-gradient(135deg, ${accent}44, rgba(0,0,0,0.6))` }}
+                            />
+                          )}
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
+                          <button
+                            type="button"
+                            onClick={() => setDiscoMeal(null)}
+                            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white transition-colors hover:bg-black/70"
+                            aria-label="Fermer la recette"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                          <div className="absolute bottom-3 left-4 right-4">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+                              {discoMeal.category || 'Plat du monde'}{discoMeal.area ? ` · ${discoMeal.area}` : ''}
+                            </p>
+                            <p className="text-lg font-bold text-white">{discoMeal.title}</p>
+                          </div>
+                        </div>
+                        <div className="p-5">
+                          {discoMeal.ingredients.length > 0 && (
+                            <>
+                              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/55">
+                                Ingrédients ({discoMeal.ingredientCount})
+                              </p>
+                              <div className="mb-4 grid grid-cols-2 gap-1.5">
+                                {discoMeal.ingredients.map((ing, i) => (
+                                  <p
+                                    key={`${ing.name}-${i}`}
+                                    className="rounded-lg bg-white/[0.05] px-2.5 py-1.5 text-[11px] text-white/75"
+                                  >
+                                    {ing.name}
+                                    {ing.measure ? <span className="text-white/40"> — {ing.measure}</span> : null}
+                                  </p>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/55">
+                            Préparation
+                          </p>
+                          <p className="whitespace-pre-line text-sm leading-relaxed text-white/75">
+                            {discoMeal.instructions || 'Préparation indisponible pour cette recette.'}
+                          </p>
+                          <a
+                            href={`https://www.themealdb.com/meal/${discoMeal.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-xs font-bold"
+                            style={{ background: `${accent}dd`, color: '#0a0712' }}
+                          >
+                            🌍 Recette complète sur TheMealDB
+                          </a>
                         </div>
                       </motion.div>
                     </motion.div>
