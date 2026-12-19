@@ -94,7 +94,10 @@ export async function GET(request: NextRequest) {
 
       case 'discover': {
         const count = Math.min(parseInt(searchParams.get('count') || '6', 10), 20);
-        const meals = await discoverRandom(count);
+        // `seed` fourni par le client à chaque chargement → plats aléatoires
+        // différents à chaque connexion (et non plus les mêmes suggestions).
+        const seed = searchParams.get('seed') || undefined;
+        const meals = await discoverRandom(count, seed);
         return NextResponse.json({ success: true, meals });
       }
 

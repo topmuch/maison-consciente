@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -22,7 +22,6 @@ import {
   Sparkles,
   Home,
   RefreshCw,
-  ChevronRight,
   Users,
 } from 'lucide-react';
 import { ScanVoiceAssistant } from '@/components/voice/scan-voice-assistant';
@@ -117,6 +116,25 @@ function accentOf(zone: MaisonZone): string {
   if (byName) return byName;
   if (zone.color && zone.color.startsWith('#')) return zone.color;
   return TEAL;
+}
+
+/* ── Ordre canonique des onglets du hub (demande du foyer) :
+      Entrée → Salon → Chambre → Cuisine → Salle de bain → … ── */
+const ROOM_ORDER: Array<{ re: RegExp; rank: number }> = [
+  { re: /entr[ée]e|hall|couloir/i, rank: 0 },
+  { re: /salon|séjour|sejour|living/i, rank: 1 },
+  { re: /chambre|bedroom/i, rank: 2 },
+  { re: /cuisine|kitchen/i, rank: 3 },
+  { re: /salle de bain|bain|bathroom|douche|wc\b|toilette/i, rank: 4 },
+  { re: /bureau|office/i, rank: 5 },
+  { re: /salle [àa] manger|dining/i, rank: 6 },
+  { re: /terrasse|terrace|jardin|garage|patio|ext/i, rank: 7 },
+  { re: /jeux|game|atelier|bricolage|buanderie|wash/i, rank: 8 },
+];
+
+function roomOrderRank(name: string): number {
+  for (const { re, rank } of ROOM_ORDER) if (re.test(name)) return rank;
+  return 9;
 }
 
 /* ── Statuts de présence réels (FamilyMember.status) ── */
@@ -267,41 +285,26 @@ export function MaisonHubView({ code }: { code: string }) {
   const family = state.status === 'success' ? state.family : [];
   const wifi = state.status === 'success' ? state.wifi : null;
   const homeCount = family.filter((f) => f.status === 'home' || f.status === 'en_route').length;
-  const voiceSlug = zones[0]?.qrCode ?? '';
 
-  /* ── Vignette de zone : photo RÉELLE à gauche, fallback dégradé + icône ── */
-  const ZoneThumb = ({ zone, size }: { zone: MaisonZone; size: number }) => {
-    const photo = roomPhoto(zone.name);
-    const accent = accentOf(zone);
-    const Icon = ZONE_ICONS[zone.icon.toLowerCase()] || MapPin;
-    if (photo) {
-      return (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={photo}
-          alt={zone.name}
-          width={size}
-          height={size}
-          loading="lazy"
-          className="shrink-0 rounded-2xl object-cover"
-          style={{ width: size, height: size, boxShadow: `0 0 18px ${accent}30` }}
-        />
-      );
-    }
-    return (
-      <div
-        className="flex shrink-0 items-center justify-center rounded-2xl"
-        style={{
-          width: size,
-          height: size,
-          background: `linear-gradient(140deg, ${accent}38, rgba(20,16,32,0.9))`,
-          boxShadow: `0 0 18px ${accent}30, inset 0 0 12px ${accent}18`,
-        }}
-      >
-        <Icon className="h-7 w-7" style={{ color: accent }} />
-      </div>
-    );
-  };
+  /* ── Onglets zones triés (Entrée → Salon → Chambre → Cuisine → Bain…) ── */
+  const sortedZones = useMemo(
+    () =>
+      [...zones].sort(
+        (a, b) => roomOrderRank(a.name) - roomOrderRank(b.name) || a.name.localeCompare(b.name),
+      ),
+    [zones],
+  );
+  /* Zone active : sert de FOND plein écran façon portail (hover/focus) */
+  const [activeIdx, setActiveIdx] = useState(0);
+  const activeZone = sortedZones[Math.min(activeIdx, Math.max(sortedZones.length - 1, 0))];
+  const activePhoto = activeZone ? roomPhoto(activeZone.name) : null;
+  const activeAccent = activeZone ? accentOf(activeZone) : TEAL;
+  const ActiveZoneIcon = activeZone
+    ? ZONE_ICONS[activeZone.icon.toLowerCase()] || MapPin
+    : Home;
+
+  const voiceSlug = sortedZones[0]?.qrCode ?? '';
+
 
   return (
     <div
@@ -331,7 +334,7 @@ export function MaisonHubView({ code }: { code: string }) {
         .maellis-hub .tv-row { scrollbar-width: none; }
       `}</style>
 
-      <div className="mx-auto w-full max-w-[1800px] px-5 pb-32 pt-6 min-[1400px]:px-12 min-[1400px]:pb-40 min-[1400px]:pt-10">
+      <div className="relative z-10 mx-auto w-full max-w-[1800px] px-5 pb-32 pt-6 min-[1400px]:px-12 min-[1400px]:pb-40 min-[1400px]:pt-10">
         {/* ─── Brand header ─── */}
         <motion.header
           initial={{ opacity: 0, y: -12 }}
@@ -428,8 +431,46 @@ export function MaisonHubView({ code }: { code: string }) {
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             >
-              {/* ═══ MOBILE + TABLETTE (<1400px) ═══ */}
-              <div className="min-[1400px]:hidden">
+              {/* ═══ FOND PHOTO PLEIN ÉCRAN façon PORTAIL — photo de la pièce
+                  active (change au survol/focus des onglets) — md+ uniquement ═══ */}
+              <div className="hidden md:block" aria-hidden>
+                <div className="fixed inset-0 z-0">
+                  {activePhoto ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={activePhoto}
+                      alt=""
+                      className="h-full w-full object-cover transition-opacity duration-700"
+                    />
+                  ) : (
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        background: `linear-gradient(160deg, ${activeAccent}2e 0%, rgba(20,16,32,0.92) 55%, #0a0712 100%)`,
+                      }}
+                    >
+                      <ActiveZoneIcon
+                        className="absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 opacity-30 min-[1400px]:h-32 min-[1400px]:w-32"
+                        style={{ color: activeAccent }}
+                      />
+                    </div>
+                  )}
+                  {/* Voiles de lisibilité (haut + bas + teinte accent) — comme le portail */}
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background: 'linear-gradient(180deg, rgba(10,7,18,0.55) 0%, rgba(10,7,18,0.30) 40%, rgba(10,7,18,0.94) 100%)',
+                    }}
+                  />
+                  <div
+                    className="absolute inset-0"
+                    style={{ background: `radial-gradient(1200px 800px at 50% -10%, ${activeAccent}20, transparent 60%)` }}
+                  />
+                </div>
+              </div>
+
+              {/* ═══ MOBILE (<768px) ═══ */}
+              <div className="md:hidden">
                 {/* Hero météo « Ma Maison » (maquette) */}
                 <div
                   className="mb-5 rounded-3xl border border-white/[0.08] p-6 backdrop-blur-xl md:p-7"
@@ -441,7 +482,7 @@ export function MaisonHubView({ code }: { code: string }) {
                   <div className="mb-1.5 flex items-center gap-2.5">
                     <Home className="h-6 w-6" style={{ color: TEAL }} />
                     <span className="text-[17px] font-semibold text-white/85">
-                      {householdName}
+                      Bienvenue chez {householdName}
                     </span>
                   </div>
                   {weather ? (
@@ -526,7 +567,7 @@ export function MaisonHubView({ code }: { code: string }) {
                     numéro, icône, titre serif et badge « infos » SUR la photo) */}
                 <div className="flex flex-col gap-4 md:hidden">
                   {zones.length > 0 ? (
-                    zones.map((zone, i) => {
+                    sortedZones.map((zone, i) => {
                       const photo = roomPhoto(zone.name);
                       const accent = accentOf(zone);
                       const Icon = ZONE_ICONS[zone.icon.toLowerCase()] || MapPin;
@@ -606,152 +647,196 @@ export function MaisonHubView({ code }: { code: string }) {
                     </div>
                   )}
                 </div>
+              </div>
 
-                {/* Tuiles zones — TABLETTE : bento 2 colonnes avec vignette photo */}
-                <div className="hidden gap-3.5 md:grid md:grid-cols-2">
-                  {zones.length > 0 ? (
-                    zones.map((zone, i) => {
-                      const accent = accentOf(zone);
-                      return (
-                        <motion.div
-                          key={zone.id}
-                          initial={{ opacity: 0, y: 14 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.12 + i * 0.06, duration: 0.4 }}
-                        >
+                {/* ═══ TABLETTE + TV (≥768px) : design PORTAIL — rail d'onglets avec
+                    images (zones triées : Entrée → Salon → Chambre → Cuisine → Bain…)
+                    + panneau « Bienvenue chez … » posé sur la photo de la pièce ═══ */}
+                <div className="hidden gap-5 md:flex min-[1400px]:gap-8">
+                  {/* Rail des pièces = onglets avec images */}
+                  <nav
+                    className="flex w-[96px] shrink-0 flex-col gap-3 min-[1400px]:w-[132px]"
+                    aria-label="Pièces de la maison"
+                  >
+                    <p className="px-1 text-[10px] font-bold uppercase tracking-[0.22em] text-white/40 min-[1400px]:text-xs">
+                      Pièces
+                    </p>
+                    {sortedZones.length > 0 ? (
+                      sortedZones.map((zone, i) => {
+                        const photo = roomPhoto(zone.name);
+                        const acc = accentOf(zone);
+                        const Icon = ZONE_ICONS[zone.icon.toLowerCase()] || MapPin;
+                        const active = i === Math.min(activeIdx, sortedZones.length - 1);
+                        return (
                           <Link
+                            key={zone.id}
                             href={`/scan/${zone.qrCode}`}
-                            className="group flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-4 backdrop-blur-xl transition-all duration-300 hover:border-white/[0.16] hover:bg-white/[0.08] active:scale-[0.98]"
-                            style={{ touchAction: 'manipulation' }}
+                            onMouseEnter={() => setActiveIdx(i)}
+                            onFocus={() => setActiveIdx(i)}
+                            className={`group overflow-hidden rounded-2xl border transition-all duration-300 ${
+                              active
+                                ? 'scale-[1.03]'
+                                : 'border-white/[0.08] hover:border-white/[0.2]'
+                            }`}
+                            style={
+                              active
+                                ? { borderColor: acc, boxShadow: `0 0 26px ${acc}55` }
+                                : undefined
+                            }
                           >
-                            <ZoneThumb zone={zone} size={76} />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[19px] font-semibold text-white">{zone.name}</p>
-                              {zone.displayMessage ? (
-                                <p className="mt-0.5 truncate text-[14px] text-white/60">
-                                  {zone.displayMessage}
-                                </p>
-                              ) : zone.interactionCount > 0 ? (
-                                <p className="mt-0.5 text-[14px] text-white/50">
-                                  {zone.interactionCount} interaction
-                                  {zone.interactionCount > 1 ? 's' : ''}
-                                </p>
+                            <div className="relative aspect-square w-full">
+                              {photo ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={photo}
+                                  alt={zone.name}
+                                  loading="lazy"
+                                  className="absolute inset-0 h-full w-full object-cover"
+                                />
                               ) : (
-                                <p className="mt-0.5 text-[13.5px] text-white/45">Scanner pour découvrir</p>
+                                <div
+                                  className="absolute inset-0 flex items-center justify-center"
+                                  style={{ background: `linear-gradient(150deg, ${acc}40, rgba(20,16,32,0.92))` }}
+                                >
+                                  <Icon className="h-8 w-8" style={{ color: acc }} />
+                                </div>
                               )}
-                            </div>
-                            {zone.interactionCount > 0 && (
-                              <span
-                                className="flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full px-2.5 text-[15px] font-bold text-white"
-                                style={{ background: CORAL, boxShadow: `0 0 14px ${CORAL}55` }}
-                              >
-                                {zone.interactionCount}
-                              </span>
-                            )}
-                            <ChevronRight
-                              className="h-6 w-6 shrink-0 text-white/25 transition-all duration-300 group-hover:translate-x-1"
-                              style={{ color: `${accent}88` }}
-                            />
-                          </Link>
-                        </motion.div>
-                      );
-                    })
-                  ) : (
-                    <div className="col-span-full rounded-3xl border border-white/[0.08] bg-white/[0.04] p-8 text-center backdrop-blur-xl">
-                      <MapPin className="mx-auto mb-3 h-8 w-8 text-white/25" />
-                      <p className="text-[15px] text-white/55">Aucune zone configurée pour le moment</p>
-                      <p className="mt-1 text-[13px] text-white/35">
-                        Les zones apparaîtront ici dès leur création dans le dashboard
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* ═══ TV ≥1400px : horloge + météo, carrousel photo « Contrôle de la Maison » ═══ */}
-              <div className="hidden min-[1400px]:block">
-                <h2 className="mb-6 text-[40px] font-bold tracking-[-0.02em] text-white">
-                  Contrôle de la Maison
-                </h2>
-                <div className="tv-row flex gap-6 overflow-x-auto pb-6">
-                  {zones.length > 0 ? (
-                    zones.map((zone, i) => {
-                      const photo = roomPhoto(zone.name);
-                      const accent = accentOf(zone);
-                      const Icon = ZONE_ICONS[zone.icon.toLowerCase()] || MapPin;
-                      return (
-                        <motion.div
-                          key={zone.id}
-                          initial={{ opacity: 0, y: 20 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.1 + i * 0.07, duration: 0.45 }}
-                        >
-                          <Link
-                            href={`/scan/${zone.qrCode}`}
-                            tabIndex={0}
-                            className="tv-tile group relative flex h-[500px] w-[340px] shrink-0 flex-col overflow-hidden rounded-[28px] border border-white/[0.09] transition-all duration-300"
-                            style={{
-                              background: photo
-                                ? '#14101f'
-                                : `linear-gradient(160deg, ${accent}2e 0%, rgba(20,16,32,0.9) 55%, #0a0712 100%)`,
-                            }}
-                          >
-                            {photo ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={photo}
-                                alt={zone.name}
-                                width={340}
-                                height={252}
-                                className="w-full shrink-0 object-cover"
-                                style={{ height: 252 }}
-                              />
-                            ) : (
                               <div
-                                className="flex w-full shrink-0 items-center justify-center"
+                                className="absolute inset-0"
                                 style={{
-                                  height: 252,
-                                  background: `linear-gradient(160deg, ${accent}38, rgba(20,16,32,0.9))`,
+                                  background:
+                                    'linear-gradient(180deg, rgba(10,7,18,0.05) 30%, rgba(10,7,18,0.55) 100%)',
                                 }}
-                              >
-                                <Icon className="h-16 w-16" style={{ color: accent }} />
-                              </div>
-                            )}
-                            <div className="flex flex-1 flex-col p-5">
-                              <h3 className="text-[26px] font-bold leading-tight text-white">{zone.name}</h3>
-                              <p className="mt-1 text-[15px] text-white/50">
-                                {zone.interactionCount > 0
-                                  ? `${zone.interactionCount} interaction${zone.interactionCount > 1 ? 's' : ''}`
-                                  : 'Scannez le QR de la pièce'}
-                              </p>
-                              {zone.displayMessage && (
-                                <p className="mt-2 line-clamp-2 text-[14px] leading-snug text-white/60">
-                                  {zone.displayMessage}
-                                </p>
-                              )}
-                              <span
-                                className="mt-auto inline-flex w-fit items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold"
-                                style={{ borderColor: `${accent}55`, color: accent }}
-                              >
-                                Ouvrir la pièce
-                                <ChevronRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+                              />
+                              <span className="absolute left-1.5 top-1 text-[10px] font-bold tracking-[0.14em] text-white/75">
+                                {String(i + 1).padStart(2, '0')}
                               </span>
+                              {zone.interactionCount > 0 && (
+                                <span
+                                  className="absolute right-1.5 top-1 flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white"
+                                  style={{ background: CORAL, boxShadow: `0 0 12px ${CORAL}66` }}
+                                >
+                                  {zone.interactionCount}
+                                </span>
+                              )}
                             </div>
+                            <p className="truncate px-1.5 py-1.5 text-center text-[11px] font-semibold text-white min-[1400px]:text-[13.5px]">
+                              {zone.name}
+                            </p>
                           </Link>
+                        );
+                      })
+                    ) : (
+                      <div className="rounded-2xl border border-white/[0.08] bg-white/[0.04] p-6 text-center backdrop-blur-xl">
+                        <MapPin className="mx-auto mb-2 h-6 w-6 text-white/25" />
+                        <p className="text-[13px] text-white/55">Aucune zone</p>
+                      </div>
+                    )}
+                  </nav>
+
+                  {/* Panneau « Bienvenue chez … » (glassmorphism portail) */}
+                  <div className="min-w-0 flex-1">
+                    <motion.div
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.08, duration: 0.45 }}
+                      className="rounded-3xl border border-white/[0.10] p-7 backdrop-blur-xl min-[1400px]:p-9"
+                      style={{
+                        background:
+                          'linear-gradient(135deg, rgba(139,92,246,0.30), rgba(34,227,192,0.16))',
+                      }}
+                    >
+                      <h2
+                        className="text-[clamp(30px,4.5vw,52px)] font-bold leading-tight tracking-[-0.02em] text-white"
+                        style={{
+                          fontFamily: "'Playfair Display', Georgia, serif",
+                          textShadow: '0 2px 18px rgba(0,0,0,0.45)',
+                        }}
+                      >
+                        Bienvenue chez {householdName}
+                      </h2>
+                      <p className="mt-3 text-lg text-white/75 min-[1400px]:text-xl">
+                        {weather ? (
+                          <>
+                            {weather.icon} {weather.temp}°C — {weather.condition} · Tout est en
+                            ordre
+                          </>
+                        ) : (
+                          'Tout est en ordre'
+                        )}
+                      </p>
+                      <p className="mt-2 text-sm text-white/55 min-[1400px]:text-base">
+                        Touchez une pièce à gauche pour l&apos;explorer — {sortedZones.length} zone
+                        {sortedZones.length > 1 ? 's' : ''}
+                      </p>
+                    </motion.div>
+
+                    <div className="mt-5 grid min-[1400px]:mt-7 min-[1400px]:grid-cols-2">
+                      {/* WiFi de la maison — mot de passe révélé au clic */}
+                      <div>{wifi && <WifiCard accent={TEAL} wifi={wifi} delay={0.14} />}</div>
+
+                      {/* Famille à la maison (statuts de présence réels) */}
+                      {family.length > 0 && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 12 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 0.18, duration: 0.4 }}
+                          className="rounded-3xl border border-white/[0.08] bg-white/[0.05] p-5 backdrop-blur-xl min-[1400px]:p-6"
+                        >
+                          <div className="mb-4 flex items-center gap-2">
+                            <Users className="h-6 w-6" style={{ color: TEAL }} />
+                            <p className="text-[16px] font-semibold text-white/85">
+                              Famille à la maison
+                            </p>
+                            {homeCount > 0 && (
+                              <span
+                                className="ml-auto rounded-full px-2.5 py-0.5 text-[13px] font-bold"
+                                style={{ background: 'rgba(52,211,153,0.22)', color: '#6ee7b7' }}
+                              >
+                                {homeCount} présent{homeCount > 1 ? 's' : ''}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-5">
+                            {family.map((m) => {
+                              const st = STATUS_LABELS[m.status] || STATUS_LABELS.offline;
+                              return (
+                                <div key={m.name} className="flex flex-col items-center gap-1">
+                                  <div className="relative">
+                                    <div
+                                      className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-bold text-white"
+                                      style={{
+                                        background: `linear-gradient(140deg, ${m.avatarColor}, ${m.avatarColor}88)`,
+                                        boxShadow: `0 0 14px ${m.avatarColor}55`,
+                                      }}
+                                    >
+                                      {m.name.trim().charAt(0).toUpperCase() || '?'}
+                                    </div>
+                                    <span
+                                      className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full border-2"
+                                      style={{ background: st.color, borderColor: '#0a0712' }}
+                                    />
+                                  </div>
+                                  <p className="mt-0.5 max-w-[86px] truncate text-[14px] font-medium text-white/90">
+                                    {m.name}
+                                  </p>
+                                  <p className="text-[12px]" style={{ color: st.color }}>
+                                    {st.label}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </motion.div>
-                      );
-                    })
-                  ) : (
-                    <div className="rounded-3xl border border-white/[0.08] bg-white/[0.04] p-10 text-center backdrop-blur-xl">
-                      <MapPin className="mx-auto mb-3 h-10 w-10 text-white/25" />
-                      <p className="text-lg text-white/55">Aucune zone configurée pour le moment</p>
+                      )}
                     </div>
-                  )}
+
+                    <p className="mt-6 text-sm text-white/35 min-[1400px]:text-base">
+                      Utilisez les flèches ← → de la télécommande pour naviguer, OK pour ouvrir
+                      une pièce
+                    </p>
+                  </div>
                 </div>
-                <p className="mt-2 text-sm text-white/35">
-                  Utilisez les flèches ← → de la télécommande pour naviguer, OK pour ouvrir une pièce
-                </p>
-              </div>
 
               {/* Footer */}
               <motion.p
@@ -760,7 +845,7 @@ export function MaisonHubView({ code }: { code: string }) {
                 transition={{ delay: 0.5 }}
                 className="mt-7 text-center text-xs text-white/35 min-[1400px]:text-sm"
               >
-                Maellis — L&apos;Assistant Intelligent · Contrôle de la Maison
+                Maellis — L&apos;Assistant Intelligent · Bienvenue chez {householdName}
               </motion.p>
             </motion.div>
           )}

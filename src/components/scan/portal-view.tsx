@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -32,6 +32,7 @@ import {
   Tv2,
   Images,
   ChefHat,
+  Search,
   ArrowLeft,
   Maximize2,
   Minimize2,
@@ -165,8 +166,10 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
 
 function zoneTabs(zoneName: string): TabKey[] {
   const n = zoneName.toLowerCase();
+  // Cuisine : Recettes (menu + découverte TheMealDB) et Divertissement
+  // (Films puis Musique, chacun avec ses onglets)
   if (n.includes('cuisine') || n.includes('kitchen'))
-    return ['accueil', 'recettes', 'infos', 'agenda', 'shop', 'famille'];
+    return ['accueil', 'recettes', 'divert', 'infos', 'agenda', 'shop', 'famille'];
   if (n.includes('bain') || n.includes('bathroom') || n.includes('wc') || n.includes('toilette'))
     return ['accueil', 'infos', 'famille'];
   // Entrée : accueil des invités (message vocal, WiFi) — PAS d'onglet Courses
@@ -434,7 +437,8 @@ export function ScanPortalView({ slug }: { slug: string }) {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/themealdb?action=discover&count=8');
+        // `seed` unique par chargement → suggestions ALÉATOIRES à chaque connexion
+        const res = await fetch(`/api/themealdb?action=discover&count=8&seed=${Date.now()}`);
         const data = await res.json();
         if (!cancelled && data?.success && Array.isArray(data.meals)) {
           setDiscovery(data.meals as DiscoveryMeal[]);
@@ -447,6 +451,31 @@ export function ScanPortalView({ slug }: { slug: string }) {
       cancelled = true;
     };
   }, [isKitchenZone]);
+
+  /* ── Recherche TheMealDB depuis le QR (plats, desserts, ingrédients…) ── */
+  const [discoQuery, setDiscoQuery] = useState('');
+  const [discoSearching, setDiscoSearching] = useState(false);
+  // null = mode suggestions ; tableau = résultats de recherche affichés
+  const [discoResults, setDiscoResults] = useState<DiscoveryMeal[] | null>(null);
+
+  const searchDisco = async () => {
+    const q = discoQuery.trim();
+    if (!q || discoSearching) return;
+    setDiscoSearching(true);
+    try {
+      const res = await fetch(`/api/themealdb?action=search&query=${encodeURIComponent(q)}&limit=12`);
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.external)) {
+        setDiscoResults(data.external as DiscoveryMeal[]);
+      } else {
+        setDiscoResults([]);
+      }
+    } catch {
+      setDiscoResults([]);
+    } finally {
+      setDiscoSearching(false);
+    }
+  };
 
   const accent =
     state.status === 'success'
@@ -539,16 +568,24 @@ export function ScanPortalView({ slug }: { slug: string }) {
     }
   };
 
-  /* ── Héros multimédia « À la une » (1er contenu YouTube de la zone) ── */
-  const heroItem: ScanYouTubeItem | null = (() => {
+  /* ── Héros multimédia « À la une » — FILM ALÉATOIRE à chaque connexion ── */
+  const heroItem: ScanYouTubeItem | null = useMemo(() => {
     if (state.status !== 'success') return null;
-    const cats = [...(state.data.youtube?.video ?? []), ...(state.data.youtube?.music ?? [])];
-    for (const c of cats) {
-      const first = (c.items ?? [])[0];
-      if (first?.youtubeId) return first;
+    // Priorité aux films/vidéos ; si aucune vidéo, on pioche dans la musique.
+    const videoPool: ScanYouTubeItem[] = [];
+    const musicPool: ScanYouTubeItem[] = [];
+    for (const c of state.data.youtube?.video ?? []) {
+      for (const it of c.items ?? []) if (it.youtubeId) videoPool.push(it);
     }
-    return null;
-  })();
+    for (const c of state.data.youtube?.music ?? []) {
+      for (const it of c.items ?? []) if (it.youtubeId) musicPool.push(it);
+    }
+    const pool = videoPool.length > 0 ? videoPool : musicPool;
+    if (pool.length === 0) return null;
+    // Tirage aléatoire : un nouveau film à chaque chargement (scan/connexion)
+    return pool[Math.floor(Math.random() * pool.length)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status]);
 
   const tabs: TabKey[] =
     state.status === 'success' ? zoneTabs(state.data.zone.name) : ['accueil'];
@@ -1045,7 +1082,10 @@ export function ScanPortalView({ slug }: { slug: string }) {
                         </motion.div>
                       )}
 
-                      {/* ═════ DIVERTISSEMENT : films + musique + radio + ambiance ═════ */}
+                      {/* ═════ DIVERTISSEMENT : Films (onglets) puis Musique (onglets) ═════
+                          En cuisine : deux sections séparées — FILMS avec ses rubriques,
+                          puis MUSIQUE avec les siennes ; les rubriques font office
+                          d'onglets pour choisir film ou musique. Ailleurs : vue mixte. */}
                       {tab === 'divert' && (
                         <motion.div
                           key="divert"
@@ -1054,7 +1094,29 @@ export function ScanPortalView({ slug }: { slug: string }) {
                           exit={{ opacity: 0, y: -8 }}
                           transition={{ duration: 0.35 }}
                         >
-                          {hasYouTube && d.youtube && (
+                          {hasYouTube && d.youtube && isKitchenZone && (
+                            <div className="mb-4 flex flex-col gap-4">
+                              {(d.youtube.video.length ?? 0) > 0 && (
+                                <YouTubeShowcaseCard
+                                  accent={accent}
+                                  data={d.youtube}
+                                  delay={0.1}
+                                  scope="video"
+                                  sectionTitle="Films & Vidéos"
+                                />
+                              )}
+                              {(d.youtube.music.length ?? 0) > 0 && (
+                                <YouTubeShowcaseCard
+                                  accent={accent}
+                                  data={d.youtube}
+                                  delay={0.16}
+                                  scope="music"
+                                  sectionTitle="Musique"
+                                />
+                              )}
+                            </div>
+                          )}
+                          {hasYouTube && d.youtube && !isKitchenZone && (
                             <div className="mb-4">
                               <YouTubeShowcaseCard accent={accent} data={d.youtube} delay={0.1} />
                             </div>
@@ -1104,74 +1166,126 @@ export function ScanPortalView({ slug }: { slug: string }) {
                           <MenuCard accent={accent} menu={d.menu} delay={0.08} showWeek />
                           <RecipesCard accent={accent} recipes={d.recipes} delay={0.1} />
 
-                          {/* ═══ Découverte TheMealDB — idées de plats du monde (avec photos) ═══ */}
-                          {discovery.length > 0 && (
+                          {/* ═══ Découverte TheMealDB — plats du monde + RECHERCHE ═══ */}
+                          {(discovery.length > 0 || discoResults !== null) && (
                             <motion.section
                               initial={{ opacity: 0, y: 14 }}
                               animate={{ opacity: 1, y: 0 }}
                               transition={{ delay: 0.14, duration: 0.45 }}
                               className="mb-4 rounded-3xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-xl"
                             >
-                              <div className="mb-4 flex items-center justify-between gap-3">
+                              <div className="mb-3 flex items-center justify-between gap-3">
                                 <div>
                                   <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/55">
-                                    🌍 Découverte — plats du monde
+                                    🌍 {discoResults !== null ? 'Résultats de recherche' : 'Découverte — plats du monde'}
                                   </p>
                                   <p className="mt-1 text-xs text-white/45">
-                                    Idées de recettes avec photos, touchez pour voir la préparation
+                                    {discoResults !== null
+                                      ? 'Touchez un plat pour voir la préparation'
+                                      : 'Nouvelles suggestions à chaque visite — ou cherchez un plat'}
                                   </p>
                                 </div>
                                 <ChefHat className="h-5 w-5 shrink-0" style={{ color: accent }} />
                               </div>
-                              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[1400px]:grid-cols-4">
-                                {discovery.map((meal) => (
+
+                              {/* Barre de recherche TheMealDB */}
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  searchDisco();
+                                }}
+                                className="mb-4 flex items-center gap-2"
+                              >
+                                <div className="relative flex-1">
+                                  <input
+                                    value={discoQuery}
+                                    onChange={(e) => setDiscoQuery(e.target.value)}
+                                    placeholder="Chercher un plat : poulet yassa, dessert, tarte…"
+                                    className="w-full rounded-xl border border-white/15 bg-black/40 py-2.5 pl-9 pr-3 text-sm text-white placeholder-white/35 outline-none backdrop-blur-xl focus:border-white/35"
+                                  />
+                                  <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
+                                </div>
+                                <button
+                                  type="submit"
+                                  disabled={!discoQuery.trim() || discoSearching}
+                                  className="flex h-10 shrink-0 items-center justify-center rounded-xl px-4 text-xs font-bold disabled:opacity-40"
+                                  style={{ background: `${accent}dd`, color: '#0a0712' }}
+                                >
+                                  {discoSearching ? '…' : 'Chercher'}
+                                </button>
+                                {discoResults !== null && (
                                   <button
-                                    key={meal.id}
-                                    onClick={() => setDiscoMeal(meal)}
-                                    className="group overflow-hidden rounded-2xl border border-white/10 bg-black/30 text-left transition-all duration-300 hover:border-white/25 hover:shadow-lg"
-                                    style={{ boxShadow: `0 0 0 0 ${accent}` }}
+                                    type="button"
+                                    onClick={() => {
+                                      setDiscoResults(null);
+                                      setDiscoQuery('');
+                                    }}
+                                    className="flex h-10 shrink-0 items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white/75"
                                   >
-                                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/40">
-                                      {meal.thumbnail ? (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img
-                                          src={meal.thumbnail}
-                                          alt={meal.title}
-                                          loading="lazy"
-                                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                        />
-                                      ) : (
-                                        <div
-                                          className="absolute inset-0 flex items-center justify-center text-3xl"
-                                          style={{ background: `linear-gradient(135deg, ${accent}33, rgba(0,0,0,0.5))` }}
-                                        >
-                                          🍽️
-                                        </div>
-                                      )}
-                                      <span
-                                        className="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                                        style={{ background: `${accent}e6`, color: '#0a0712' }}
-                                      >
-                                        {meal.category || 'Plat du monde'}
-                                      </span>
-                                    </div>
-                                    <div className="p-2.5">
-                                      <p className="line-clamp-2 min-h-[2.4em] text-xs font-semibold leading-snug text-white">
-                                        {meal.title}
-                                      </p>
-                                      <p className="mt-1 flex items-center gap-1.5 text-[10px] text-white/45">
-                                        {meal.area && <span>📍 {meal.area}</span>}
-                                        <span
-                                          className="rounded-full px-1.5 py-0.5 font-semibold"
-                                          style={{ background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.65)' }}
-                                        >
-                                          {meal.estimatedDifficulty}
-                                        </span>
-                                      </p>
-                                    </div>
+                                    <X className="h-3.5 w-3.5" />
+                                    Suggestions
                                   </button>
-                                ))}
-                              </div>
+                                )}
+                              </form>
+
+                              {discoResults !== null && discoResults.length === 0 && (
+                                <p className="py-6 text-center text-sm text-white/50">
+                                  Aucun plat trouvé pour « {discoQuery} » sur TheMealDB — essayez
+                                  « chicken », « cake », « salad »…
+                                </p>
+                              )}
+
+                              {(discoResults ?? discovery).length > 0 && (
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[1400px]:grid-cols-4">
+                                  {(discoResults ?? discovery).map((meal) => (
+                                    <button
+                                      key={meal.id}
+                                      onClick={() => setDiscoMeal(meal)}
+                                      className="group overflow-hidden rounded-2xl border border-white/10 bg-black/30 text-left transition-all duration-300 hover:border-white/25 hover:shadow-lg"
+                                      style={{ boxShadow: `0 0 0 0 ${accent}` }}
+                                    >
+                                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/40">
+                                        {meal.thumbnail ? (
+                                          // eslint-disable-next-line @next/next/no-img-element
+                                          <img
+                                            src={meal.thumbnail}
+                                            alt={meal.title}
+                                            loading="lazy"
+                                            className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                          />
+                                        ) : (
+                                          <div
+                                            className="absolute inset-0 flex items-center justify-center text-3xl"
+                                            style={{ background: `linear-gradient(135deg, ${accent}33, rgba(0,0,0,0.5))` }}
+                                          >
+                                            🍽️
+                                          </div>
+                                        )}
+                                        <span
+                                          className="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                          style={{ background: `${accent}e6`, color: '#0a0712' }}
+                                        >
+                                          {meal.category || 'Plat du monde'}
+                                        </span>
+                                      </div>
+                                      <div className="p-2.5">
+                                        <p className="line-clamp-2 min-h-[2.4em] text-xs font-semibold leading-snug text-white">
+                                          {meal.title}
+                                        </p>
+                                        <p className="mt-1 flex items-center gap-1.5 text-[10px] text-white/45">
+                                          {meal.area && <span>📍 {meal.area}</span>}
+                                          <span
+                                            className="rounded-full px-1.5 py-0.5 font-semibold"
+                                            style={{ background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.65)' }}
+                                          >
+                                            {meal.estimatedDifficulty}
+                                          </span>
+                                        </p>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
                             </motion.section>
                           )}
 

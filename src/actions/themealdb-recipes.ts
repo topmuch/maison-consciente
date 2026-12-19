@@ -382,16 +382,22 @@ export async function browseByArea(
 
 /**
  * discoverRandom — Get N random meals for discovery carousel.
+ * `seed` : par chargement de page → chaque scan/connexion obtient des
+ * plats ALÉATOIRES différents (cache court pour ne pas marteler l'API).
  */
 export async function discoverRandom(
-  count: number = 6
+  count: number = 6,
+  seed?: string
 ): Promise<ExternalMeal[]> {
   const meals: ExternalMeal[] = [];
+  const scope = (seed || '').trim().slice(0, 40) || 'default';
+  const ttl = seed ? 5 * 60_000 : 3_600_000;
 
   for (let i = 0; i < count; i++) {
     const meal = await withCache(
-      `themealdb:random:${i}`,
+      `themealdb:random:${scope}:${i}`,
       () => getRandomMeal(),
+      ttl,
     );
     if (meal) {
       meals.push(toExternalMeal(meal));

@@ -13,7 +13,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Clapperboard, Film, Music, Play, Star, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Film, Music, Play, Star, X } from 'lucide-react';
 
 export interface ScanYouTubeItem {
   id: string;
@@ -210,12 +210,18 @@ export function YouTubeShowcaseCard({
   accent,
   data,
   delay,
+  scope,
+  sectionTitle,
 }: {
   accent: string;
   data: ScanYouTubeData;
   delay?: number;
+  /** 'video' → section Films uniquement ; 'music' → section Musique uniquement. */
+  scope?: 'video' | 'music';
+  /** Titre de la section (ex: « Films & Vidéos », « Musique »). */
+  sectionTitle?: string;
 }) {
-  const [tab, setTab] = useState<'video' | 'music'>(data.video.length > 0 ? 'video' : 'music');
+  const [tab, setTab] = useState<'video' | 'music'>(scope ?? (data.video.length > 0 ? 'video' : 'music'));
   const [openCategoryId, setOpenCategoryId] = useState<string | null>(null);
   // Lecteur : contenu en cours + file d'attente (playlist en lecture auto)
   const [playing, setPlaying] = useState<{ item: ScanYouTubeItem; queue: string[] } | null>(null);
@@ -313,12 +319,17 @@ export function YouTubeShowcaseCard({
       {/* En-tête + onglets (wrappés — ne doivent jamais déborder du portail) */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Clapperboard className="h-4 w-4 shrink-0" style={{ color: accent }} />
+          {tab === 'video' ? (
+            <Film className="h-4 w-4 shrink-0" style={{ color: accent }} />
+          ) : (
+            <Music className="h-4 w-4 shrink-0" style={{ color: accent }} />
+          )}
           <p className="truncate text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
-            Divertissement
+            {sectionTitle ?? 'Divertissement'}
           </p>
         </div>
-        {!emptyOther && otherTab && (
+        {/* Sélecteur Vidéos / Musique : masqué en mode section scopée */}
+        {!scope && !emptyOther && otherTab && (
           <div className="flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-black/30 p-1">
             <button
               type="button"

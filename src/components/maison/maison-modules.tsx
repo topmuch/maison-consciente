@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Home,
@@ -194,32 +194,44 @@ function HouseholdModulesCard() {
   const [lat, setLat] = useState('');
   const [lon, setLon] = useState('');
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+
+  const loadHouseholdData = useCallback(async () => {
+    setLoadError(false);
+    try {
+      // WiFi existant (coffre-fort public type « wifi »)
+      const res = await fetch('/api/vault');
+      if (res.ok) {
+        const data = await res.json();
+        const wifi = (data.secrets || []).find((s: { type: string }) => s.type === 'wifi');
+        if (wifi) {
+          setWifiId(wifi.id);
+          setSsid(wifi.title || '');
+          setWifiPassword(wifi.password || '');
+        }
+      }
+      // Ville du foyer (météo) — renvoyée sous `settings.cityName` (+ coordonnées)
+      const res2 = await fetch('/api/household/settings');
+      if (res2.ok) {
+        const data2 = await res2.json();
+        const st = (data2.settings || data2) as {
+          cityName?: string | null;
+          coordinates?: { lat?: number; lon?: number } | null;
+        };
+        if (st.cityName) setCityName(st.cityName);
+        if (st.coordinates && typeof st.coordinates.lat === 'number') {
+          setLat(String(st.coordinates.lat));
+          setLon(String(st.coordinates.lon));
+        }
+      }
+    } catch {
+      setLoadError(true);
+    }
+  }, []);
 
   useEffect(() => {
-    (async () => {
-      try {
-        // WiFi existant (coffre-fort public type « wifi »)
-        const res = await fetch('/api/vault');
-        if (res.ok) {
-          const data = await res.json();
-          const wifi = (data.secrets || []).find((s: { type: string }) => s.type === 'wifi');
-          if (wifi) {
-            setWifiId(wifi.id);
-            setSsid(wifi.title || '');
-            setWifiPassword(wifi.password || '');
-          }
-        }
-        // Ville du foyer (météo)
-        const res2 = await fetch('/api/household/settings');
-        if (res2.ok) {
-          const data2 = await res2.json();
-          if (data2.cityName) setCityName(data2.cityName);
-        }
-      } catch {
-        /* chargement silencieux */
-      }
-    })();
-  }, []);
+    loadHouseholdData();
+  }, [loadHouseholdData]);
 
   const saveWifi = async () => {
     if (!ssid.trim() || !wifiPassword.trim() || saving) return;
@@ -285,6 +297,19 @@ function HouseholdModulesCard() {
         <Wifi className="w-4 h-4" />
         WiFi &amp; localisation du foyer
       </h2>
+      {loadError && (
+        <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3">
+          <p className="text-sm text-rose-400">
+            Impossible de charger le WiFi et la ville — vérifiez votre connexion.
+          </p>
+          <button
+            onClick={loadHouseholdData}
+            className="shrink-0 rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-400 transition-colors hover:bg-rose-500/15"
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {/* ── WiFi ── */}
         <Card className="rounded-2xl border-border bg-card">

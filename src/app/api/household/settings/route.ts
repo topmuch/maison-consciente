@@ -21,10 +21,25 @@ interface HouseholdSettings {
   seoOgImage: string | null;
   timezone: string;
   isQuietMode: boolean;
+  cityName: string | null;
+  coordinates: { lat: number; lon: number } | null;
 }
 
 /* ── Helpers ── */
 function formatSettings(row: Record<string, unknown>): HouseholdSettings {
+  // Coordonnées stockées en JSON { lat, lon } (météo exacte du foyer)
+  const rawCoords = row.coordinates as
+    | { lat?: number; lon?: number }
+    | string
+    | null;
+  let parsedCoords: { lat: number; lon: number } | null = null;
+  if (rawCoords) {
+    const coords =
+      typeof rawCoords === 'string' ? parseJson<Record<string, number>>(rawCoords, {}) : rawCoords;
+    if (typeof coords?.lat === 'number' && typeof coords?.lon === 'number') {
+      parsedCoords = { lat: coords.lat, lon: coords.lon };
+    }
+  }
   return {
     contactPhone: (row.contactPhone as string) || null,
     contactEmail: (row.contactEmail as string) || null,
@@ -35,6 +50,8 @@ function formatSettings(row: Record<string, unknown>): HouseholdSettings {
     seoOgImage: (row.seoOgImage as string) || null,
     timezone: (row.timezone as string) || "Europe/Paris",
     isQuietMode: (row.isQuietMode as boolean) || false,
+    cityName: (row.cityName as string) || null,
+    coordinates: parsedCoords,
   };
 }
 
@@ -56,6 +73,8 @@ export async function GET() {
         seoKeywords: true,
         seoOgImage: true,
         timezone: true,
+        cityName: true,
+        coordinates: true,
         isQuietMode: true,
         name: true,
         type: true,
