@@ -26,6 +26,8 @@ import {
   KeyRound,
   ListChecks,
   MessageSquare,
+  Mic,
+  Square,
   Music,
   Pause,
   Play,
@@ -239,6 +241,180 @@ function MessageComposer({
   );
 }
 
+/* ── Message vocal : préfixe de contenu + lecteur ──
+   Les messages vocaux (enregistreur du portail) sont stockés avec le
+   préfixe MAELLIS_AUDIO:<dataURL> ; on les affiche avec un lecteur. */
+const VOICE_PREFIX = 'MAELLIS_AUDIO:';
+
+function isVoiceMessage(content: string): boolean {
+  return content.startsWith(VOICE_PREFIX) && content.slice(VOICE_PREFIX.length).startsWith('data:audio/');
+}
+
+function VoiceBubble({ accent, dataUrl }: { accent: string; dataUrl: string }) {
+  return (
+    <div className="mt-1">
+      <audio controls preload="none" src={dataUrl} className="h-10 w-full max-w-[280px]" />
+      <p className="mt-1 flex items-center gap-1 text-[10px]" style={{ color: accent }}>
+        <Mic className="h-3 w-3" /> Message vocal
+      </p>
+    </div>
+  );
+}
+
+/* ── Bouton enregistreur vocal (max 60 s) → /api/scan/actions ── */
+function VoiceRecordButton({
+  zoneSlug,
+  pinned,
+  accent,
+  onSent,
+}: {
+  zoneSlug: string;
+  pinned: boolean;
+  accent: string;
+  onSent: (dataUrl: string) => void;
+}) {
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const cleanup = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    try {
+      recorderRef.current?.stream.getTracks().forEach((t) => t.stop());
+    } catch {
+      /* ignore */
+    }
+    recorderRef.current = null;
+    setRecording(false);
+    setSeconds(0);
+  };
+
+  const stop = (doSend: boolean) => {
+    const rec = recorderRef.current;
+    if (!rec) return;
+    rec.onstop = doSend
+      ? () => {
+          const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
+          cleanup();
+          if (blob.size < 2000) {
+            setError('Enregistrement vide — réessayez.');
+            return;
+          }
+          void send(blob);
+        }
+      : () => cleanup();
+    try {
+      rec.stop();
+    } catch {
+      cleanup();
+    }
+  };
+
+  const start = async () => {
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunksRef.current = [];
+      const rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.start();
+      recorderRef.current = rec;
+      setRecording(true);
+      setSeconds(0);
+      timerRef.current = setInterval(() => {
+        setSeconds((s) => {
+          if (s >= 59) {
+            stop(true);
+            return s;
+          }
+          return s + 1;
+        });
+      }, 1000);
+    } catch {
+      setError('Micro indisponible ou non autorisé.');
+    }
+  };
+
+  const send = async (blob: Blob) => {
+    setSending(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      const res = await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'post-voice-message',
+          zoneSlug,
+          audio: dataUrl,
+          pinned,
+        }),
+      });
+      if (res.ok) {
+        setDone(true);
+        onSent(dataUrl);
+        setTimeout(() => setDone(false), 2500);
+      } else {
+        setError('Envoi impossible — réessayez.');
+      }
+    } catch {
+      setError('Connexion impossible.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="mt-2.5">
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => (recording ? stop(true) : void start())}
+          disabled={sending}
+          className="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition-transform hover:scale-105 disabled:opacity-40"
+          style={{
+            background: recording ? 'rgba(255,107,74,0.2)' : `${accent}26`,
+            color: recording ? '#ff8a6b' : accent,
+          }}
+          aria-label={recording ? 'Arrêter et envoyer le message vocal' : 'Laisser un message vocal'}
+        >
+          {recording ? (
+            <>
+              <Square className="h-3.5 w-3.5 fill-current" />
+              {seconds}s — arrêter &amp; envoyer
+            </>
+          ) : (
+            <>
+              <Mic className="h-4 w-4" />
+              Message vocal
+            </>
+          )}
+        </button>
+        {sending && <span className="text-xs text-white/50">Envoi…</span>}
+        {done && (
+          <p className="flex items-center gap-1 text-xs" style={{ color: accent }}>
+            <CheckCircle2 className="h-3.5 w-3.5" /> Message vocal envoyé
+          </p>
+        )}
+      </div>
+      {error && <p className="mt-1.5 text-xs text-[#ff8a6b]">{error}</p>}
+    </div>
+  );
+}
+
 /* ── Mur Familial ── */
 export function MessagesCard({
   accent,
@@ -278,7 +454,11 @@ export function MessagesCard({
                 </p>
                 <p className="shrink-0 text-[10px] text-white/35">{timeAgo(m.createdAt)}</p>
               </div>
-              <p className="text-sm leading-relaxed text-white/85">{m.content}</p>
+              {isVoiceMessage(m.content) ? (
+                <VoiceBubble accent={accent} dataUrl={m.content.slice(VOICE_PREFIX.length)} />
+              ) : (
+                <p className="text-sm leading-relaxed text-white/85">{m.content}</p>
+              )}
             </div>
           ))
         ) : (
@@ -332,19 +512,26 @@ export function PostItsCard({
               key={p.id}
               className="rounded-lg px-3.5 py-3 shadow-lg"
               style={{
-                background: noteColors[i % noteColors.length],
+                background: isVoiceMessage(p.content) ? 'rgba(20,16,32,0.85)' : noteColors[i % noteColors.length],
+                border: isVoiceMessage(p.content) ? `1px solid ${accent}44` : undefined,
                 transform: `rotate(${i % 2 === 0 ? -0.6 : 0.8}deg)`,
               }}
             >
-              <p className="text-[13px] font-medium leading-snug text-slate-800">
-                {p.content}
-              </p>
-              <p className="mt-1 text-[10px] text-slate-500">
-                {new Date(p.createdAt).toLocaleDateString('fr-FR', {
-                  day: 'numeric',
-                  month: 'short',
-                })}
-              </p>
+              {isVoiceMessage(p.content) ? (
+                <VoiceBubble accent={accent} dataUrl={p.content.slice(VOICE_PREFIX.length)} />
+              ) : (
+                <>
+                  <p className="text-[13px] font-medium leading-snug text-slate-800">
+                    {p.content}
+                  </p>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    {new Date(p.createdAt).toLocaleDateString('fr-FR', {
+                      day: 'numeric',
+                      month: 'short',
+                    })}
+                  </p>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -362,6 +549,24 @@ export function PostItsCard({
               id: `local-${Date.now()}`,
               content,
               type: 'note',
+              createdAt: new Date().toISOString(),
+              sender: { name: 'Vous', avatar: null },
+            },
+            ...prev,
+          ])
+        }
+      />
+      {/* Enregistreur vocal : laisser une note parlée DANS cette pièce */}
+      <VoiceRecordButton
+        zoneSlug={zoneSlug}
+        pinned={true}
+        accent={accent}
+        onSent={(dataUrl) =>
+          setLocal((prev) => [
+            {
+              id: `local-voice-${Date.now()}`,
+              content: `${VOICE_PREFIX}${dataUrl}`,
+              type: 'voice',
               createdAt: new Date().toISOString(),
               sender: { name: 'Vous', avatar: null },
             },

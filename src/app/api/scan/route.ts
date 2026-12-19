@@ -135,6 +135,7 @@ export async function POST(request: NextRequest) {
           select: {
             id: true,
             name: true,
+            maisonCode: true,
             newsSettings: true,
             scanAccessCode: true,
             cityName: true,
@@ -210,9 +211,12 @@ export async function POST(request: NextRequest) {
       | { lat?: number; lon?: number; latitude?: number; longitude?: number }
       | string
       | null;
-    const coords =
+    const coords: { lat?: number; lon?: number; latitude?: number; longitude?: number } | null =
       typeof rawCoords === "string"
-        ? parseJson<{ lat?: number; lon?: number } | null>(rawCoords, null)
+        ? parseJson<{ lat?: number; lon?: number; latitude?: number; longitude?: number } | null>(
+            rawCoords,
+            null,
+          )
         : rawCoords;
     const lat = coords?.lat ?? coords?.latitude;
     const lon = coords?.lon ?? coords?.longitude;
@@ -240,6 +244,7 @@ export async function POST(request: NextRequest) {
       purchaseHistory,
       pinnedNewsLinks,
       ephemerides,
+      familyPresence,
     ] = await Promise.all([
       generateContextSuggestion(zone.name, householdId),
       generateSuggestion(zone.id, context).catch(() => ({ greeting: "Bienvenue" })),
@@ -250,10 +255,15 @@ export async function POST(request: NextRequest) {
         humidity: 50,
         windSpeed: 10,
       })),
-      // Messages du Mur Familial (5 derniers)
+      // Messages du Mur Familial (5 derniers) — visibles LE JOUR de leur
+      // publication seulement (le mur se remet à zéro chaque matin)
       db.message
         .findMany({
-          where: { householdId, zoneId: null },
+          where: {
+            householdId,
+            zoneId: null,
+            createdAt: { gte: new Date(now.getFullYear(), now.getMonth(), now.getDate()) },
+          },
           orderBy: { createdAt: "desc" },
           take: 5,
           select: {
@@ -393,9 +403,23 @@ export async function POST(request: NextRequest) {
         6,
       ).catch(() => []),
       // Bibliothèque multimédia du foyer (12 derniers — Phase 2)
+      // On écarte les pochettes/couverture (musique, films) : elles ne
+      // doivent pas se mélanger aux vraies photos de la famille.
       db.mediaItem
         .findMany({
-          where: { householdId },
+          where: {
+            householdId,
+            AND: [
+              { name: { not: { contains: "pochette" } } },
+              { name: { not: { contains: "cover" } } },
+              { name: { not: { contains: "affiche" } } },
+              { name: { not: { contains: "poster" } } },
+              { name: { not: { contains: "jaquette" } } },
+              { name: { not: { contains: "artwork" } } },
+              { name: { not: { contains: "thumbnail" } } },
+              { name: { not: { contains: "membre-avatar" } } },
+            ],
+          },
           orderBy: { createdAt: "desc" },
           take: 12,
           select: { id: true, name: true, mimeType: true, createdAt: true },
@@ -482,6 +506,14 @@ export async function POST(request: NextRequest) {
         .catch(() => []),
       // Éphémérides du jour (Wikipédia FR)
       getEphemerides(now).catch(() => [] as EphemerisEvent[]),
+      // Famille à la maison : statuts de présence réels (hub + chips du portail)
+      db.familyMember
+        .findMany({
+          where: { householdId, isActive: true },
+          orderBy: { createdAt: "asc" },
+          select: { name: true, avatarColor: true, status: true },
+        })
+        .catch(() => []),
     ]);
 
     // ── Module YouTube (façon Netflix) : contenus de cette zone ──
@@ -495,6 +527,18 @@ export async function POST(request: NextRequest) {
       finalWidgets = finalWidgets.filter((w) => w !== "media");
     } else if (youtubeUrl && !finalWidgets.includes("media")) {
       finalWidgets = ["media", ...finalWidgets];
+    }
+    // Cuisine : les recettes du foyer sont toujours proposées dans le portail
+    const zoneNameLower = zone.name.toLowerCase();
+    const isKitchen =
+      zoneNameLower.includes("cuisine") || zoneNameLower.includes("kitchen");
+    if (isKitchen && !finalWidgets.includes("recipes")) {
+      finalWidgets.push("recipes");
+    }
+    // Post-its de la pièce (texte + MESSAGE VOCAL) : disponibles dans
+    // toutes les pièces — c'est le support de l'enregistreur du portail
+    if (!finalWidgets.includes("postits")) {
+      finalWidgets.push("postits");
     }
 
     // ── Fusion avec les toggles du module Widgets du dashboard ──
@@ -670,7 +714,7 @@ export async function POST(request: NextRequest) {
       suggestion: contextSuggestion,
       // Suggestion complète avec greeting + recipe + soundscape
       fullSuggestion,
-      // ── Contenu famille ──
+      // Contenu famille
       familyMessages,
       zonePostIts,
       shoppingList: activeList,
@@ -684,6 +728,10 @@ export async function POST(request: NextRequest) {
       mediaLibrary,
       // Météo temps réel
       weather,
+      // Famille à la maison (statuts de présence réels)
+      family: familyPresence ?? [],
+      // Code maître du foyer (retour au hub « Contrôle de la Maison »)
+      householdMaisonCode: zone.household.maisonCode,
       // Contexte de l'interaction
       context,
     });

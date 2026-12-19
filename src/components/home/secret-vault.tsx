@@ -388,44 +388,67 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
                 </button>
               </div>
 
-              {/* Type selector */}
-              <div className="flex gap-2 mb-4">
-                {typeOptions.map((opt) => (
-                  <button
-                    key={opt.value}
-                    onClick={() => setNewType(opt.value)}
-                    className={`flex-1 py-2 rounded-lg text-xs border transition-all duration-200 cursor-pointer ${
-                      newType === opt.value
-                        ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-400"
-                        : "border-white/[0.06] text-[oklch(0.50_0.02_260)] hover:border-white/[0.12]"
-                    }`}
-                  >
-                    {opt.icon} {opt.label}
-                  </button>
-                ))}
-              </div>
+              {/* Form — la touche Entrée valide (le bouton seul ne suffisait pas) */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAdd();
+                }}
+              >
+                {/* Type selector */}
+                <div className="flex gap-2 mb-4">
+                  {typeOptions.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setNewType(opt.value)}
+                      className={`flex-1 py-2 rounded-lg text-xs border transition-all duration-200 cursor-pointer ${
+                        newType === opt.value
+                          ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-400"
+                          : "border-white/[0.06] text-[oklch(0.50_0.02_260)] hover:border-white/[0.12]"
+                      }`}
+                    >
+                      {opt.icon} {opt.label}
+                    </button>
+                  ))}
+                </div>
 
-              {/* Fields */}
-              <div className="space-y-3">
-                <input
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="Titre (ex: WiFi Salon)"
-                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
-                />
-                <input
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="Identifiant (optionnel)"
-                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
-                />
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mot de passe"
-                  className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
-                />
+                {/* Fields */}
+                <div className="space-y-3">
+                  <input
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="Titre (ex: WiFi Salon)"
+                    className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
+                  />
+                  <input
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    placeholder="Identifiant (optionnel)"
+                    className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
+                  />
+                  <div>
+                    {/* Libellé adapté au type : « Mot de passe » ne avait pas de sens pour un PIN ou une note */}
+                    <input
+                      type="text"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder={
+                        newType === "wifi"
+                          ? "Clé Wi-Fi (ex: MaisonHome2024)"
+                          : newType === "streaming"
+                            ? "Mot de passe du compte"
+                            : newType === "banking"
+                              ? "Code / mot de passe bancaire"
+                              : "Code PIN, valeur ou information à conserver"
+                      }
+                      className="w-full bg-black/30 border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-[oklch(0.40_0.02_260)] focus:outline-none focus:border-cyan-500/30 transition-colors"
+                    />
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[oklch(0.45_0.02_260)]">
+                      Valeur chiffrée obligatoire — c&apos;est ce qui sera copiable
+                      depuis le QR de la maison.
+                    </p>
+                  </div>
 
                 {/* Public toggle */}
                 <label className="flex items-center gap-2 text-xs text-[oklch(0.50_0.02_260)] cursor-pointer">
@@ -438,22 +461,23 @@ export default function SecretVault({ onRefresh }: SecretVaultProps) {
                   <Globe className="w-3 h-3" />
                   Afficher sur la tablette familiale
                 </label>
-              </div>
+                </div>
 
-              {/* Submit */}
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={handleAdd}
-                disabled={!newTitle.trim() || !newPassword.trim() || adding}
-                className="w-full mt-5 bg-gradient-gold text-[#04201c] font-semibold rounded-xl px-4 py-2.5 text-sm disabled:opacity-40 transition-opacity cursor-pointer"
-              >
-                {adding ? (
-                  <Loader2 className="w-4 h-4 animate-spin mx-auto" />
-                ) : (
-                  "Ajouter"
-                )}
-              </motion.button>
+                {/* Submit — Entrée OU bouton « Ajouter » */}
+                <motion.button
+                  type="submit"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  disabled={!newTitle.trim() || !newPassword.trim() || adding}
+                  className="w-full mt-5 bg-gradient-gold text-[#04201c] font-semibold rounded-xl px-4 py-2.5 text-sm disabled:opacity-40 transition-opacity cursor-pointer"
+                >
+                  {adding ? (
+                    <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                  ) : (
+                    "Ajouter"
+                  )}
+                </motion.button>
+              </form>
             </motion.div>
           </motion.div>
         )}

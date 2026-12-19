@@ -3,28 +3,51 @@
 /* ═══════════════════════════════════════════════════════════════
    SCAN VOICE ASSISTANT — Maellis sur la page QR (PUBLIC)
 
-   Orb flottant + panneau : le visiteur appuie et parle
-   (STT navigateur → /api/scan-voice slug-autorisé → réponse
-   à voix haute + écrite). Intentions invité : météo, actualités,
-   horoscope, blague, recette… Les annonces de rappels du foyer
-   sont aussi écoutées via le flux SSE du QR.
+   Orb flottant + panneau : le visiteur appuie et parle.
+   Deux moteurs de reconnaissance :
+   1. STT navigateur (SpeechRecognition) — instantané, transcript live
+   2. FALLBACK MICRO ROBUSTE : MediaRecorder → audio base64 →
+      /api/scan-voice → transcription serveur (SDK ASR). Fonne dans
+      les webviews/navigateurs où SpeechRecognition est absent —
+      c'était la cause du « micro ne marche pas » sur les QR.
+   UX corrigée : 1er tap = ouvrir + écouter ; tap suivant = parler
+   (arrêter/réécouter) ; fermeture uniquement via ✕. Les erreurs
+   micro (permission refusée, STT absent) sont AFFICHÉES dans le
+   panneau avec la marche à suivre — plus de silence incompréhensible.
+   Intentions invité : météo, actualités, horoscope, blague,
+   recette… Réponse à voix haute + écrite.
    ═══════════════════════════════════════════════════════════════ */
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Mic, X, Loader2 } from 'lucide-react';
+import { Mic, MicOff, Square, X, Loader2, Radio } from 'lucide-react';
 import { toast } from 'sonner';
 import { useMaellisVoice } from '@/hooks/useMaellisVoice';
 import { isVoiceMuted, speak, speakOnReady } from '@/lib/maellis-voice';
 import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
 
-export function ScanVoiceAssistant({ slug, householdName }: { slug: string; householdName?: string | null }) {
+export function ScanVoiceAssistant({
+  slug,
+  householdName,
+  align = 'right',
+}: {
+  slug: string;
+  householdName?: string | null;
+  align?: 'right' | 'center';
+}) {
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [reply, setReply] = useState<string | null>(null);
   const [typedInput, setTypedInput] = useState('');
   const welcomedRef = useRef(false);
-  const speechStartedRef = useRef(false);
+
+  /* ── Enregistreur serveur (fallback si STT navigateur indisponible) ── */
+  const [recording, setRecording] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const voice = useMaellisVoice({
     lang: 'fr-FR',
@@ -42,10 +65,119 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
     setReply('Bonjour ! Appuyez sur l’orbe et parlez, ou écrivez votre question 👇');
   }, [open]);
 
+  /* Nettoyage enregistreur à la fermeture */
+  useEffect(() => {
+    if (!open && recording) stopRecording(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const stopRecorderOnly = () => {
+    if (recTimerRef.current) {
+      clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+    try { recorderRef.current?.stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+    try { streamRef.current?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+    streamRef.current = null;
+    recorderRef.current = null;
+    setRecording(false);
+    setRecSeconds(0);
+  };
+
+  const stopRecording = (send = true) => {
+    const rec = recorderRef.current;
+    if (!rec) return;
+    rec.onstop = send
+      ? () => {
+          const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
+          stopRecorderOnly();
+          if (blob.size > 2000) void sendAudioToMaellis(blob);
+          else setReply('L’enregistrement était vide — réessayez.');
+        }
+      : () => stopRecorderOnly();
+    try { rec.stop(); } catch { stopRecorderOnly(); }
+  };
+
+  /* ── Autorisation micro explicite (déclenche la demande navigateur) ── */
+  const ensureMicPermission = async (): Promise<MediaStream | null> => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      return stream;
+    } catch {
+      return null;
+    }
+  };
+
+  /* ── Orbe : 1er tap ouvre + écoute ; taps suivants = parler/arrêter ── */
+  const handleOrbTap = async () => {
+    if (!open) {
+      setOpen(true);
+      if (!reply) setReply('Bonjour ! Appuyez sur l’orbe et parlez, ou écrivez votre question 👇');
+      // Ne pas lancer l'écoute automatiquement : le 1er tap OUvre,
+      // le visiteur décide ensuite (évite le blocage autoplay/permission).
+      return;
+    }
+    if (sending) return;
+    if (recording) {
+      // 2e tap pendant l'enregistrement serveur → arrêter et envoyer
+      stopRecording(true);
+      return;
+    }
+    if (voice.isListening) {
+      voice.stopListening();
+      return;
+    }
+    // Écoute STT navigateur si disponible, sinon enregistrement serveur
+    const stream = await ensureMicPermission();
+    if (!stream) {
+      setReply('Micro non autorisé. Autorisez le micro (icône 🔒 de la barre d’adresse) ou écrivez ci-dessous.');
+      return;
+    }
+    stream.getTracks().forEach((t) => t.stop());
+    if (voice.capabilities.sttSupported) {
+      voice.startListening();
+    } else {
+      void startRecording();
+    }
+  };
+
+  /* ── Enregistrement serveur (fallback universel) ── */
+  const startRecording = async () => {
+    const stream = await ensureMicPermission();
+    if (!stream) {
+      setReply('Micro non autorisé. Autorisez le micro (icône 🔒) ou écrivez ci-dessous.');
+      return;
+    }
+    streamRef.current = stream;
+    chunksRef.current = [];
+    try {
+      const rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.start();
+      recorderRef.current = rec;
+      setRecording(true);
+      setRecSeconds(0);
+      recTimerRef.current = setInterval(() => {
+        setRecSeconds((s) => {
+          if (s >= 14) {
+            // max 15 s : arrêter et envoyer automatiquement
+            stopRecording(true);
+            return s;
+          }
+          return s + 1;
+        });
+      }, 1000);
+    } catch {
+      setReply('Enregistrement impossible sur ce navigateur — écrivez ci-dessous.');
+      stopRecorderOnly();
+    }
+  };
+
   const sendToMaellis = async (text: string) => {
     if (sending) return;
     setSending(true);
-    speechStartedRef.current = false;
     setReply(null);
     try {
       const res = await fetch('/api/scan-voice', {
@@ -67,8 +199,52 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
     }
   };
 
+  const sendAudioToMaellis = async (blob: Blob) => {
+    if (sending) return;
+    setSending(true);
+    setReply(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      const res = await fetch('/api/scan-voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, audio: dataUrl }),
+      });
+      const data = await res.json();
+      const message: string =
+        data.message || data.error || 'Je n’ai pas compris, pouvez-vous reformuler ?';
+      setReply(data.transcript ? `« ${data.transcript} » — ${message}` : message);
+      if (!isVoiceMuted()) {
+        void voice.speak(message);
+      }
+    } catch {
+      setReply('Connexion impossible pour le moment.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const orbPosition =
+    align === 'center'
+      ? 'bottom-5 left-1/2 -translate-x-1/2'
+      : 'bottom-5 right-5';
+
+  const micStatus = recording
+    ? `Enregistrement… ${recSeconds}s — appuyez pour envoyer`
+    : voice.isListening
+      ? 'Je vous écoute…'
+      : null;
+
   return (
-    <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
+    <div
+      className={`fixed ${orbPosition} z-40 flex flex-col items-center gap-3`}
+      style={align === 'center' ? { transform: 'translateX(-50%)' } : { alignItems: 'flex-end' }}
+    >
       <AnimatePresence>
         {open && (
           <motion.div
@@ -77,6 +253,7 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
             exit={{ opacity: 0, y: 16, scale: 0.96 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
             className="w-[min(92vw,380px)] rounded-3xl border border-white/[0.1] bg-[#181226]/95 shadow-2xl backdrop-blur-xl p-5"
+            style={align === 'center' ? { marginBottom: 0 } : undefined}
           >
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -85,17 +262,47 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
                 </span>
                 <div>
                   <p className="text-sm font-semibold text-white leading-tight">Maellis, votre assistant</p>
-                  <p className="text-[11px] text-white/50">Appuyez sur l&apos;orbe et parlez — je réponds à voix haute</p>
+                  <p className="text-[11px] text-white/50">
+                    {voice.capabilities.sttSupported
+                      ? 'Appuyez sur l’orbe et parlez — je réponds à voix haute'
+                      : 'Micro web indisponible — appuyez sur l’orbe, je vous enregistre'}
+                  </p>
                 </div>
               </div>
               <button
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  voice.stopListening();
+                  stopRecorderOnly();
+                  setOpen(false);
+                }}
                 aria-label="Fermer l'assistant"
                 className="rounded-lg p-2 text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {/* Statut micro en direct */}
+            {micStatus && !sending && (
+              <div className="mb-3 flex items-center gap-2 rounded-2xl px-3 py-2 text-xs font-semibold" style={{ background: 'rgba(34,227,192,0.12)', color: '#22e3c0' }}>
+                <Radio className="h-3.5 w-3.5 animate-pulse" />
+                {micStatus}
+              </div>
+            )}
+
+            {/* Erreur micro — AFFICHÉE (plus de silence) */}
+            {voice.error && !micStatus && (
+              <div className="mb-3 rounded-2xl border border-[#ff6b4a]/30 bg-[#ff6b4a]/10 px-3 py-2 text-xs leading-relaxed text-[#ff8a6b]">
+                <MicOff className="mr-1.5 inline h-3.5 w-3.5" />
+                {voice.error}
+                <button
+                  onClick={() => void startRecording()}
+                  className="ml-1 font-bold underline decoration-dotted"
+                >
+                  Essayer l’enregistrement serveur
+                </button>
+              </div>
+            )}
 
             {/* Réponse écrite */}
             {(reply || sending || voice.interimTranscript) && (
@@ -112,7 +319,7 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
               </div>
             )}
 
-            {/* Saisie clavier (fallback si STT indisponible) */}
+            {/* Saisie clavier (toujours disponible) */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -127,7 +334,7 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
               <input
                 value={typedInput}
                 onChange={(e) => setTypedInput(e.target.value)}
-                placeholder={voice.capabilities.sttSupported ? 'Ou écrivez ici…' : 'Micro indisponible — écrivez ici'}
+                placeholder="Ou écrivez ici…"
                 className="h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-black/30 px-3 text-sm text-white placeholder:text-white/35 focus:border-[var(--accent-primary)]/50 focus:outline-none"
               />
               <button
@@ -142,28 +349,30 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
         )}
       </AnimatePresence>
 
-      {/* Orb flottant */}
+      {/* Orb flottant — ouvrir/écouter, JAMAIS fermer au tap (fermeture via ✕) */}
       <motion.button
         whileHover={{ scale: 1.06 }}
         whileTap={{ scale: 0.94 }}
-        onClick={() => {
-          setOpen((v) => !v);
-          if (!open && voice.capabilities.sttSupported && !isVoiceMuted()) {
-            // Ouvre le panneau et lance l'écoute au 2e tap sur l'orbe (déjà ouvert)
-            setTimeout(() => {
-              try {
-                voice.toggleListening();
-              } catch {
-                toast.info('Touchez l’orbe pour parler');
-              }
-            }, 600);
-          }
-        }}
-        aria-label={open ? 'Fermer Maellis' : 'Ouvrir Maellis, assistant vocal'}
+        onClick={() => void handleOrbTap()}
+        aria-label={open ? 'Parler à Maellis' : 'Ouvrir Maellis, assistant vocal'}
         className="relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-gold shadow-[0_0_24px_var(--accent-primary-glow)] transition-all"
       >
-        <span className="absolute inset-0 rounded-full bg-[var(--accent-primary)]/25 animate-ping [animation-duration:2.4s]" />
-        <Mic className="relative h-6 w-6 text-[#0b0817]" />
+        <span
+          className={`absolute inset-0 rounded-full bg-[var(--accent-primary)]/25 ${
+            voice.isListening || recording ? 'animate-ping [animation-duration:1.2s]' : 'animate-ping [animation-duration:2.4s]'
+          }`}
+        />
+        {recording ? (
+          <Square className="relative h-5 w-5 fill-current text-[#0b0817]" />
+        ) : (
+          <Mic className="relative h-6 w-6 text-[#0b0817]" />
+        )}
+        {/* Libellé sous l'orbe (mode centré du portail — maquette « Appuyez pour parler ») */}
+        {align === 'center' && !open && (
+          <span className="pointer-events-none absolute -bottom-6 whitespace-nowrap text-[11px] font-semibold text-white/75">
+            {recording ? 'Enregistrement…' : 'Appuyez pour parler'}
+          </span>
+        )}
       </motion.button>
     </div>
   );
@@ -177,9 +386,11 @@ export function ScanVoiceAssistant({ slug, householdName }: { slug: string; hous
 export function ScanVoiceIntegration({
   slug,
   householdName,
+  align = 'right',
 }: {
   slug: string;
   householdName?: string | null;
+  align?: 'right' | 'center';
 }) {
   useEffect(() => {
     // Bienvenue vocale (nom du foyer) — rejouée au 1er geste si autoplay bloqué
@@ -252,7 +463,7 @@ export function ScanVoiceIntegration({
   return (
     <>
       <VoiceMuteButton position="fixed" />
-      <ScanVoiceAssistant slug={slug} householdName={householdName} />
+      <ScanVoiceAssistant slug={slug} householdName={householdName} align={align} />
     </>
   );
 }

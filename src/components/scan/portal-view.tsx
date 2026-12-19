@@ -31,6 +31,12 @@ import {
   UsersRound,
   Tv2,
   Images,
+  ChefHat,
+  ArrowLeft,
+  Maximize2,
+  Minimize2,
+  Play,
+  X,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -58,7 +64,7 @@ import {
   type NewsItem,
   type MediaLibraryItem,
 } from '@/components/scan/family-widgets';
-import { YouTubeShowcaseCard, type ScanYouTubeData } from '@/components/scan/youtube-showcase';
+import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
 import {
   RadioCard,
   HoroscopeCard,
@@ -72,17 +78,28 @@ import { ScanVoiceIntegration } from '@/components/voice/scan-voice-assistant';
 import { CastTvModal } from '@/components/scan/cast-tv-modal';
 
 /* ═══════════════════════════════════════════════════════════════
-   PORTAIL FAMILIAL — vue partagée QR (/scan/[slug]) et TABLETTE
-   (/display/[token]) : même design, mêmes widgets, mêmes onglets.
+   PORTAIL FAMILIAL — CONCEPT 1 « COCKPIT IMMERSIF »
+   (style Apple Home / Control4 — maquette validée)
 
-   PORTAIL FAMILIAL : chaque QR collé dans la maison ouvre la
-   page de sa pièce, avec les infos de la famille sans compte :
-   - Mur Familial + messages, post-its de la pièce
-   - Liste de courses (cocher / ajouter)
-   - Coffre-fort public — Wi-Fi, codes… copiables sans mot de passe
-   - Recettes du foyer, ambiances sonores, multimédia (YouTube)
-   - Contacts famille & services + SOS
-   - Météo + suggestion contextuelle (Moteur de Conscience)
+   La PHOTO DE LA PIÈCE prend tout l'écran ; les widgets flottent
+   par-dessus en glassmorphism ; NAVIGATION VERTICALE à gauche ;
+   orbe vocal Maellis centré en bas.
+
+   Vue partagée QR (/scan/[slug]) et TABLETTE (/display/[token]).
+
+   Données 100 % réelles (/api/scan) : zones, météo du foyer,
+   famille à la maison (statuts réels), module YouTube, radio,
+   mur familial du jour, post-its, courses, coffre-fort public,
+   recettes, ambiances, actualités, photos de la famille, SOS.
+
+   ONGLETS PAR ZONE (chaque pièce ne montre que ce qui a du sens) :
+   • Salon / défaut  → Accueil · Divert. · Infos · Agenda · Courses · Famille · Photos
+   • Cuisine         → Accueil · RECETTES · Infos · Agenda · Courses · Famille
+   • Chambre         → Accueil · Divert. · Infos · Agenda · Famille · Photos
+   • Entrée/hall     → Accueil · Infos · Agenda · Courses · Famille
+   • Bain / WC       → Accueil · Infos · Famille
+   • Bureau          → Accueil · Divert. · Infos · Agenda · Famille
+   • Extérieur       → Accueil · Infos · Agenda · Famille
    ═══════════════════════════════════════════════════════════════ */
 
 const ZONE_ICONS: Record<string, React.ElementType> = {
@@ -108,6 +125,72 @@ const ZONE_COLORS: Record<string, { hex: string }> = {
   rose: { hex: '#fb7185' },
   sky: { hex: '#38bdf8' },
 };
+
+/* ── Photos réelles des pièces (public/maellis) — même mapping que le hub ── */
+const ROOM_PHOTOS: Array<{ match: RegExp; photo: string }> = [
+  { match: /cuisine|kitchen/i, photo: '/maellis/cuisine.jpg' },
+  { match: /chambre|bedroom|lit\b|bed\b|couch|sofa/i, photo: '/maellis/chambre.jpg' },
+  { match: /salle de bain|bain|bathroom|douche|shower|wc\b|toilette/i, photo: '/maellis/salle-de-bain.jpg' },
+  { match: /salle [àa] manger|dining/i, photo: '/maellis/salle-a-manger.jpg' },
+  { match: /bureau|office|étude|etude|desk/i, photo: '/maellis/bureau.jpg' },
+  { match: /atelier|workshop|bricolage/i, photo: '/maellis/atelier.jpg' },
+  { match: /terrasse|terrace|jardin|garden|patio/i, photo: '/maellis/terrasse.jpg' },
+  { match: /garage|parking/i, photo: '/maellis/garage.jpg' },
+  { match: /entr[ée]e|hall|porch/i, photo: '/maellis/entree.jpg' },
+  { match: /salon|living|séjour|sejour/i, photo: '/maellis/salon.jpg' },
+];
+
+function roomPhoto(name: string): string | null {
+  const hit = ROOM_PHOTOS.find((r) => r.match.test(name));
+  return hit ? hit.photo : null;
+}
+
+/* ── Onglets disponibles selon le type de pièce ── */
+type TabKey = 'accueil' | 'divert' | 'recettes' | 'infos' | 'agenda' | 'shop' | 'famille' | 'photos';
+
+const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
+  accueil: { label: 'Accueil', icon: Home },
+  divert: { label: 'Divert.', icon: Clapperboard },
+  recettes: { label: 'Recettes', icon: ChefHat },
+  infos: { label: 'Infos', icon: Newspaper },
+  agenda: { label: 'Agenda', icon: CalendarDays },
+  shop: { label: 'Courses', icon: ShoppingCart },
+  famille: { label: 'Famille', icon: UsersRound },
+  photos: { label: 'Photos', icon: Images },
+};
+
+function zoneTabs(zoneName: string): TabKey[] {
+  const n = zoneName.toLowerCase();
+  if (n.includes('cuisine') || n.includes('kitchen'))
+    return ['accueil', 'recettes', 'infos', 'agenda', 'shop', 'famille'];
+  if (n.includes('bain') || n.includes('bathroom') || n.includes('wc') || n.includes('toilette'))
+    return ['accueil', 'infos', 'famille'];
+  if (n.includes('entr') || n.includes('hall') || n.includes('couloir'))
+    return ['accueil', 'infos', 'agenda', 'shop', 'famille'];
+  if (n.includes('chambre') || n.includes('bedroom'))
+    return ['accueil', 'divert', 'infos', 'agenda', 'famille', 'photos'];
+  if (n.includes('bureau') || n.includes('office'))
+    return ['accueil', 'divert', 'infos', 'agenda', 'famille'];
+  if (n.includes('jardin') || n.includes('garage') || n.includes('terrasse') || n.includes('ext'))
+    return ['accueil', 'infos', 'agenda', 'famille'];
+  return ['accueil', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos'];
+}
+
+/* ── Statuts de présence réels (FamilyMember.status) ── */
+const STATUS_LABELS: Record<string, { label: string; color: string }> = {
+  home: { label: 'À la maison', color: '#34d399' },
+  work: { label: 'Au travail', color: '#fbbf24' },
+  school: { label: "À l'école", color: '#38bdf8' },
+  en_route: { label: 'En route', color: '#00e5d0' },
+  away: { label: 'Dehors', color: '#a78bfa' },
+  offline: { label: 'Hors ligne', color: '#64748b' },
+};
+
+interface ScanFamilyMember {
+  name: string;
+  avatarColor: string;
+  status: string;
+}
 
 interface ScanResult {
   zone: {
@@ -147,6 +230,8 @@ interface ScanResult {
   context: { hour: number; weekday: string };
   news?: NewsItem[];
   mediaLibrary?: MediaLibraryItem[];
+  family?: ScanFamilyMember[];
+  householdMaisonCode?: string | null;
 }
 
 type ScanState =
@@ -165,16 +250,46 @@ function getStoredAccessCode(): string {
   }
 }
 
+/* ── Miniature de photo de famille (accueil) ── */
+function PhotoThumb({ item, accent }: { item: MediaLibraryItem; accent: string }) {
+  return (
+    <a
+      href={`/api/media?id=${item.id}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group relative block aspect-square overflow-hidden rounded-2xl border border-white/10 bg-black/40"
+      title={item.name}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`/api/media?id=${item.id}`}
+        alt={item.name}
+        loading="lazy"
+        className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+      />
+      <span
+        className="absolute inset-0 rounded-2xl opacity-0 transition-opacity group-hover:opacity-100"
+        style={{ boxShadow: `inset 0 0 0 2px ${accent}88` }}
+      />
+    </a>
+  );
+}
+
 export function ScanPortalView({ slug }: { slug: string }) {
   const [state, setState] = useState<ScanState>({ status: 'loading' });
   const [hour, setHour] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState(false);
-  // Onglets du portail : Divertissement | Infos | Agenda | SmartShop | Famille
-  const [tab, setTab] = useState<'fun' | 'infos' | 'agenda' | 'shop' | 'famille' | 'photos'>('fun');
+  // Concept 1 : navigation verticale à gauche — onglet selon la pièce
+  const [tab, setTab] = useState<TabKey>('accueil');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  // Lecteur « À la une » (héros multimédia de l'accueil)
+  const [heroPlaying, setHeroPlaying] = useState<ScanYouTubeItem | null>(null);
   // Modal « Diffuser sur TV » (Google Cast + Mode TV Samsung)
   const [tvModal, setTvModal] = useState(false);
+
+  const zoneSlug = decodeURIComponent(slug);
 
   const fetchScanData = async (accessCode?: string): Promise<ScanResult | { error: string } | { locked: string }> => {
     try {
@@ -182,7 +297,7 @@ export function ScanPortalView({ slug }: { slug: string }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          slug: decodeURIComponent(slug),
+          slug: zoneSlug,
           accessCode: accessCode || getStoredAccessCode() || undefined,
         }),
       });
@@ -222,12 +337,13 @@ export function ScanPortalView({ slug }: { slug: string }) {
         return;
       }
       setHour(new Date().getHours());
+      setTab('accueil');
       setState({ status: 'success', data: result });
     })();
     return () => {
       cancelled = true;
     };
-  }, [slug, refreshKey]);
+  }, [zoneSlug, refreshKey]);
 
   const submitAccessCode = async () => {
     const code = codeInput.trim();
@@ -265,15 +381,31 @@ export function ScanPortalView({ slug }: { slug: string }) {
     setState({ status: 'success', data: result });
   };
 
+  /* ── Plein écran (bouton demandé) ── */
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      } else {
+        await document.documentElement.requestFullscreen();
+        setIsFullscreen(true);
+      }
+    } catch {
+      // refusé (iframe sans allow) — pas bloquant
+    }
+  };
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
   const accent =
     state.status === 'success'
       ? ZONE_COLORS[state.data.zone.color]?.hex || '#00e5d0'
       : '#00e5d0';
-
-  const ZoneIcon =
-    state.status === 'success'
-      ? ZONE_ICONS[state.data.zone.icon] || MapPin
-      : MapPin;
 
   const greeting =
     hour !== null
@@ -292,7 +424,6 @@ export function ScanPortalView({ slug }: { slug: string }) {
   const renderWidget = (key: string, i: number) => {
     if (state.status !== 'success') return null;
     const d = state.data;
-    const zoneSlug = decodeURIComponent(slug);
     switch (key) {
       case 'weather':
         return <WeatherCard key={key} accent={accent} weather={d.weather} delay={0.12 + i * 0.05} />;
@@ -362,472 +493,753 @@ export function ScanPortalView({ slug }: { slug: string }) {
     }
   };
 
+  /* ── Héros multimédia « À la une » (1er contenu YouTube de la zone) ── */
+  const heroItem: ScanYouTubeItem | null = (() => {
+    if (state.status !== 'success') return null;
+    const cats = [...(state.data.youtube?.video ?? []), ...(state.data.youtube?.music ?? [])];
+    for (const c of cats) {
+      const first = (c.items ?? [])[0];
+      if (first?.youtubeId) return first;
+    }
+    return null;
+  })();
+
+  const tabs: TabKey[] =
+    state.status === 'success' ? zoneTabs(state.data.zone.name) : ['accueil'];
+
   return (
     <div
-      className="min-h-screen flex flex-col items-center justify-start p-4 py-8 sm:p-6"
+      className="relative min-h-screen"
       style={{
         background:
           'radial-gradient(1200px 800px at 50% -10%, rgba(139,92,246,0.25), transparent 60%), radial-gradient(900px 600px at 90% 110%, rgba(255,107,74,0.18), transparent 55%), linear-gradient(180deg, #14101f 0%, #1a1330 45%, #120e1c 100%)',
       }}
     >
-      {/* Brand header */}
-      <motion.header
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-6 flex items-center gap-2"
-      >
-        <Sparkles className="h-5 w-5" style={{ color: '#00e5d0', filter: 'drop-shadow(0 0 8px rgba(0,229,208,0.6))' }} />
-        <span className="text-sm font-bold uppercase tracking-[0.3em] text-white/90">Maellis</span>
-      </motion.header>
+      {/* ═══ PHOTO DE LA PIÈCE PLEIN ÉCRAN (Concept 1) ═══ */}
+      {state.status === 'success' && roomPhoto(state.data.zone.name) && (
+        <div className="fixed inset-0 z-0" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={roomPhoto(state.data.zone.name) as string}
+            alt=""
+            className="h-full w-full object-cover"
+          />
+          {/* Voiles pour la lisibilité : haut + bas + teinte accent */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(10,7,18,0.88) 0%, rgba(10,7,18,0.55) 30%, rgba(10,7,18,0.55) 60%, rgba(10,7,18,0.94) 100%)',
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{ background: `radial-gradient(900px 500px at 85% 110%, ${accent}1f, transparent 60%)` }}
+          />
+        </div>
+      )}
 
-      <AnimatePresence mode="wait">
-        {/* ─── LOADING ─── */}
-        {state.status === 'loading' && (
-          <motion.div
-            key="loading"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="flex flex-col items-center gap-5 py-16"
-          >
-            <div className="relative">
-              <div
-                className="h-20 w-20 animate-pulse rounded-3xl border"
-                style={{ borderColor: `${accent}55`, background: `${accent}11` }}
-              />
-              <Loader2
-                className="absolute inset-0 m-auto h-8 w-8 animate-spin"
-                style={{ color: accent }}
-              />
-            </div>
-            <p className="text-sm tracking-wide text-white/60">Connexion à la maison…</p>
-          </motion.div>
-        )}
-
-        {/* ─── ERROR ─── */}
-        {state.status === 'error' && (
-          <motion.div
-            key="error"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="w-full max-w-sm rounded-3xl border border-[#ff6b4a]/30 bg-[#ff6b4a]/[0.06] p-7 text-center backdrop-blur"
-          >
-            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ff6b4a]/15">
-              <AlertCircle className="h-7 w-7 text-[#ff6b4a]" />
-            </div>
-            <h1 className="mb-2 text-lg font-semibold text-white">Scan impossible</h1>
-            <p className="mb-6 text-sm leading-relaxed text-white/60">{state.message}</p>
-            <div className="flex flex-col gap-2.5">
-              <button
-                onClick={retryScan}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#ff6b4a]/15 text-sm font-semibold text-[#ff8a6b] transition-colors hover:bg-[#ff6b4a]/25"
-              >
-                <RefreshCw className="h-4 w-4" />
-                Réessayer
-              </button>
-              <Link
-                href="/"
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
-              >
-                <Home className="h-4 w-4" />
-                Retour à l'accueil
-              </Link>
-            </div>
-          </motion.div>
-        )}
-
-        {/* ─── LOCKED — CODE D'ACCÈS FOYER (Ext. 1) ─── */}
-        {state.status === 'locked' && (
-          <motion.div
-            key="locked"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="w-full max-w-sm rounded-3xl border border-[#00e5d0]/25 bg-white/[0.04] p-7 text-center backdrop-blur"
-          >
-            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#00e5d0]/15">
-              <Lock className="h-7 w-7 text-[#00e5d0]" />
-            </div>
-            <h1 className="mb-2 text-lg font-semibold text-white">
-              {state.householdName ? `${state.householdName} — accès protégé` : 'Accès protégé'}
-            </h1>
-            <p className="mb-5 text-sm leading-relaxed text-white/60">
-              Cette maison demande son code d&apos;accès. Demandez-le au foyer, puis saisissez-le ci-dessous.
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                submitAccessCode();
-              }}
-              className="flex flex-col gap-2.5"
+      <div className="relative z-10 mx-auto flex w-full max-w-[1500px] flex-col px-3 pb-36 pt-4 min-[768px]:px-5 min-[1400px]:px-8 min-[1400px]:pb-40 min-[1400px]:pt-6">
+        <AnimatePresence mode="wait">
+          {/* ─── LOADING ─── */}
+          {state.status === 'loading' && (
+            <motion.div
+              key="loading"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="flex flex-col items-center gap-5 py-16"
             >
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                autoFocus
-                value={codeInput}
-                onChange={(e) => setCodeInput(e.target.value)}
-                placeholder="Code d'accès"
-                className={`h-12 w-full rounded-xl border bg-black/30 px-4 text-center text-lg tracking-[0.3em] text-white placeholder:text-white/30 focus:outline-none ${
-                  codeError ? 'border-[#ff6b4a]/60' : 'border-white/10 focus:border-[#00e5d0]/50'
-                }`}
-              />
-              {codeError && (
-                <p className="text-xs text-[#ff8a6b]">Code incorrect — réessayez.</p>
-              )}
-              <button
-                type="submit"
-                disabled={!codeInput.trim()}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#00e5d0]/15 text-sm font-semibold text-[#00e5d0] transition-colors hover:bg-[#00e5d0]/25 disabled:opacity-40"
-              >
-                <Unlock className="h-4 w-4" />
-                Déverrouiller
-              </button>
-              <Link
-                href="/"
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
-              >
-                <Home className="h-4 w-4" />
-                Retour à l&apos;accueil
-              </Link>
-            </form>
-          </motion.div>
-        )}
-
-        {/* ─── SUCCESS — PORTAIL FAMILIAL ─── */}
-        {state.status === 'success' && (
-          <motion.div
-            key="success"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full max-w-md"
-          >
-            {/* Zone hero */}
-            <div className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-6 text-center backdrop-blur-xl">
-              <motion.div
-                initial={{ scale: 0.6, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 220, damping: 18, delay: 0.1 }}
-                className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-3xl"
-                style={{
-                  background: `${accent}1a`,
-                  boxShadow: `0 0 32px ${accent}40, inset 0 0 18px ${accent}22`,
-                }}
-              >
-                <ZoneIcon className="h-7 w-7" style={{ color: accent }} />
-              </motion.div>
-
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.25em] text-white/40">
-                {state.data.zone.householdName}
-              </p>
-              <h1 className="text-3xl font-bold text-white" style={{ textShadow: `0 0 24px ${accent}55` }}>
-                {state.data.zone.name}
-              </h1>
-              <p className="mt-1.5 text-sm text-white/55">
-                {full?.greeting ?? `${greeting} — bienvenue`}
-              </p>
-              <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs text-white/60">
-                <MapPin className="h-3 w-3" style={{ color: accent }} />
-                {state.data.zone.interactionCount} scan
-                {state.data.zone.interactionCount > 1 ? 's' : ''} dans cette pièce
-              </p>
-            </div>
-
-            {/* Infos configurées par le foyer pour cette zone */}
-            {state.data.displayInfo?.message && (
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2, duration: 0.45 }}
-                className="mb-4 rounded-3xl border p-5"
-                style={{ borderColor: `${accent}33`, background: `${accent}0d` }}
-              >
-                <p
-                  className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em]"
+              <div className="relative">
+                <div
+                  className="h-20 w-20 animate-pulse rounded-3xl border"
+                  style={{ borderColor: `${accent}55`, background: `${accent}11` }}
+                />
+                <Loader2
+                  className="absolute inset-0 m-auto h-8 w-8 animate-spin"
                   style={{ color: accent }}
-                >
-                  Infos de cette zone
-                </p>
-                <p className="whitespace-pre-line text-sm leading-relaxed text-white/85">
-                  {state.data.displayInfo.message}
-                </p>
-              </motion.div>
-            )}
+                />
+              </div>
+              <p className="text-sm tracking-wide text-white/60">Connexion à la maison…</p>
+            </motion.div>
+          )}
 
-            {/* ═══ ONGLETS DU PORTAIL ═══
-                Divertissement | Infos | Agenda | Courses | Famille | Photos */}
-            {(() => {
-              const d = state.data;
-              const portal = d.portal;
-              const hasYouTube =
-                d.youtube && (d.youtube.video.length > 0 || d.youtube.music.length > 0);
-              const radioCount = d.radio?.length ?? 0;
-              const agendaCount = (portal?.agenda.length ?? 0) + (portal?.birthdays.length ?? 0);
-              const missingCount = portal?.pantry.filter((p) => p.status === 'missing').length ?? 0;
-              const photoCount = (d.mediaLibrary ?? []).filter((m) =>
-                m.mimeType?.startsWith('image/'),
-              ).length;
-              const tabs = [
-                { key: 'fun' as const, label: 'Divert.', icon: Clapperboard, badge: radioCount },
-                { key: 'infos' as const, label: 'Infos', icon: Newspaper, badge: 0 },
-                { key: 'agenda' as const, label: 'Agenda', icon: CalendarDays, badge: agendaCount },
-                { key: 'shop' as const, label: 'Courses', icon: ShoppingCart, badge: missingCount },
-                { key: 'famille' as const, label: 'Famille', icon: UsersRound, badge: 0 },
-                { key: 'photos' as const, label: 'Photos', icon: Images, badge: photoCount },
-              ];
-              const familleWidgets = (d.widgets || []).filter(
-                (w) => !['weather', 'news', 'courses', 'media', 'medialib'].includes(w)
-              );
-              return (
-                <>
-                  {/* Barre d'onglets (collante) */}
-                  <div className="sticky top-2 z-30 mb-4 grid grid-cols-6 gap-1 rounded-2xl border border-white/[0.1] bg-[#181226]/95 p-1.5 shadow-lg backdrop-blur-xl">
-                    {tabs.map((t) => {
-                      const active = tab === t.key;
+          {/* ─── ERROR ─── */}
+          {state.status === 'error' && (
+            <motion.div
+              key="error"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="mx-auto w-full max-w-sm rounded-3xl border border-[#ff6b4a]/30 bg-[#ff6b4a]/[0.06] p-7 text-center backdrop-blur-xl"
+            >
+              <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ff6b4a]/15">
+                <AlertCircle className="h-7 w-7 text-[#ff6b4a]" />
+              </div>
+              <h1 className="mb-2 text-lg font-semibold text-white">Scan impossible</h1>
+              <p className="mb-6 text-sm leading-relaxed text-white/60">{state.message}</p>
+              <div className="flex flex-col gap-2.5">
+                <button
+                  onClick={retryScan}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#ff6b4a]/15 text-sm font-semibold text-[#ff8a6b] transition-colors hover:bg-[#ff6b4a]/25"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Réessayer
+                </button>
+                <Link
+                  href="/"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
+                >
+                  <Home className="h-4 w-4" />
+                  Retour à l&apos;accueil
+                </Link>
+              </div>
+            </motion.div>
+          )}
+
+          {/* ─── LOCKED — CODE D'ACCÈS FOYER (Ext. 1) ─── */}
+          {state.status === 'locked' && (
+            <motion.div
+              key="locked"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="mx-auto w-full max-w-sm rounded-3xl border border-[#00e5d0]/25 bg-white/[0.04] p-7 text-center backdrop-blur-xl"
+            >
+              <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#00e5d0]/15">
+                <Lock className="h-7 w-7 text-[#00e5d0]" />
+              </div>
+              <h1 className="mb-2 text-lg font-semibold text-white">
+                {state.householdName ? `${state.householdName} — accès protégé` : 'Accès protégé'}
+              </h1>
+              <p className="mb-5 text-sm leading-relaxed text-white/60">
+                Cette maison demande son code d&apos;accès. Demandez-le au foyer, puis saisissez-le ci-dessous.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitAccessCode();
+                }}
+                className="flex flex-col gap-2.5"
+              >
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  autoFocus
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value)}
+                  placeholder="Code d'accès"
+                  className={`h-12 w-full rounded-xl border bg-black/30 px-4 text-center text-lg tracking-[0.3em] text-white placeholder:text-white/30 focus:outline-none ${
+                    codeError ? 'border-[#ff6b4a]/60' : 'border-white/10 focus:border-[#00e5d0]/50'
+                  }`}
+                />
+                {codeError && (
+                  <p className="text-xs text-[#ff8a6b]">Code incorrect — réessayez.</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={!codeInput.trim()}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#00e5d0]/15 text-sm font-semibold text-[#00e5d0] transition-colors hover:bg-[#00e5d0]/25 disabled:opacity-40"
+                >
+                  <Unlock className="h-4 w-4" />
+                  Déverrouiller
+                </button>
+                <Link
+                  href="/"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
+                >
+                  <Home className="h-4 w-4" />
+                  Retour à l&apos;accueil
+                </Link>
+              </form>
+            </motion.div>
+          )}
+
+          {/* ─── SUCCESS — COCKPIT IMMERSIF ─── */}
+          {state.status === 'success' && (() => {
+            const d = state.data;
+            const portal = d.portal;
+            const tabsCfg = zoneTabs(d.zone.name);
+            const family = d.family ?? [];
+            const homeCount = family.filter((f) => f.status === 'home' || f.status === 'en_route').length;
+            const photos = (d.mediaLibrary ?? []).filter((m) => m?.mimeType?.startsWith('image/'));
+            const hasYouTube =
+              d.youtube && (d.youtube.video.length > 0 || d.youtube.music.length > 0);
+            const radioCount = d.radio?.length ?? 0;
+            const agendaCount = (portal?.agenda.length ?? 0) + (portal?.birthdays.length ?? 0);
+            const missingCount = portal?.pantry.filter((p) => p.status === 'missing').length ?? 0;
+            const familleWidgets = (d.widgets || []).filter(
+              (w) => !['weather', 'news', 'courses', 'media', 'medialib', 'recipes'].includes(w)
+            );
+            const badgeFor: Partial<Record<TabKey, number>> = {
+              divert: radioCount,
+              agenda: agendaCount,
+              shop: missingCount,
+              photos: photos.length,
+            };
+            const hubHref = d.householdMaisonCode ? `/maison/${d.householdMaisonCode}` : '/';
+
+            return (
+              <motion.div
+                key="success"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {/* ══════════ TOP BAR : retour hub · brand · pièce · météo · présents · plein écran ══════════ */}
+                <motion.header
+                  initial={{ opacity: 0, y: -12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5 }}
+                  className="mb-4 flex flex-wrap items-center gap-2 min-[768px]:gap-3"
+                >
+                  {/* Flèche de navigation : retour au hub « Contrôle de la Maison » */}
+                  <Link
+                    href={hubHref}
+                    aria-label="Retour au Contrôle de la Maison"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] backdrop-blur-xl transition-colors hover:bg-white/[0.12]"
+                  >
+                    <ArrowLeft className="h-5 w-5 text-white/80" />
+                  </Link>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Sparkles className="h-5 w-5 shrink-0" style={{ color: accent, filter: `drop-shadow(0 0 8px ${accent}88)` }} />
+                    <span className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/85">Maellis</span>
+                    <span className="hidden text-white/30 sm:inline">·</span>
+                    <span className="truncate text-sm font-bold text-white min-[1400px]:text-lg">
+                      {d.zone.name}
+                    </span>
+                  </div>
+                  <div className="ml-auto flex items-center gap-2">
+                    {/* Météo réelle du foyer */}
+                    {d.weather && d.weather.condition !== 'N/A' && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.07] px-3 py-2 text-xs font-semibold text-white backdrop-blur-xl min-[1400px]:px-4 min-[1400px]:text-sm">
+                        <span aria-hidden>{d.weather.icon}</span>
+                        {Math.round(d.weather.temperature)}°C
+                        <span className="hidden text-white/55 sm:inline">{d.weather.condition}</span>
+                      </span>
+                    )}
+                    {/* Famille à la maison — statuts réels */}
+                    {family.length > 0 && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.07] px-3 py-2 text-xs font-semibold text-white backdrop-blur-xl min-[1400px]:px-4 min-[1400px]:text-sm">
+                        <UsersRound className="h-3.5 w-3.5" style={{ color: '#34d399' }} />
+                        {homeCount > 0 ? `${homeCount} à la maison` : `${family.length} membres`}
+                      </span>
+                    )}
+                    {/* Plein écran */}
+                    <button
+                      onClick={toggleFullscreen}
+                      aria-label={isFullscreen ? 'Quitter le plein écran' : 'Afficher en plein écran'}
+                      title="Plein écran"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] backdrop-blur-xl transition-colors hover:bg-white/[0.12]"
+                    >
+                      {isFullscreen ? (
+                        <Minimize2 className="h-5 w-5 text-white/80" />
+                      ) : (
+                        <Maximize2 className="h-5 w-5 text-white/80" />
+                      )}
+                    </button>
+                  </div>
+                </motion.header>
+
+                {/* Salutation + infos de la zone (configurées par le foyer) */}
+                <div className="mb-4 min-[1400px]:mb-6">
+                  <h1
+                    className="text-[clamp(30px,6vw,54px)] font-bold leading-tight tracking-[-0.02em] text-white"
+                    style={{ textShadow: `0 2px 24px rgba(0,0,0,0.55), 0 0 40px ${accent}44` }}
+                  >
+                    {full?.greeting ?? `${greeting} — bienvenue`}
+                  </h1>
+                  <p className="mt-1 text-sm text-white/60 min-[1400px]:text-base">
+                    {d.zone.householdName} · {d.zone.interactionCount} scan
+                    {d.zone.interactionCount > 1 ? 's' : ''} dans cette pièce
+                  </p>
+                  {d.displayInfo?.message && (
+                    <div
+                      className="mt-3 max-w-2xl rounded-2xl border p-4 backdrop-blur-xl"
+                      style={{ borderColor: `${accent}3a`, background: `${accent}14` }}
+                    >
+                      <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+                        Infos de cette zone
+                      </p>
+                      <p className="whitespace-pre-line text-sm leading-relaxed text-white/90">
+                        {d.displayInfo.message}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* ══════════ RAIL VERTICAL (gauche) + CONTENU ══════════ */}
+                <div className="flex items-start gap-3 min-[1400px]:gap-5">
+                  {/* ── Navigation verticale en verre ── */}
+                  <nav
+                    className="sticky top-4 flex shrink-0 flex-col items-center gap-1 rounded-3xl border border-white/10 bg-[#12101c]/85 p-2 shadow-xl backdrop-blur-xl min-[1400px]:top-6 min-[1400px]:gap-1.5 min-[1400px]:p-2.5"
+                    aria-label="Sections de la pièce"
+                  >
+                    {tabsCfg.map((t) => {
+                      const meta = TAB_META[t];
+                      const active = tab === t;
+                      const badge = badgeFor[t] ?? 0;
                       return (
                         <button
-                          key={t.key}
-                          onClick={() => setTab(t.key)}
-                          className="relative flex flex-col items-center gap-1 rounded-xl py-2 transition-colors"
-                          style={active ? { background: `${accent}1f` } : undefined}
+                          key={t}
+                          onClick={() => setTab(t)}
+                          className="group relative flex h-11 w-11 flex-col items-center justify-center rounded-2xl transition-all duration-300 min-[1400px]:h-14 min-[1400px]:w-14"
+                          style={active ? { background: `${accent}26`, boxShadow: `0 0 18px ${accent}44` } : undefined}
                           aria-current={active ? 'page' : undefined}
+                          title={meta.label}
                         >
-                          <t.icon
-                            className="h-4 w-4"
+                          <meta.icon
+                            className="h-5 w-5 min-[1400px]:h-6 min-[1400px]:w-6"
                             style={{ color: active ? accent : 'rgba(255,255,255,0.55)' }}
                           />
                           <span
-                            className={`text-[10px] font-bold tracking-wide ${
-                              active ? 'text-white' : 'text-white/50'
-                            }`}
+                            className="mt-0.5 text-[8px] font-bold leading-none min-[1400px]:text-[9px]"
+                            style={{ color: active ? accent : 'rgba(255,255,255,0.45)' }}
                           >
-                            {t.label}
+                            {meta.label}
                           </span>
-                          {t.badge > 0 && (
+                          {badge > 0 && (
                             <span
                               className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold"
-                              style={{ background: `${accent}2e`, color: accent }}
+                              style={{ background: accent, color: '#0a0712' }}
                             >
-                              {t.badge}
+                              {badge}
                             </span>
                           )}
                         </button>
                       );
                     })}
-                  </div>
+                  </nav>
 
-                  {/* ── ONGLET DIVERTISSEMENT : Films + Musique (Netflix) + Radio ── */}
-                  {tab === 'fun' && (
-                    <div>
-                      {/* Météo du jour dès l'accueil (si widget activé) */}
-                      {(d.widgets || []).includes('weather') && renderWidget('weather', 0)}
-                      {hasYouTube && d.youtube && (
-                        <div className="mb-4">
-                          <YouTubeShowcaseCard accent={accent} data={d.youtube} delay={0.1} />
-                        </div>
-                      )}
-                      {/* Diffuser sur TV (Cast + Mode TV Samsung) */}
-                      {(d.youtube?.video?.length ?? 0) > 0 && (
-                        <motion.button
-                          initial={{ opacity: 0, y: 14 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.12, duration: 0.45 }}
-                          onClick={() => setTvModal(true)}
-                          className="mb-4 flex w-full items-center justify-center gap-2 rounded-3xl border border-white/[0.1] bg-white/[0.05] p-4 text-sm font-bold text-white backdrop-blur-xl transition-colors hover:bg-white/[0.09]"
-                        >
-                          <Tv2 className="h-4 w-4" style={{ color: accent }} />
-                          Diffuser sur TV
-                        </motion.button>
-                      )}
-                      <RadioCard accent={accent} stations={d.radio ?? []} delay={0.16} />
-                      {!hasYouTube && radioCount === 0 && (
+                  {/* ── Contenu flottant glassmorphism ── */}
+                  <div className="min-w-0 flex-1">
+                    <AnimatePresence mode="wait">
+                      {/* ═════ ACCUEIL — cockpit : À la une · YouTube · Photos · météo ═════ */}
+                      {tab === 'accueil' && (
                         <motion.div
+                          key="accueil"
                           initial={{ opacity: 0, y: 14 }}
                           animate={{ opacity: 1, y: 0 }}
-                          className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-6 text-center backdrop-blur-xl"
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
                         >
-                          <Clapperboard className="mx-auto mb-3 h-8 w-8" style={{ color: accent }} />
-                          <p className="text-sm font-semibold text-white">Divertissement à venir</p>
-                          <p className="mt-1 text-xs leading-relaxed text-white/50">
-                            La famille prépare des films, des musiques et des radios pour cette
-                            pièce — repassez bientôt !
-                          </p>
+                          {/* À la une (héros multimédia réel) */}
+                          {heroItem && (
+                            <motion.section
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.08, duration: 0.45 }}
+                              className="mb-4 overflow-hidden rounded-3xl border border-white/10 shadow-2xl backdrop-blur-xl"
+                              style={{ background: 'rgba(14,11,24,0.72)' }}
+                            >
+                              <div className="relative aspect-[2.6/1] w-full min-[1400px]:aspect-[3.4/1]">
+                                {heroItem.thumbnail ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={heroItem.thumbnail}
+                                    alt={heroItem.title}
+                                    className="absolute inset-0 h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div
+                                    className="absolute inset-0"
+                                    style={{ background: `linear-gradient(135deg, ${accent}44, rgba(0,0,0,0.6))` }}
+                                  />
+                                )}
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+                                <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+                                      À la une
+                                    </p>
+                                    <p className="truncate text-lg font-bold text-white min-[1400px]:text-2xl">
+                                      {heroItem.title}
+                                    </p>
+                                  </div>
+                                  <button
+                                    onClick={() => setHeroPlaying(heroItem)}
+                                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-110 min-[1400px]:h-14 min-[1400px]:w-14"
+                                    style={{ background: accent, boxShadow: `0 0 24px ${accent}77` }}
+                                    aria-label={`Lire ${heroItem.title}`}
+                                  >
+                                    <Play className="h-5 w-5 fill-current text-[#0a0712] min-[1400px]:h-6 min-[1400px]:w-6" />
+                                  </button>
+                                </div>
+                              </div>
+                            </motion.section>
+                          )}
+
+                          {/* Multimédia configuré pour la zone (URL YouTube du dashboard) */}
+                          {(d.widgets || []).includes('media') && !hasYouTube && renderWidget('media', 0)}
+
+                          {/* Module YouTube façon Netflix */}
+                          {hasYouTube && d.youtube && (
+                            <div className="mb-4">
+                              <YouTubeShowcaseCard accent={accent} data={d.youtube} delay={0.12} />
+                            </div>
+                          )}
+
+                          {/* Diffuser sur TV (Cast + Mode TV Samsung) */}
+                          {(d.youtube?.video?.length ?? 0) > 0 && (
+                            <motion.button
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.16, duration: 0.45 }}
+                              onClick={() => setTvModal(true)}
+                              className="mb-4 flex w-full items-center justify-center gap-2 rounded-3xl border border-white/10 bg-white/[0.07] p-4 text-sm font-bold text-white backdrop-blur-xl transition-colors hover:bg-white/[0.12]"
+                            >
+                              <Tv2 className="h-4 w-4" style={{ color: accent }} />
+                              Diffuser sur TV
+                            </motion.button>
+                          )}
+
+                          {/* Photos de la maison — compactes sur l'accueil (jamais en cuisine : l'onglet n'existe pas) */}
+                          {tabsCfg.includes('photos') && photos.length > 0 && (
+                            <motion.section
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.2, duration: 0.45 }}
+                              className="mb-4 rounded-3xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-xl"
+                            >
+                              <div className="mb-3 flex items-center justify-between">
+                                <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/55">
+                                  <Images className="h-3.5 w-3.5" style={{ color: accent }} />
+                                  Photos de la maison ({photos.length})
+                                </p>
+                                <button
+                                  onClick={() => setTab('photos')}
+                                  className="text-[11px] font-semibold"
+                                  style={{ color: accent }}
+                                >
+                                  Tout voir ›
+                                </button>
+                              </div>
+                              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                                {photos.slice(0, 8).map((m) => (
+                                  <PhotoThumb key={m.id} item={m} accent={accent} />
+                                ))}
+                              </div>
+                            </motion.section>
+                          )}
+
+                          {/* Météo détaillée + suggestion Maellis */}
+                          {(d.widgets || []).includes('weather') && renderWidget('weather', 1)}
                         </motion.div>
                       )}
-                      {(d.widgets || []).includes('media') && renderWidget('media', 0)}
-                      {(d.widgets || []).includes('medialib') && renderWidget('medialib', 1)}
-                    </div>
-                  )}
 
-                  {/* ── ONGLET INFOS : Actualités + Météo + Horoscope ── */}
-                  {tab === 'infos' && (
-                    <div>
-                      {/* Liens épinglés par le foyer */}
-                      {(portal?.pinnedNewsLinks.length ?? 0) > 0 && (
-                        <motion.section
+                      {/* ═════ DIVERTISSEMENT : films + musique + radio + ambiance ═════ */}
+                      {tab === 'divert' && (
+                        <motion.div
+                          key="divert"
                           initial={{ opacity: 0, y: 14 }}
                           animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.08, duration: 0.45 }}
-                          className="mb-4 rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 backdrop-blur-xl"
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
                         >
-                          <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">
-                            À lire — liens du foyer
-                          </p>
-                          <ul className="space-y-2">
-                            {portal!.pinnedNewsLinks.map((l) => (
-                              <li key={l.id}>
-                                <a
-                                  href={l.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="flex items-center gap-2.5 rounded-2xl bg-white/[0.04] p-3 transition-colors hover:bg-white/[0.08]"
-                                >
-                                  <Newspaper className="h-4 w-4 shrink-0" style={{ color: accent }} />
-                                  <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-sm font-medium text-white">
-                                      {l.title}
-                                    </span>
-                                    {l.source && (
-                                      <span className="block text-[11px] text-white/40">{l.source}</span>
-                                    )}
-                                  </span>
-                                </a>
-                              </li>
-                            ))}
-                          </ul>
-                        </motion.section>
+                          {hasYouTube && d.youtube && (
+                            <div className="mb-4">
+                              <YouTubeShowcaseCard accent={accent} data={d.youtube} delay={0.1} />
+                            </div>
+                          )}
+                          {(d.youtube?.video?.length ?? 0) > 0 && (
+                            <motion.button
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.12, duration: 0.45 }}
+                              onClick={() => setTvModal(true)}
+                              className="mb-4 flex w-full items-center justify-center gap-2 rounded-3xl border border-white/10 bg-white/[0.07] p-4 text-sm font-bold text-white backdrop-blur-xl transition-colors hover:bg-white/[0.12]"
+                            >
+                              <Tv2 className="h-4 w-4" style={{ color: accent }} />
+                              Diffuser sur TV
+                            </motion.button>
+                          )}
+                          <RadioCard accent={accent} stations={d.radio ?? []} delay={0.16} />
+                          {(d.widgets || []).includes('media') && !hasYouTube && renderWidget('media', 1)}
+                          {(d.widgets || []).includes('ambiance') && renderWidget('ambiance', 2)}
+                          {(d.widgets || []).includes('medialib') && renderWidget('medialib', 3)}
+                          {!hasYouTube && radioCount === 0 && (
+                            <motion.div
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              className="mb-4 rounded-3xl border border-white/10 bg-white/[0.06] p-6 text-center backdrop-blur-xl"
+                            >
+                              <Clapperboard className="mx-auto mb-3 h-8 w-8" style={{ color: accent }} />
+                              <p className="text-sm font-semibold text-white">Divertissement à venir</p>
+                              <p className="mt-1 text-xs leading-relaxed text-white/50">
+                                La famille prépare des films, des musiques et des radios pour cette
+                                pièce — repassez bientôt !
+                              </p>
+                            </motion.div>
+                          )}
+                        </motion.div>
                       )}
-                      {/* Météo du jour (+ ville du foyer) */}
-                      {portal?.cityName && (
-                        <p className="mb-1 px-1 text-xs text-white/45">
-                          🌦️ Météo à {portal.cityName}
-                        </p>
+
+                      {/* ═════ RECETTES (onglet dédié Cuisine) ═════ */}
+                      {tab === 'recettes' && (
+                        <motion.div
+                          key="recettes"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <RecipesCard accent={accent} recipes={d.recipes} delay={0.1} />
+                          {(d.widgets || []).includes('timers') && renderWidget('timers', 1)}
+                        </motion.div>
                       )}
-                      {renderWidget('weather', 0)}
-                      {renderWidget('news', 1)}
-                      {/* Horoscope quotidien */}
-                      {portal?.horoscope && (
-                        <HoroscopeCard accent={accent} horoscope={portal.horoscope} delay={0.2} />
+
+                      {/* ═════ INFOS : liens du foyer · météo · actualités · horoscope ═════ */}
+                      {tab === 'infos' && (
+                        <motion.div
+                          key="infos"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          {(portal?.pinnedNewsLinks.length ?? 0) > 0 && (
+                            <motion.section
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.08, duration: 0.45 }}
+                              className="mb-4 rounded-3xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-xl"
+                            >
+                              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">
+                                À lire — liens du foyer
+                              </p>
+                              <ul className="space-y-2">
+                                {portal!.pinnedNewsLinks.map((l) => (
+                                  <li key={l.id}>
+                                    <a
+                                      href={l.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="flex items-center gap-2.5 rounded-2xl bg-white/[0.05] p-3 transition-colors hover:bg-white/[0.1]"
+                                    >
+                                      <Newspaper className="h-4 w-4 shrink-0" style={{ color: accent }} />
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm font-medium text-white">
+                                          {l.title}
+                                        </span>
+                                        {l.source && (
+                                          <span className="block text-[11px] text-white/40">{l.source}</span>
+                                        )}
+                                      </span>
+                                    </a>
+                                  </li>
+                                ))}
+                              </ul>
+                            </motion.section>
+                          )}
+                          {portal?.cityName && (
+                            <p className="mb-1 px-1 text-xs text-white/45">
+                              🌦️ Météo à {portal.cityName}
+                            </p>
+                          )}
+                          {renderWidget('weather', 0)}
+                          {renderWidget('news', 1)}
+                          {/* Recettes du foyer (si la zone les propose via ses widgets, hors cuisine qui a son onglet) */}
+                          {(d.widgets || []).includes('recipes') && !tabsCfg.includes('recettes') && renderWidget('recipes', 2)}
+                          {portal?.horoscope && (
+                            <HoroscopeCard accent={accent} horoscope={portal.horoscope} delay={0.2} />
+                          )}
+                        </motion.div>
                       )}
-                    </div>
-                  )}
 
-                  {/* ── ONGLET AGENDA : événements + anniversaires + éphémérides ── */}
-                  {tab === 'agenda' && portal && (
-                    <div>
-                      <AgendaCard
-                        accent={accent}
-                        agenda={portal.agenda}
-                        birthdays={portal.birthdays}
-                        delay={0.1}
-                      />
-                      <EphemeridesCard accent={accent} events={portal.ephemerides} delay={0.16} />
-                    </div>
-                  )}
-                  {tab === 'agenda' && !portal && (
-                    <p className="rounded-3xl border border-white/[0.08] bg-white/[0.04] p-6 text-center text-sm text-white/50">
-                      Agenda indisponible pour le moment.
-                    </p>
-                  )}
+                      {/* ═════ AGENDA : événements + anniversaires + éphémérides ═════ */}
+                      {tab === 'agenda' && portal && (
+                        <motion.div
+                          key="agenda"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <AgendaCard
+                            accent={accent}
+                            agenda={portal.agenda}
+                            birthdays={portal.birthdays}
+                            delay={0.1}
+                          />
+                          <EphemeridesCard accent={accent} events={portal.ephemerides} delay={0.16} />
+                        </motion.div>
+                      )}
+                      {tab === 'agenda' && !portal && (
+                        <motion.p
+                          key="agenda-vide"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          className="rounded-3xl border border-white/10 bg-white/[0.06] p-6 text-center text-sm text-white/50 backdrop-blur-xl"
+                        >
+                          Agenda indisponible pour le moment.
+                        </motion.p>
+                      )}
 
-                  {/* ── ONGLET SMARTSHOP : liste + stocks + budget + historique ── */}
-                  {tab === 'shop' && portal && (
-                    <SmartShopPortalCard
-                      accent={accent}
-                      list={d.shoppingList}
-                      pantry={portal.pantry}
-                      budget={portal.budget}
-                      history={portal.purchaseHistory}
-                      zoneSlug={decodeURIComponent(slug)}
-                      delay={0.1}
-                    />
-                  )}
-                  {tab === 'shop' && !portal && renderWidget('courses', 0)}
+                      {/* ═════ COURSES / SMARTSHOP ═════ */}
+                      {tab === 'shop' && portal && (
+                        <motion.div
+                          key="shop"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <SmartShopPortalCard
+                            accent={accent}
+                            list={d.shoppingList}
+                            pantry={portal.pantry}
+                            budget={portal.budget}
+                            history={portal.purchaseHistory}
+                            zoneSlug={zoneSlug}
+                            delay={0.1}
+                          />
+                        </motion.div>
+                      )}
+                      {tab === 'shop' && !portal && renderWidget('courses', 0)}
 
-                  {/* ── ASSISTANT VOCAL Maellis (orbe + MUTE + annonces) ── */}
-                  <ScanVoiceIntegration
-                    slug={decodeURIComponent(slug)}
-                    householdName={d.zone.householdName}
-                  />
-                  <CastTvModal
-                    open={tvModal}
-                    onClose={() => setTvModal(false)}
-                    videos={[
-                      ...(d.youtube?.video ?? []),
-                      ...(d.youtube?.music ?? []),
-                    ].flatMap((cat) =>
-                      (cat.items ?? []).map((it) => ({
-                        id: it.id,
-                        title: it.title,
-                        youtubeId: it.youtubeId,
-                      }))
-                    )}
-                  />
+                      {/* ═════ FAMILLE : mur familial du jour, post-its, coffre-fort, bien-être… ═════ */}
+                      {tab === 'famille' && (
+                        <motion.div
+                          key="famille"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          {familleWidgets.map((w, i) => renderWidget(w, i))}
+                          {/* Suggestion contextuelle */}
+                          <motion.section
+                            initial={{ opacity: 0, y: 14 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.2, duration: 0.45 }}
+                            className="mb-4 rounded-3xl border p-5"
+                            style={{ borderColor: `${accent}2a`, background: `${accent}09` }}
+                          >
+                            <p
+                              className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.22em]"
+                              style={{ color: accent }}
+                            >
+                              Maellis vous suggère
+                            </p>
+                            <h2 className="mb-1.5 text-base font-semibold text-white">
+                              {d.suggestion.title}
+                            </h2>
+                            <p className="text-sm leading-relaxed text-white/65">{d.suggestion.message}</p>
+                            {full?.suggestion && (
+                              <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-white/[0.05] p-3">
+                                <span className="text-lg leading-none">{full.suggestionIcon || '✨'}</span>
+                                <p className="text-xs leading-relaxed text-white/60">{full.suggestion}</p>
+                              </div>
+                            )}
+                          </motion.section>
+                        </motion.div>
+                      )}
 
-                  {/* ── ONGLET PHOTOS : bibliothèque de la famille (upload via dashboard) ── */}
-                  {tab === 'photos' && (
-                    <PhotosCard accent={accent} items={d.mediaLibrary ?? []} delay={0.1} />
-                  )}
+                      {/* ═════ PHOTOS — bibliothèque de la famille (upload dashboard) ═════ */}
+                      {tab === 'photos' && (
+                        <motion.div
+                          key="photos"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <PhotosCard accent={accent} items={d.mediaLibrary ?? []} delay={0.1} />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
 
-                  {/* ── ONGLET FAMILLE : mur, post-its, coffre-fort, recettes… ── */}
-                  {tab === 'famille' && (
-                    <div>
-                      {familleWidgets.map((w, i) => renderWidget(w, i))}
-                      {/* Suggestion contextuelle */}
-                      <motion.section
-                        initial={{ opacity: 0, y: 14 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.2, duration: 0.45 }}
-                        className="mb-4 rounded-3xl border p-5"
-                        style={{ borderColor: `${accent}2a`, background: `${accent}09` }}
+                {/* Footer */}
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.5 }}
+                  className="mt-6 text-center text-xs text-white/35"
+                >
+                  Maellis — L&apos;Assistant Intelligent · Scan du{' '}
+                  {new Date().toLocaleDateString('fr-FR', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </motion.p>
+
+                {/* ═══ Lecteur « À la une » plein écran ═══ */}
+                <AnimatePresence>
+                  {heroPlaying && (
+                    <motion.div
+                      key="hero-player"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-4 backdrop-blur-sm"
+                      onClick={() => setHeroPlaying(null)}
+                    >
+                      <motion.div
+                        initial={{ scale: 0.94, y: 12 }}
+                        animate={{ scale: 1, y: 0 }}
+                        exit={{ scale: 0.94, y: 12 }}
+                        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                        className="w-full max-w-lg"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <p
-                          className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.22em]"
-                          style={{ color: accent }}
-                        >
-                          Maellis vous suggère
-                        </p>
-                        <h2 className="mb-1.5 text-base font-semibold text-white">
-                          {d.suggestion.title}
-                        </h2>
-                        <p className="text-sm leading-relaxed text-white/65">{d.suggestion.message}</p>
-                        {full?.suggestion && (
-                          <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-white/[0.05] p-3">
-                            <span className="text-lg leading-none">{full.suggestionIcon || '✨'}</span>
-                            <p className="text-xs leading-relaxed text-white/60">{full.suggestion}</p>
-                          </div>
-                        )}
-                      </motion.section>
-                    </div>
+                        <div className="mb-2.5 flex items-center justify-between gap-3">
+                          <p className="truncate text-sm font-semibold text-white">{heroPlaying.title}</p>
+                          <button
+                            type="button"
+                            onClick={() => setHeroPlaying(null)}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20"
+                            aria-label="Fermer le lecteur"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <div className="overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
+                          <iframe
+                            src={`https://www.youtube-nocookie.com/embed/${heroPlaying.youtubeId}?rel=0&autoplay=1`}
+                            title={heroPlaying.title}
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            allowFullScreen
+                            className="aspect-video w-full"
+                          />
+                        </div>
+                      </motion.div>
+                    </motion.div>
                   )}
-                </>
-              );
-            })()}
+                </AnimatePresence>
 
-            {/* Footer */}
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.5 }}
-              className="mt-4 text-center text-xs text-white/35"
-            >
-              Maellis — L'Assistant Intelligent · Scan du{' '}
-              {new Date().toLocaleDateString('fr-FR', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </motion.p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                {/* ═══ Orbe vocal Maellis — centré en bas (maquette) ═══ */}
+                <ScanVoiceIntegration
+                  slug={zoneSlug}
+                  householdName={d.zone.householdName}
+                  align="center"
+                />
+                <CastTvModal
+                  open={tvModal}
+                  onClose={() => setTvModal(false)}
+                  videos={[
+                    ...(d.youtube?.video ?? []),
+                    ...(d.youtube?.music ?? []),
+                  ].flatMap((cat) =>
+                    (cat.items ?? []).map((it) => ({
+                      id: it.id,
+                      title: it.title,
+                      youtubeId: it.youtubeId,
+                    }))
+                  )}
+                />
+              </motion.div>
+            );
+          })()}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
