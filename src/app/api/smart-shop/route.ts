@@ -356,6 +356,43 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Historique des achats : on enregistre l'achat quand l'article est coché
+      // (montant > 0 uniquement), et on retire l'entrée si on décoche par erreur.
+      if (nowChecked && existing.priceCents > 0) {
+        try {
+          await db.purchaseHistory.create({
+            data: {
+              householdId,
+              itemName: existing.productName,
+              category: existing.category,
+            },
+          });
+        } catch { /* l'historique ne doit jamais bloquer un toggle */ }
+      } else if (!nowChecked) {
+        try {
+          const lastEntry = await db.purchaseHistory.findFirst({
+            where: { householdId, itemName: existing.productName },
+            orderBy: { boughtAt: 'desc' },
+          });
+          if (lastEntry) await db.purchaseHistory.delete({ where: { id: lastEntry.id } });
+        } catch { /* silent */ }
+      }
+
+      // Stock maison : un achat coché réapprovisionne le produit du stock (si suivi)
+      if (nowChecked) {
+        try {
+          const pantryHit = await db.pantryProduct.findFirst({
+            where: { householdId, name: { equals: existing.productName } },
+          });
+          if (pantryHit) {
+            await db.pantryProduct.update({
+              where: { id: pantryHit.id },
+              data: { quantity: pantryHit.quantity + existing.quantity },
+            });
+          }
+        } catch { /* silent */ }
+      }
+
       const newSpent = await recalcSpentCents(listId);
 
       // SSE broadcast

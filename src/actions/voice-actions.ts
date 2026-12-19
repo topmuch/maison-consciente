@@ -610,12 +610,38 @@ function getWeatherDescription(code: number): string {
    ═══════════════════════════════════════════════════════ */
 
 /**
- * Cerveau vocal sans vérification de session — appelé par /api/voice/process
- * (session vérifiée en amont) et /api/voice/command (foyer dérivé du zoneSlug).
+ * Cerveau vocal principal — mode invité (QR public) + session protégée.
+ * Appelé par /api/voice/process (session vérifiée en amont),
+ * /api/voice/command et /api/scan-voice (foyer dérivé du zoneSlug).
  */
+export async function processVoiceCommand(
+  householdId: string,
+  text: string,
+  opts: { guest?: boolean } = {},
+): Promise<VoiceActionResponse> {
+  // Mode invité (QR public) : le foyer est résolu par le slug du QR,
+  // sans session. Les intentions sont restreintes à GUEST_ALLOWED.
+  if (opts.guest) {
+    return processVoiceCommandInternal(householdId, text, true);
+  }
+  const auth = await getAuthUser();
+  if (householdId !== auth.householdId) {
+    return { message: 'Foyer invalide', actionType: 'auth_error' };
+  }
+  return processVoiceCommandInternal(householdId, text, false);
+}
+
+/** Intentions autorisées aux visiteurs du QR (lecture + fun, sans gestion) */
+const GUEST_ALLOWED = new Set([
+  'greeting', 'weather', 'news', 'sport', 'horoscope', 'joke', 'quote',
+  'fun_fact', 'recipe_search', 'recipe_random', 'calculate', 'help',
+  'thank_you', 'unknown', 'name_ask',
+]);
+
 export async function processVoiceCommandInternal(
   householdId: string,
   text: string,
+  guest: boolean = false,
 ): Promise<VoiceActionResponse> {
   // Strip wake word if present
   let processedText = text;
@@ -627,6 +653,15 @@ export async function processVoiceCommandInternal(
   }
 
   const command = parseVoiceCommand(processedText);
+
+  // Visiteur : seules les intentions « lecture / divertissement » passent
+  if (guest && !GUEST_ALLOWED.has(command.intent)) {
+    return {
+      message: 'Cette action est réservée aux membres de la famille. Vous pouvez me demander la météo, les actualités, une blague ou une recette !',
+      actionType: 'guest_restricted',
+    };
+  }
+
   await recordQuery(householdId, `${command.intent} ${JSON.stringify(command.entities)}`);
 
   let prefs: Awaited<ReturnType<typeof getPreferences>>;
@@ -772,21 +807,6 @@ export async function processVoiceCommandInternal(
     default:
       return handleUnknownWithLearning(householdId, processedText);
   }
-}
-
-/**
- * Main voice action handler (session protégée).
- * Takes householdId and spoken text, returns response for TTS.
- */
-export async function processVoiceCommand(
-  householdId: string,
-  text: string,
-): Promise<VoiceActionResponse> {
-  const auth = await getAuthUser();
-  if (householdId !== auth.householdId) {
-    return { message: 'Foyer invalide', actionType: 'auth_error' };
-  }
-  return processVoiceCommandInternal(householdId, text);
 }
 
 /* ═══════════════════════════════════════════════════════

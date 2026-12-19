@@ -28,13 +28,18 @@ import {
   GraduationCap,
   Briefcase,
   Car,
+  Pencil,
+  Trash2,
+  History,
+  ImagePlus,
+  X,
 } from 'lucide-react';
+import { FamilyDetectionPanel } from '@/components/dashboard/family-detection-panel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { FamilyDetectionPanel } from '@/components/dashboard/family-detection-panel';
 
 /* ═══════════════════════════════════════════════════════════
    MAISON CONSCIENTE — Family Geolocation Dashboard
@@ -57,6 +62,7 @@ interface FamilyMember {
   role: 'Parent' | 'Child' | 'Elderly' | 'Other';
   avatarColor: string;
   trackingToken: string;
+  birthDate?: string | null;
   consentGiven: boolean;
   consentGivenAt: string | null;
   isActive: boolean;
@@ -317,20 +323,77 @@ function MapPlaceholder({ members }: { members: FamilyMember[] }) {
   );
 }
 
-/* ── Member Card Component ── */
+/* ── Member Card Component ──
+   Photo de profil (uploadée) + actions Modifier / Supprimer +
+   historique de présence (entrées / sorties de zones). */
 
-function MemberCard({ member }: { member: FamilyMember }) {
+interface HistoryLog {
+  id: string;
+  event: string;
+  geoFenceName: string | null;
+  lat: number;
+  lng: number;
+  battery: number | null;
+  createdAt: string;
+}
+
+function MemberCard({
+  member,
+  onEdit,
+  onDelete,
+}: {
+  member: FamilyMember;
+  onEdit: (m: FamilyMember) => void;
+  onDelete: (m: FamilyMember) => void;
+}) {
   const statusConf = STATUS_CONFIG[member.status] || STATUS_CONFIG.offline;
   const StatusIcon = statusConf.icon;
+  const [showHistory, setShowHistory] = useState(false);
+  const [history, setHistory] = useState<HistoryLog[] | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  const toggleHistory = async () => {
+    const next = !showHistory;
+    setShowHistory(next);
+    if (next && history === null) {
+      setHistoryLoading(true);
+      try {
+        const res = await fetch(`/api/family-members/${member.id}/history`);
+        const data = await res.json();
+        setHistory(data.success ? data.logs : []);
+      } catch {
+        setHistory([]);
+      } finally {
+        setHistoryLoading(false);
+      }
+    }
+  };
+
+  const eventLabel: Record<string, string> = {
+    enter: 'Entrée',
+    exit: 'Sortie',
+    update: 'Position',
+    idle: 'Immobile',
+  };
 
   return (
     <motion.div variants={staggerItem}>
       <Card className="backdrop-blur-xl bg-card/60 border border-border rounded-2xl overflow-hidden hover:border-[var(--accent-primary)]/40 transition-colors duration-300">
         <CardContent className="p-4 sm:p-5">
           <div className="flex items-start gap-3 sm:gap-4">
-            {/* Avatar */}
+            {/* Avatar (photo réelle si définie, sinon initiale colorée) */}
             <div className="relative shrink-0">
               <Avatar className="w-11 h-11 sm:w-12 sm:h-12 border-2 border-border">
+                {!avatarFailed && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={`/api/family-members/${member.id}/avatar?_=${member.updatedAt || ''}`}
+                    alt={member.name}
+                    onError={() => setAvatarFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                )}
                 <AvatarFallback
                   className="text-base font-semibold"
                   style={{ backgroundColor: member.avatarColor + '30', color: member.avatarColor }}
@@ -426,8 +489,362 @@ function MemberCard({ member }: { member: FamilyMember }) {
               </div>
             </div>
           </div>
+
+          {/* ── Actions : historique · modifier · supprimer ── */}
+          <div className="mt-4 flex items-center gap-2 border-t border-border/60 pt-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={toggleHistory}
+              className="text-muted-foreground hover:text-foreground hover:bg-muted/60 text-xs h-8"
+            >
+              <History className="w-3.5 h-3.5 mr-1.5" />
+              Historique
+              {showHistory ? <ChevronUp className="w-3 h-3 ml-1" /> : <ChevronDown className="w-3 h-3 ml-1" />}
+            </Button>
+            <span className="flex-1" />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onEdit(member)}
+              className="text-[#00e5d0] hover:bg-[#00e5d0]/10 text-xs h-8"
+            >
+              <Pencil className="w-3.5 h-3.5 mr-1.5" />
+              Modifier
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDelete(member)}
+              className="text-red-400 hover:bg-red-500/10 hover:text-red-300 text-xs h-8"
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+              Supprimer
+            </Button>
+          </div>
+
+          {/* ── Historique de connexion / présence ── */}
+          <AnimatePresence>
+            {showHistory && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.25 }}
+                className="overflow-hidden"
+              >
+                <div className="mt-3 rounded-xl border border-border/60 bg-muted/30 p-3">
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+                    Historique de présence (15 derniers évènements)
+                  </p>
+                  {historyLoading ? (
+                    <p className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Chargement…
+                    </p>
+                  ) : history && history.length > 0 ? (
+                    <ul className="space-y-1.5">
+                      {history.map((log) => (
+                        <li key={log.id} className="flex items-center gap-2 text-[11px]">
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                              log.event === 'enter'
+                                ? 'bg-emerald-500/15 text-emerald-400'
+                                : log.event === 'exit'
+                                  ? 'bg-sky-500/15 text-sky-400'
+                                  : 'bg-muted text-muted-foreground'
+                            }`}
+                          >
+                            {eventLabel[log.event] || log.event}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                            {log.geoFenceName || `${log.lat.toFixed(3)}, ${log.lng.toFixed(3)}`}
+                          </span>
+                          {log.battery !== null && (
+                            <span className="text-muted-foreground/60">{log.battery}%</span>
+                          )}
+                          <span className="shrink-0 text-muted-foreground/50">
+                            {new Date(log.createdAt).toLocaleString('fr-FR', {
+                              day: 'numeric',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="py-2 text-xs text-muted-foreground/60">
+                      Aucun évènement de tracking — le membre n&apos;a pas encore partagé sa position
+                      (consentement + application mobile requis).
+                    </p>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </CardContent>
       </Card>
+    </motion.div>
+  );
+}
+
+/* ── Modal « Modifier un membre » : infos + photo + actif/inactif ── */
+
+const ROLE_OPTIONS = ['Parent', 'Child', 'Elderly', 'Other'] as const;
+const COLOR_OPTIONS = ['#00e5d0', '#ff6b4a', '#8b5cf6', '#34d399', '#fb7185', '#38bdf8', '#fbbf24'];
+
+function EditMemberModal({
+  member,
+  onClose,
+  onSaved,
+}: {
+  member: FamilyMember;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(member.name);
+  const [role, setRole] = useState<string>(member.role);
+  const [avatarColor, setAvatarColor] = useState(member.avatarColor);
+  const [birthDate, setBirthDate] = useState(
+    member.birthDate ? member.birthDate.slice(0, 10) : '',
+  );
+  const [isActive, setIsActive] = useState(member.isActive);
+  const [saving, setSaving] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [avatarVersion, setAvatarVersion] = useState(Date.now());
+  const [hasPhoto, setHasPhoto] = useState(true);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  const saveInfo = async () => {
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/family-members/${member.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          role,
+          avatarColor,
+          birthDate: birthDate || null,
+          isActive,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        onSaved();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /* Redimensionnement côté client (256×256) puis upload base64 */
+  const uploadPhoto = async (file: File) => {
+    setPhotoUploading(true);
+    setPhotoMsg(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('canvas');
+      // recadrage carré centré
+      const side = Math.min(img.width, img.height);
+      ctx.drawImage(
+        img,
+        (img.width - side) / 2,
+        (img.height - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        256,
+        256,
+      );
+      const out = canvas.toDataURL('image/jpeg', 0.85);
+      const res = await fetch(`/api/family-members/${member.id}/avatar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataBase64: out, mimeType: 'image/jpeg' }),
+      });
+      if (res.ok) {
+        setPhotoMsg('Photo enregistrée ✓');
+        setAvatarVersion(Date.now());
+        setAvatarFailed(false);
+        setHasPhoto(true);
+        onSaved();
+      } else {
+        const data = await res.json().catch(() => null);
+        setPhotoMsg(data?.error || 'Envoi impossible');
+      }
+    } catch {
+      setPhotoMsg('Fichier illisible');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoUploading(true);
+    try {
+      const res = await fetch(`/api/family-members/${member.id}/avatar`, { method: 'DELETE' });
+      if (res.ok) {
+        setHasPhoto(false);
+        setPhotoMsg('Photo retirée');
+        setAvatarVersion(Date.now());
+      }
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ scale: 0.94, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.94, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-2xl border border-border bg-card p-6"
+      >
+        <div className="mb-5 flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-foreground">Modifier {member.name}</h3>
+          <button
+            onClick={onClose}
+            aria-label="Fermer"
+            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Photo de profil */}
+        <div className="mb-5 flex items-center gap-4">
+          <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-border">
+            {!avatarFailed && hasPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={avatarVersion}
+                src={`/api/family-members/${member.id}/avatar?_=${avatarVersion}`}
+                alt={member.name}
+                onError={() => setAvatarFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div
+                className="flex h-full w-full items-center justify-center text-xl font-bold"
+                style={{ backgroundColor: avatarColor + '30', color: avatarColor }}
+              >
+                {(name || member.name).charAt(0).toUpperCase()}
+              </div>
+            )}
+          </div>
+          <div className="flex-1">
+            <label className="flex h-9 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border text-xs font-medium text-foreground/80 transition-colors hover:bg-muted/60">
+              <ImagePlus className="w-3.5 h-3.5" />
+              {photoUploading ? 'Envoi…' : 'Changer la photo'}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                disabled={photoUploading}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void uploadPhoto(f);
+                  e.currentTarget.value = '';
+                }}
+              />
+            </label>
+            {hasPhoto && !avatarFailed && (
+              <button
+                onClick={removePhoto}
+                className="mt-1.5 text-[11px] text-red-400 hover:text-red-300"
+              >
+                Retirer la photo
+              </button>
+            )}
+            {photoMsg && <p className="mt-1 text-[11px] text-muted-foreground">{photoMsg}</p>}
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nom du membre"
+            className="w-full rounded-xl border border-border bg-black/20 px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground/50 focus:outline-none focus:border-[var(--accent-primary)]/50"
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="w-full rounded-xl border border-border bg-black/20 px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[var(--accent-primary)]/50"
+            >
+              {ROLE_OPTIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              value={birthDate}
+              onChange={(e) => setBirthDate(e.target.value)}
+              className="w-full rounded-xl border border-border bg-black/20 px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[var(--accent-primary)]/50"
+            />
+          </div>
+          <div>
+            <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Couleur de l&apos;avatar</p>
+            <div className="flex gap-2">
+              {COLOR_OPTIONS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setAvatarColor(c)}
+                  aria-label={`Couleur ${c}`}
+                  className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 ${
+                    avatarColor === c ? 'border-white' : 'border-transparent'
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-3 py-2.5">
+            <span className="text-xs text-foreground/80">
+              Membre actif (visible sur le QR et la carte)
+            </span>
+            <Switch checked={isActive} onCheckedChange={setIsActive} />
+          </div>
+        </div>
+
+        <button
+          onClick={saveInfo}
+          disabled={!name.trim() || saving}
+          className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#00e5d0]/15 text-sm font-semibold text-[#00e5d0] transition-colors hover:bg-[#00e5d0]/25 disabled:opacity-40"
+        >
+          {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+          Enregistrer les modifications
+        </button>
+      </motion.div>
     </motion.div>
   );
 }
@@ -627,6 +1044,9 @@ export default function FamilyGeoPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
+  const [deletingMember, setDeletingMember] = useState<FamilyMember | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   /* ── Fetch members ── */
   const fetchMembers = useCallback(async () => {
@@ -671,6 +1091,21 @@ export default function FamilyGeoPage() {
     },
     [fetchMembers],
   );
+
+  /* ── Supprimer un membre (RGPD : les logs de position partent avec) ── */
+  const handleDeleteMember = useCallback(async () => {
+    if (!deletingMember || deleting) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/family-members/${deletingMember.id}`, { method: 'DELETE' });
+      if (res.ok) {
+        setDeletingMember(null);
+        fetchMembers();
+      }
+    } finally {
+      setDeleting(false);
+    }
+  }, [deletingMember, deleting, fetchMembers]);
 
   /* ── Computed ── */
   const homeCount = members.filter((m) => m.status === 'home').length;
@@ -837,7 +1272,12 @@ export default function FamilyGeoPage() {
                 className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
               >
                 {members.map((member) => (
-                  <MemberCard key={member.id} member={member} />
+                  <MemberCard
+                    key={member.id}
+                    member={member}
+                    onEdit={setEditingMember}
+                    onDelete={setDeletingMember}
+                  />
                 ))}
               </motion.div>
             )}
@@ -881,6 +1321,71 @@ export default function FamilyGeoPage() {
           </motion.div>
         </motion.div>
       )}
+
+      {/* ═══ MODAL : MODIFIER UN MEMBRE (infos + photo + actif) ═══ */}
+      <AnimatePresence>
+        {editingMember && (
+          <EditMemberModal
+            key={editingMember.id}
+            member={editingMember}
+            onClose={() => setEditingMember(null)}
+            onSaved={() => {
+              setEditingMember(null);
+              fetchMembers();
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ═══ MODAL : CONFIRMATION DE SUPPRESSION ═══ */}
+      <AnimatePresence>
+        {deletingMember && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+            onClick={() => !deleting && setDeletingMember(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl border border-red-500/30 bg-card p-6 text-center"
+            >
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-500/15">
+                <Trash2 className="w-5 h-5 text-red-400" />
+              </div>
+              <h3 className="mb-2 text-base font-semibold text-foreground">
+                Supprimer {deletingMember.name} ?
+              </h3>
+              <p className="mb-5 text-xs leading-relaxed text-muted-foreground">
+                Le membre disparaît du QR, de la carte familiale et du suivi. Son historique de
+                position est supprimé définitivement (RGPD). Cette action est irréversible.
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="ghost"
+                  onClick={() => setDeletingMember(null)}
+                  className="flex-1 text-muted-foreground hover:text-foreground"
+                  disabled={deleting}
+                >
+                  Annuler
+                </Button>
+                <Button
+                  onClick={handleDeleteMember}
+                  disabled={deleting}
+                  className="flex-1 bg-red-500/15 text-red-400 hover:bg-red-500/25"
+                >
+                  {deleting && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+                  Supprimer
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Détection Famille par QR + Menu de la semaine (Task A-5) ── */}
       <FamilyDetectionPanel />

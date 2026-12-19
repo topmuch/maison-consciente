@@ -24,6 +24,9 @@ const PUBLIC_API_PATHS = [
   "/api/health",
   "/api/scan",
   "/api/media/progress", // Continue watching — GET ?mediaId public (QR physique) ; ?list=1 requiert l'auth interne
+  "/api/scan-actions", // Actions publiques du QR (visiteur : ajout liste, produit manquant)
+  "/api/scan-voice", // Assistant vocal du QR (slug = autorisation, mode invité)
+  "/api/scan-sse", // Flux temps réel du QR (slug = autorisation)
   "/api/maison", // Public QR "Maison" hub — scan anonyme sans session
   "/api/qrcode",
   "/api/sse",
@@ -31,6 +34,8 @@ const PUBLIC_API_PATHS = [
   "/api/webhooks",
   "/api/cron",
   "/api/themealdb",
+  "/api/news", // Flux RSS publics (widget News sur les pages scan)
+  "/api/media", // GET?id= inline public (scan) — liste/upload/suppression authentifiés dans le handler
   "/api/soundscapes",
   "/api/smart-grocery",
   "/api/enrichment",
@@ -67,7 +72,7 @@ function securityHeaders(): Record<string, string> {
       "img-src 'self' data: blob: https: http: https://*.googleapis.com https://*.gstatic.com https://*.stripe.com",
       "font-src 'self' data: https://cdn.jsdelivr.net",
       "connect-src 'self' https: wss: ws: https://api.stripe.com https://onesignal.com",
-      "frame-src https://js.stripe.com https://hooks.stripe.com",
+      "frame-src https://js.stripe.com https://hooks.stripe.com https://www.youtube-nocookie.com https://www.youtube.com",
       "media-src 'self' blob: https:",
       "object-src 'none'",
       "base-uri 'self'",

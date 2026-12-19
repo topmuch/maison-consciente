@@ -1,21 +1,27 @@
-'use client';
-
-/* ═══════════════════════════════════════════════════════════════
+/* ================================================================
    FAMILY SCAN WIDGETS — Portail familial pour les pages de scan
    Widgets modulaires affichés selon la config de chaque zone :
-   - MessagesCard    : Mur Familial + "Laisser un message"
-   - PostItsCard     : Post-its épinglés à la zone
+   - MessagesCard    : Mur Familial + "Laisser un message" (+ messages vocaux)
+   - PostItsCard     : Post-its épinglés à la zone (+ notes vocales)
    - CoursesCard     : Liste de courses (cocher, ajouter)
    - VaultCard       : Coffre-fort public — infos copiables sans mot de passe
+   - MenuCard        : Menu du jour & de la semaine (module maison)
+   - WifiCard        : WiFi de la maison (mot de passe masqué, copie 1 tap)
+   - PhotosCard      : Photos de la maison (bibliothèque multimédia)
+   - NewsCard        : Actualités (flux RSS du foyer)
+   - MediaLibraryCard: Bibliothèque multimédia du foyer
    - RecipesCard     : Recettes du foyer (dépliables)
-   - AmbianceCard    : Ambiances sonores jouables
+   - AmbianceCard    : Ambiances sonores jouables (YouTube + vocal)
    - MediaCard       : Multimédia (URL YouTube configurée dans le dashboard)
    - SosCard         : Contacts famille / services + appel direct
    - WeatherCard     : Météo temps réel + astuce
+   - WellnessCard    : Bien-être (respiration 4-7-8, humeur, hydratation)
+   - TimerCard       : Minuteurs maison
+   - PlaylistsCard      : MES PLAYLISTS (Salon) — player + votes famille
    - FamilyPresenceCard : Qui est à la maison ? (anneaux de présence)
    - MenuTodayCard      : Menu du jour (déjeuner / dîner)
    - MemberScanBanner   : Message contextuel après identification
-   ═══════════════════════════════════════════════════════════════ */
+   ================================================================ */
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -26,22 +32,27 @@ import {
   Droplets,
   GlassWater,
   Heart,
+  Images,
   KeyRound,
   ListChecks,
   MessageSquare,
+  Mic,
   Music,
+  Newspaper,
   Pause,
   Play,
   Plus,
   RotateCcw,
   Send,
   Smartphone,
+  Square,
   Sparkles,
   StickyNote,
   Timer,
   Wind,
   ChefHat,
   Utensils,
+  UtensilsCrossed,
   Wifi,
   Clapperboard,
   Phone,
@@ -127,6 +138,239 @@ export interface WeatherData {
 export interface MediaData {
   youtubeUrl: string | null;
   youtubeLabel: string | null;
+}
+
+export interface NewsItem {
+  title: string;
+  source: string;
+  sourceId: string;
+  publishedAt: string | null;
+}
+
+export interface MediaLibraryItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  createdAt: string;
+  /** URL inline PUBLIC (/api/media?id=…) — utilisée par le Mode TV */
+  url?: string;
+}
+
+/* ── Menu de la semaine (module maison → QR Cuisine) ── */
+export interface MenuDay {
+  date: string;
+  label: string;
+  midi: string;
+  soir: string;
+  today: boolean;
+}
+
+export interface HouseholdMenu {
+  today: { midi: string; soir: string } | null;
+  week: MenuDay[];
+}
+
+/**
+ * Carte Menu du jour — renseignée par l'admin dans le dashboard
+ * (module maison). Grand format lisible depuis la cuisine (TV).
+ * `showWeek=false` → seulement le menu du jour (accueil).
+ */
+export function MenuCard({
+  accent,
+  menu,
+  delay = 0,
+  showWeek = true,
+}: {
+  accent: string;
+  menu: HouseholdMenu | null | undefined;
+  delay?: number;
+  showWeek?: boolean;
+}) {
+  if (!menu) return null;
+  const hasToday = Boolean(menu.today?.midi || menu.today?.soir);
+  const weekFilled = (menu.week ?? []).filter((d) => d.midi || d.soir);
+  if (!hasToday && weekFilled.length === 0) return null;
+
+  const block = (emoji: string, label: string, value: string) => (
+    <div className="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-white/45">
+        {emoji} {label}
+      </p>
+      <p className="text-[17px] font-bold leading-snug text-white min-[1400px]:text-xl">
+        {value || <span className="text-white/35">Non défini</span>}
+      </p>
+    </div>
+  );
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, duration: 0.45 }}
+      className="mb-4 rounded-3xl border p-5 backdrop-blur-xl"
+      style={{ borderColor: `${accent}3a`, background: `${accent}12` }}
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+          <UtensilsCrossed className="h-3.5 w-3.5" />
+          Menu du jour
+        </p>
+        <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold" style={{ background: `${accent}22`, color: accent }}>
+          {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
+        </span>
+      </div>
+
+      {menu.today ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {block("☀️", "Midi", menu.today.midi)}
+          {block("🌙", "Soir", menu.today.soir)}
+        </div>
+      ) : weekFilled.length > 0 ? (
+        <p className="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm text-white/60">
+          Menu du jour non renseigné — consultez la semaine ci-dessous.
+        </p>
+      ) : null}
+
+      {showWeek && weekFilled.length > 0 && (
+        <div className="mt-4 border-t border-white/10 pt-3">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-white/45">
+            La semaine
+          </p>
+          <ul className="space-y-1.5">
+            {(menu.week ?? []).map((d) => {
+              const filled = d.midi || d.soir;
+              if (!filled) return null;
+              return (
+                <li
+                  key={d.date}
+                  className="flex items-baseline gap-3 rounded-xl px-3 py-2 text-sm"
+                  style={d.today ? { background: `${accent}18` } : undefined}
+                >
+                  <span
+                    className="w-28 shrink-0 font-semibold"
+                    style={{ color: d.today ? accent : "rgba(255,255,255,0.65)" }}
+                  >
+                    {d.today ? "Aujourd'hui" : d.label}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-white/85">
+                    {d.midi ? `☀️ ${d.midi}` : "☀️ —"}
+                    <span className="mx-1.5 text-white/25">·</span>
+                    {d.soir ? `🌙 ${d.soir}` : "🌙 —"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </motion.section>
+  );
+}
+
+/* ── WiFi de la maison (module Coffre-fort public, type « wifi ») ── */
+export interface WifiSecret {
+  id: string;
+  ssid: string;
+  note?: string | null;
+  password: string;
+}
+
+/**
+ * Carte WiFi — affichée sur le QR d'Entrée et le QR Maison.
+ * Le mot de passe est MASQUÉ ; il faut cliquer pour l'afficher,
+ * et un bouton le copie en un tap (demande du foyer).
+ */
+export function WifiCard({
+  accent,
+  wifi,
+  delay = 0,
+}: {
+  accent: string;
+  wifi: WifiSecret;
+  delay?: number;
+}) {
+  const [show, setShow] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard refusé — l'utilisateur peut sélectionner à la main
+    }
+  };
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, duration: 0.45 }}
+      className="mb-4 rounded-3xl border p-5 backdrop-blur-xl"
+      style={{ borderColor: `${accent}3a`, background: `${accent}12` }}
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+          <Wifi className="h-3.5 w-3.5" />
+          WiFi de la maison
+        </p>
+        {copied && (
+          <span className="text-[10px] font-bold" style={{ color: accent }}>
+            ✓ Copié
+          </span>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-black/25 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-wider text-white/45">Réseau</p>
+            <p className="truncate text-base font-bold text-white">{wifi.ssid}</p>
+          </div>
+          <Wifi className="h-6 w-6 shrink-0" style={{ color: accent }} />
+        </div>
+
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-wider text-white/45">
+              {show ? 'Mot de passe' : 'Mot de passe (caché)'}
+            </p>
+            <p className="truncate text-base font-bold tracking-[0.14em] text-white">
+              {show ? wifi.password : '••••••••••'}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Le mot de passe ne s'affiche qu'au clic */}
+            <button
+              onClick={() => setShow((v) => !v)}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 px-3 text-xs font-semibold text-white/85 transition-colors hover:bg-white/10"
+              aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+            >
+              {show ? 'Masquer' : 'Afficher'}
+            </button>
+            <button
+              onClick={() => void copy(wifi.password)}
+              className="flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+              style={{ background: `${accent}dd`, color: '#0a0712' }}
+              aria-label="Copier le mot de passe"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copier
+            </button>
+          </div>
+        </div>
+
+        {wifi.note && (
+          <p className="mt-2 text-[11px] text-white/45">{wifi.note}</p>
+        )}
+      </div>
+      <p className="mt-2.5 text-[11px] leading-relaxed text-white/45">
+        Connectez votre téléphone au réseau ci-dessus — le mot de passe ne
+        s&apos;affiche qu&apos;à la demande, pour préserver l&apos;intimité du foyer.
+      </p>
+    </motion.section>
+  );
 }
 
 /* ── Carte coquille commune ── */
@@ -235,6 +479,180 @@ function MessageComposer({
   );
 }
 
+/* ── Message vocal : préfixe de contenu + lecteur ──
+   Les messages vocaux (enregistreur du portail) sont stockés avec le
+   préfixe MAELLIS_AUDIO:<dataURL> ; on les affiche avec un lecteur. */
+const VOICE_PREFIX = 'MAELLIS_AUDIO:';
+
+function isVoiceMessage(content: string): boolean {
+  return content.startsWith(VOICE_PREFIX) && content.slice(VOICE_PREFIX.length).startsWith('data:audio/');
+}
+
+function VoiceBubble({ accent, dataUrl }: { accent: string; dataUrl: string }) {
+  return (
+    <div className="mt-1">
+      <audio controls preload="none" src={dataUrl} className="h-10 w-full max-w-[280px]" />
+      <p className="mt-1 flex items-center gap-1 text-[10px]" style={{ color: accent }}>
+        <Mic className="h-3 w-3" /> Message vocal
+      </p>
+    </div>
+  );
+}
+
+/* ── Bouton enregistreur vocal (max 60 s) → /api/scan/actions ── */
+function VoiceRecordButton({
+  zoneSlug,
+  pinned,
+  accent,
+  onSent,
+}: {
+  zoneSlug: string;
+  pinned: boolean;
+  accent: string;
+  onSent: (dataUrl: string) => void;
+}) {
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const cleanup = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    try {
+      recorderRef.current?.stream.getTracks().forEach((t) => t.stop());
+    } catch {
+      /* ignore */
+    }
+    recorderRef.current = null;
+    setRecording(false);
+    setSeconds(0);
+  };
+
+  const stop = (doSend: boolean) => {
+    const rec = recorderRef.current;
+    if (!rec) return;
+    rec.onstop = doSend
+      ? () => {
+          const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
+          cleanup();
+          if (blob.size < 2000) {
+            setError('Enregistrement vide — réessayez.');
+            return;
+          }
+          void send(blob);
+        }
+      : () => cleanup();
+    try {
+      rec.stop();
+    } catch {
+      cleanup();
+    }
+  };
+
+  const start = async () => {
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunksRef.current = [];
+      const rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.start();
+      recorderRef.current = rec;
+      setRecording(true);
+      setSeconds(0);
+      timerRef.current = setInterval(() => {
+        setSeconds((s) => {
+          if (s >= 59) {
+            stop(true);
+            return s;
+          }
+          return s + 1;
+        });
+      }, 1000);
+    } catch {
+      setError('Micro indisponible ou non autorisé.');
+    }
+  };
+
+  const send = async (blob: Blob) => {
+    setSending(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      const res = await fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'post-voice-message',
+          zoneSlug,
+          audio: dataUrl,
+          pinned,
+        }),
+      });
+      if (res.ok) {
+        setDone(true);
+        onSent(dataUrl);
+        setTimeout(() => setDone(false), 2500);
+      } else {
+        setError('Envoi impossible — réessayez.');
+      }
+    } catch {
+      setError('Connexion impossible.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="mt-2.5">
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => (recording ? stop(true) : void start())}
+          disabled={sending}
+          className="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition-transform hover:scale-105 disabled:opacity-40"
+          style={{
+            background: recording ? 'rgba(255,107,74,0.2)' : `${accent}26`,
+            color: recording ? '#ff8a6b' : accent,
+          }}
+          aria-label={recording ? 'Arrêter et envoyer le message vocal' : 'Laisser un message vocal'}
+        >
+          {recording ? (
+            <>
+              <Square className="h-3.5 w-3.5 fill-current" />
+              {seconds}s — arrêter &amp; envoyer
+            </>
+          ) : (
+            <>
+              <Mic className="h-4 w-4" />
+              Message vocal
+            </>
+          )}
+        </button>
+        {sending && <span className="text-xs text-white/50">Envoi…</span>}
+        {done && (
+          <p className="flex items-center gap-1 text-xs" style={{ color: accent }}>
+            <CheckCircle2 className="h-3.5 w-3.5" /> Message vocal envoyé
+          </p>
+        )}
+      </div>
+      {error && <p className="mt-1.5 text-xs text-[#ff8a6b]">{error}</p>}
+    </div>
+  );
+}
+
 /* ── Mur Familial ── */
 export function MessagesCard({
   accent,
@@ -274,7 +692,11 @@ export function MessagesCard({
                 </p>
                 <p className="shrink-0 text-[10px] text-white/35">{timeAgo(m.createdAt)}</p>
               </div>
-              <p className="text-sm leading-relaxed text-white/85">{m.content}</p>
+              {isVoiceMessage(m.content) ? (
+                <VoiceBubble accent={accent} dataUrl={m.content.slice(VOICE_PREFIX.length)} />
+              ) : (
+                <p className="text-sm leading-relaxed text-white/85">{m.content}</p>
+              )}
             </div>
           ))
         ) : (
@@ -328,19 +750,26 @@ export function PostItsCard({
               key={p.id}
               className="rounded-lg px-3.5 py-3 shadow-lg"
               style={{
-                background: noteColors[i % noteColors.length],
+                background: isVoiceMessage(p.content) ? 'rgba(20,16,32,0.85)' : noteColors[i % noteColors.length],
+                border: isVoiceMessage(p.content) ? `1px solid ${accent}44` : undefined,
                 transform: `rotate(${i % 2 === 0 ? -0.6 : 0.8}deg)`,
               }}
             >
-              <p className="text-[13px] font-medium leading-snug text-slate-800">
-                {p.content}
-              </p>
-              <p className="mt-1 text-[10px] text-slate-500">
-                {new Date(p.createdAt).toLocaleDateString('fr-FR', {
-                  day: 'numeric',
-                  month: 'short',
-                })}
-              </p>
+              {isVoiceMessage(p.content) ? (
+                <VoiceBubble accent={accent} dataUrl={p.content.slice(VOICE_PREFIX.length)} />
+              ) : (
+                <>
+                  <p className="text-[13px] font-medium leading-snug text-slate-800">
+                    {p.content}
+                  </p>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    {new Date(p.createdAt).toLocaleDateString('fr-FR', {
+                      day: 'numeric',
+                      month: 'short',
+                    })}
+                  </p>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -358,6 +787,24 @@ export function PostItsCard({
               id: `local-${Date.now()}`,
               content,
               type: 'note',
+              createdAt: new Date().toISOString(),
+              sender: { name: 'Vous', avatar: null },
+            },
+            ...prev,
+          ])
+        }
+      />
+      {/* Enregistreur vocal : laisser une note parlée DANS cette pièce */}
+      <VoiceRecordButton
+        zoneSlug={zoneSlug}
+        pinned={true}
+        accent={accent}
+        onSent={(dataUrl) =>
+          setLocal((prev) => [
+            {
+              id: `local-voice-${Date.now()}`,
+              content: `${VOICE_PREFIX}${dataUrl}`,
+              type: 'voice',
               createdAt: new Date().toISOString(),
               sender: { name: 'Vous', avatar: null },
             },
@@ -517,11 +964,16 @@ export function VaultCard({
   const iconFor = (type: string) =>
     type === 'wifi' ? Wifi : type === 'streaming' ? Clapperboard : KeyRound;
 
+  // Wi-Fi d'abord (usage principal des visiteurs du QR)
+  const ordered = [...secrets].sort(
+    (a, b) => (b.type === 'wifi' ? 1 : 0) - (a.type === 'wifi' ? 1 : 0),
+  );
+
   return (
     <Shell label="Coffre-fort — infos utiles" icon={KeyRound} accent={accent} delay={delay}>
       <div className="space-y-2">
-        {secrets.length > 0 ? (
-          secrets.map((s) => {
+        {ordered.length > 0 ? (
+          ordered.map((s) => {
             const Icon = iconFor(s.type);
             return (
               <div
@@ -536,7 +988,14 @@ export function VaultCard({
                     <Icon className="h-4 w-4" style={{ color: accent }} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-white">{s.title}</p>
+                    <p className="flex items-center gap-2 truncate text-sm font-semibold text-white">
+                      {s.title}
+                      {s.type === 'wifi' && (
+                        <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide" style={{ background: `${accent}26`, color: accent }}>
+                          Wi-Fi
+                        </span>
+                      )}
+                    </p>
                     <p className="truncate font-mono text-xs text-white/60">
                       {s.username ? `${s.username} · ` : ''}
                       {s.password}
@@ -869,6 +1328,215 @@ export function MediaCard({
   );
 }
 
+/* ── Onglet PHOTOS — bibliothèque de la famille (upload via dashboard) ── */
+export function PhotosCard({
+  accent,
+  items,
+  delay,
+}: {
+  accent: string;
+  items?: MediaLibraryItem[];
+  delay?: number;
+}) {
+  const [preview, setPreview] = useState<MediaLibraryItem | null>(null);
+  const photos = (items || []).filter((m) => m?.mimeType?.startsWith('image/'));
+
+  return (
+    <Shell label={`Photos de la maison (${photos.length})`} icon={Images} accent={accent} delay={delay}>
+      {photos.length > 0 ? (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {photos.slice(0, 24).map((m) => (
+              <motion.button
+                key={m.id}
+                initial={{ opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay, duration: 0.35 }}
+                onClick={() => setPreview(m)}
+                className="group relative aspect-square overflow-hidden rounded-2xl border border-white/[0.08]"
+                aria-label={`Agrandir ${m.name}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/api/media?id=${m.id}`}
+                  alt={m.name}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+              </motion.button>
+            ))}
+          </div>
+          <p className="mt-3 text-center text-[11px] text-white/40">
+            Ajoutez des photos depuis le dashboard — rubrique Multimédia.
+          </p>
+        </>
+      ) : (
+        <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center">
+          <Images className="mx-auto mb-3 h-8 w-8 text-white/30" />
+          <p className="text-sm font-semibold text-white">Aucune photo pour le moment</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-white/50">
+            Les photos ajoutées dans le dashboard (rubrique Multimédia) apparaissent
+            ici pour toute la famille et les invités.
+          </p>
+        </div>
+      )}
+
+      {/* Aperçu plein écran */}
+      <AnimatePresence>
+        {preview && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setPreview(null)}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
+          >
+            <motion.img
+              key={preview.id}
+              initial={{ scale: 0.92 }}
+              animate={{ scale: 1 }}
+              src={`/api/media?id=${preview.id}`}
+              alt={preview.name}
+              className="max-h-[85vh] max-w-full rounded-2xl object-contain"
+            />
+            <button
+              onClick={() => setPreview(null)}
+              className="absolute right-4 top-4 rounded-full bg-white/10 p-3 text-white"
+              aria-label="Fermer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <p className="absolute bottom-5 left-0 right-0 truncate px-8 text-center text-xs text-white/50">
+              {preview.name}
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Shell>
+  );
+}
+
+
+/* ── Actualités (flux RSS du foyer — Bug 6) ── */
+export function NewsCard({
+  accent,
+  news,
+  delay,
+}: {
+  accent: string;
+  news?: NewsItem[];
+  delay?: number;
+}) {
+  const [items, setItems] = useState<NewsItem[]>(news || []);
+
+  // Rafraîchissement client toutes les 10 min via l'API publique
+  useEffect(() => {
+    const fetchNews = async () => {
+      try {
+        const res = await fetch('/api/news/headlines?limit=6');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.headlines) && data.headlines.length > 0) {
+            setItems(data.headlines);
+          }
+        }
+      } catch {
+        // garde les titres initiaux du serveur
+      }
+    };
+    const timer = setInterval(fetchNews, 600_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const fmtTime = (iso: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  return (
+    <Shell label="Actualités" icon={Newspaper} accent={accent} delay={delay}>
+      {items.length > 0 ? (
+        <ul className="space-y-2.5">
+          {items.slice(0, 6).map((item, i) => (
+            <motion.li
+              key={`${item.sourceId}-${i}`}
+              initial={{ opacity: 0, x: -8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.1 + i * 0.05 }}
+              className="flex gap-2.5 items-start rounded-xl bg-white/[0.04] px-3 py-2.5"
+            >
+              <span
+                className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ background: accent }}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm leading-snug text-white/85 break-words">{item.title}</p>
+                <p className="mt-1 text-[10px] text-white/45">
+                  {item.source}
+                  {fmtTime(item.publishedAt) && ` · ${fmtTime(item.publishedAt)}`}
+                </p>
+              </div>
+            </motion.li>
+          ))}
+        </ul>
+      ) : (
+        <p className="py-2 text-sm text-white/40">
+          Aucune actualité disponible pour le moment.
+        </p>
+      )}
+    </Shell>
+  );
+}
+
+/* ── Bibliothèque multimédia du foyer (Phase 2) ── */
+export function MediaLibraryCard({
+  accent,
+  items,
+  delay,
+}: {
+  accent: string;
+  items?: MediaLibraryItem[];
+  delay?: number;
+}) {
+  const gallery = (items || []).filter((m) => m?.mimeType?.startsWith('image/'));
+
+  return (
+    <Shell label="Photos de la maison" icon={Clapperboard} accent={accent} delay={delay}>
+      {gallery.length > 0 ? (
+        <div className="grid grid-cols-3 gap-2">
+          {gallery.slice(0, 9).map((m) => (
+            <motion.a
+              key={m.id}
+              href={`/api/media?id=${m.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.25 }}
+              className="block aspect-square rounded-xl overflow-hidden border border-white/[0.08] bg-black/30"
+              title={m.name}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/media?id=${m.id}`}
+                alt={m.name}
+                loading="lazy"
+                className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+              />
+            </motion.a>
+          ))}
+        </div>
+      ) : (
+        <p className="py-2 text-sm text-white/40">
+          Ajoutez des photos depuis le dashboard (Multimédia) pour les afficher ici.
+        </p>
+      )}
+    </Shell>
+  );
+}
+
 /* ── SOS / Contacts ── */
 export function SosCard({
   accent,
@@ -932,10 +1600,20 @@ export function WeatherCard({
   delay,
 }: {
   accent: string;
-  weather: WeatherData;
+  weather?: WeatherData | null;
   delay?: number;
 }) {
-  if (weather.condition === 'N/A') return null;
+  if (!weather || weather.condition === 'N/A') {
+    // Widget activé mais météo indisponible : état vide gracieux
+    // (la carte reste visible plutôt que de disparaître).
+    return (
+      <Shell label="Météo" icon={Droplets} accent={accent} delay={delay}>
+        <p className="text-sm text-white/60">
+          Météo indisponible pour le moment — réessayez dans quelques minutes.
+        </p>
+      </Shell>
+    );
+  }
 
   const tip =
     weather.temperature <= 6

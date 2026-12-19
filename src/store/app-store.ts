@@ -5,6 +5,8 @@ export type AppView =
   | 'onboarding'
   | 'zones'
   | 'zone-detail'
+  | 'zone-edit'
+  | 'maison'
   | 'scan'
   | 'interactions'
   | 'messages'
@@ -16,7 +18,15 @@ export type AppView =
   | 'display'
   | 'pricing'
   | 'billing'
-  | 'smart-shop';
+  | 'smart-shop'
+  | 'media'
+  | 'youtube'
+  | 'radio'
+  | 'infos'
+  | 'agenda'
+  | 'stock'
+  | 'reminders'
+  | 'wizard';
 
 interface AppState {
   currentView: AppView;

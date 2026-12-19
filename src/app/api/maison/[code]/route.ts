@@ -1,16 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/core/db";
 import { parseJson } from "@/core/db";
+import { fetchWeather } from "@/lib/conscious-engine";
+import { resolveCoords } from "@/lib/weather-geocode";
+import { decryptSecret } from "@/lib/aes-crypto";
 
 /* ═══════════════════════════════════════════════════════
    MAISON PUBLIC API — Hub de navigation par zones
 
    GET /api/maison/{code}  (public, sans session)
      code = household.maisonCode (ex: "maison-x7k2p9q3")
-     → { success, household: { name }, zones: [...] }
+     → { success, household: { name }, weather, family, wifi, zones }
 
    Utilisé par la page publique /maison/[code] affichée
    après scan du QRcode "Maison" (chevalet de table).
+   Données réelles : météo du foyer (Open-Meteo — coordonnées
+   ou ville du foyer), membres de la famille actifs avec leur
+   statut de présence réel, WiFi de la maison (mot de passe
+   révélé seulement au clic, copiable).
    ═══════════════════════════════════════════════════════ */
 
 export async function GET(
@@ -33,6 +40,8 @@ export async function GET(
       select: {
         id: true,
         name: true,
+        cityName: true,
+        coordinates: true,
         zones: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -45,6 +54,16 @@ export async function GET(
             _count: { select: { interactions: true } },
           },
         },
+        familyMembers: {
+          where: { isActive: true },
+          orderBy: { createdAt: "asc" },
+          select: {
+            name: true,
+            avatarColor: true,
+            status: true,
+            role: true,
+          },
+        },
       },
     });
 
@@ -55,11 +74,65 @@ export async function GET(
       );
     }
 
+    /* ── Météo localisée : coordonnées du foyer, sinon géocodage de sa ville ──
+       (même logique que /api/scan) */
+    const rawCoords = household.coordinates as
+      | { lat?: number; lon?: number; latitude?: number; longitude?: number }
+      | string
+      | null;
+    const coords: { lat?: number; lon?: number; latitude?: number; longitude?: number } | null =
+      typeof rawCoords === "string"
+        ? parseJson<{ lat?: number; lon?: number; latitude?: number; longitude?: number } | null>(
+            rawCoords,
+            null,
+          )
+        : rawCoords;
+    const resolved = await resolveCoords(
+      coords?.lat ?? coords?.latitude,
+      coords?.lon ?? coords?.longitude,
+      household.cityName,
+    );
+    const weather = await fetchWeather(resolved.lat, resolved.lon).catch(() => null);
+
+    /* ── WiFi de la maison (secret public type wifi — mot de passe déchiffré,
+          révélé seulement au clic côté client) ── */
+    const wifiRow = await db.secretVault
+      .findFirst({
+        where: { householdId: household.id, type: "wifi", isPublic: true },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, title: true, username: true, password: true },
+      })
+      .catch(() => null);
+    const wifi = wifiRow
+      ? {
+          id: wifiRow.id,
+          ssid: wifiRow.title,
+          note: wifiRow.username,
+          password: decryptSecret(wifiRow.password),
+        }
+      : null;
+
     return NextResponse.json({
       success: true,
       household: {
         name: household.name,
       },
+      weather: weather
+        ? {
+            temp: weather.temp,
+            condition: weather.condition,
+            icon: weather.icon,
+            humidity: weather.humidity,
+            windSpeed: weather.windSpeed,
+          }
+        : null,
+      family: household.familyMembers.map((m) => ({
+        name: m.name,
+        avatarColor: m.avatarColor,
+        status: m.status,
+        role: m.role,
+      })),
+      wifi,
       zones: household.zones.map((z) => ({
         id: z.id,
         name: z.name,

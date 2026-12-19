@@ -9,6 +9,7 @@ import { recommendForHousehold } from "@/lib/playlist-recommend";
 
    POST /api/scan/actions
      - post-message       : Laisser un message / post-it sur le Mur Familial
+     - post-voice-message : Laisser un MESSAGE VOCAL dans une pièce
      - toggle-list-item   : Cocher/décocher un article de la liste de courses
      - add-list-item      : Ajouter un article à la liste de courses active
      - playlist-play      : Lancer une playlist (stats + notification mur)
@@ -27,6 +28,7 @@ export const dynamic = "force-dynamic";
 const actionsSchema = z.object({
   action: z.enum([
     "post-message",
+    "post-voice-message",
     "toggle-list-item",
     "add-list-item",
     "playlist-play",
@@ -37,6 +39,8 @@ const actionsSchema = z.object({
   ]),
   zoneSlug: z.string().min(1).max(120).optional(),
   content: z.string().trim().min(1).max(1000).optional(),
+  // Message vocal : base64 (audio/webm ~30-60 s ≈ 300-450 Ko encodés)
+  audio: z.string().min(32).max(700_000).optional(),
   itemId: z.string().min(1).max(100).optional(),
   productName: z.string().trim().min(1).max(120).optional(),
   pinned: z.boolean().optional(), // true = post-it épinglé à la zone ; false = Mur Familial général
@@ -81,6 +85,7 @@ export async function POST(request: NextRequest) {
       itemId,
       productName,
       pinned,
+      audio,
       // ── Playlists & médias ──
       playlistId,
       mediaId,
@@ -127,6 +132,46 @@ export async function POST(request: NextRequest) {
           zoneId: pinned ? zone.id : null, // post-it épinglé OU mur familial général
           content: content.trim(),
           type: "note",
+        },
+      });
+
+      return NextResponse.json({ success: true, message }, { status: 201 });
+    }
+
+    /* ── Laisser un MESSAGE VOCAL dans une pièce (salon, cuisine, chambre…) ──
+       L'audio (base64, ≤ ~60 s) est stocké dans le contenu du message avec
+       le préfixe MAELLIS_AUDIO:<mime>:<base64> ; le portail sait le rejouer. */
+    if (action === "post-voice-message") {
+      if (!audio || !audio.startsWith("data:audio/")) {
+        return NextResponse.json(
+          { success: false, error: "Audio vocal requis" },
+          { status: 400 }
+        );
+      }
+
+      if (!zoneSlug) {
+        return NextResponse.json(
+          { success: false, error: "Zone requise pour laisser un message vocal" },
+          { status: 400 }
+        );
+      }
+
+      const zone = await resolveZone(zoneSlug);
+      if (!zone) {
+        return NextResponse.json(
+          { success: false, error: "Zone inconnue" },
+          { status: 404 }
+        );
+      }
+
+      // Le message vocal est épinglé à la pièce scannée (visible par la famille)
+      const message = await db.message.create({
+        data: {
+          householdId: zone.householdId,
+          senderId: null,
+          zoneId: zone.id,
+          content: `MAELLIS_AUDIO:${audio}`,
+          type: "voice",
         },
       });
 

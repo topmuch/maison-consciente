@@ -1,19 +1,25 @@
 "use client";
 
-/* ═══════════════════════════════════════════════════════
+/* ═════════════════════════════════════════════════════════
    MAISON CONSCIENTE — Dashboard Widget Configuration Page
 
-   Allows users to:
-   - Enable/disable widgets via toggles
-   - Reorder widgets via drag & drop (@dnd-kit)
-   - Save configuration to Household.displayConfig
+   Liste UNIQUE des widgets du portail (QR + tablette) :
+   ce qui est activé ici s'affiche sur le QR de chaque pièce
+   ET sur la tablette (/display), qui rendent le même portail.
+
+   - Activation/désactivation par widget
+   - Réorganisation par glisser-déposer (@dnd-kit)
+   - Boutons « Tout activer » / « Tout désactiver » / « Réinitialiser »
+   - Sauvegarde dans Household.displayConfig.dashboardWidgets
+     = [{ id, type: clé du portail, enabled, order }]
+     (les anciennes clés kiosque tablette sont relues et
+      converties : weather/news/messages, emergency → sos)
 
    Protected route (requires authentication via dashboard layout).
-   Luxury gold theme consistent with dashboard.
-   ═══════════════════════════════════════════════════════ */
+   ═════════════════════════════════════════════════════════ */
 
 import { useEffect, useState, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   DndContext,
   closestCenter,
@@ -32,29 +38,54 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  GripVertical,
   Save,
   Loader2,
   Check,
   RefreshCw,
   Eye,
   EyeOff,
-  RotateCcw,
   Info,
+  LayoutGrid,
+  GripVertical,
+  RotateCcw,
 } from "lucide-react";
-import type { WidgetConfig, WidgetType } from "@/lib/widget-types";
-import { WIDGET_META, createDefaultWidgets } from "@/lib/widget-types";
+import { PORTAL_WIDGETS, PORTAL_WIDGET_KEYS } from "@/lib/widget-types";
 
-/* ─── Sortable Widget Item ─── */
+/* ─── Main Page ─── */
 
-interface SortableWidgetItemProps {
-  widget: WidgetConfig;
-  onToggle: (id: string) => void;
+interface SavedWidget {
+  id?: string;
+  type?: string;
+  enabled?: boolean;
+  order?: number;
 }
 
-function SortableWidgetItem({ widget, onToggle }: SortableWidgetItemProps) {
-  const meta = WIDGET_META[widget.type as WidgetType];
+interface PortalMeta {
+  key: string;
+  label: string;
+  description: string;
+  icon: string;
+}
 
+/* Anciennes clés kiosque tablette qui correspondent à un widget du portail */
+const LEGACY_SAME: Record<string, string> = {
+  weather: "weather",
+  news: "news",
+  messages: "messages",
+  emergency: "sos",
+};
+
+/* ─── Sortable Widget Item (glisser-déposer) ─── */
+
+function SortableWidgetItem({
+  meta,
+  on,
+  onToggle,
+}: {
+  meta: PortalMeta;
+  on: boolean;
+  onToggle: (key: string) => void;
+}) {
   const {
     attributes,
     listeners,
@@ -62,73 +93,70 @@ function SortableWidgetItem({ widget, onToggle }: SortableWidgetItemProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: widget.id });
+  } = useSortable({ id: meta.key });
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
     zIndex: isDragging ? 50 : undefined,
-    opacity: isDragging ? 0.8 : 1,
+    opacity: isDragging ? 0.85 : on ? 1 : 0.6,
   };
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-3 p-4 rounded-xl border transition-all ${
+      className={`flex items-center gap-3.5 px-4 py-3.5 transition-colors ${
         isDragging
-          ? "bg-[var(--accent)]/10 border-[var(--accent)]/30 shadow-lg"
-          : "bg-muted/40 border-border hover:bg-muted/70 hover:border-primary/30"
-      } ${!widget.enabled ? "opacity-50" : ""}`}
+          ? "bg-[var(--accent-primary)]/[0.06]"
+          : ""
+      }`}
     >
       {/* Drag Handle */}
       <button
         {...attributes}
         {...listeners}
-        className="p-1.5 rounded-lg hover:bg-muted transition-colors cursor-grab active:cursor-grabbing min-w-[36px] min-h-[36px] flex items-center justify-center touch-none"
-        aria-label="Réorganiser"
+        className="p-1.5 rounded-lg hover:bg-white/[0.06] transition-colors cursor-grab active:cursor-grabbing min-w-[36px] min-h-[36px] flex items-center justify-center touch-none"
+        aria-label={`Réorganiser ${meta.label}`}
       >
         <GripVertical className="w-4 h-4 text-muted-foreground" />
       </button>
 
       {/* Icon */}
-      <span className="text-2xl shrink-0">{meta?.icon || "📦"}</span>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-lg">
+        {meta.icon}
+      </span>
 
       {/* Info */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-medium text-[var(--text-primary)] truncate">
-            {meta?.label || widget.title}
-          </p>
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-mono uppercase">
-            {widget.size}
-          </span>
-        </div>
-        <p className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
-          {meta?.description || widget.type}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+          {meta.label}
+        </p>
+        <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+          {meta.description}
         </p>
       </div>
 
       {/* Enable/Disable Toggle */}
       <button
-        onClick={() => onToggle(widget.id)}
-        className={`p-2 rounded-lg transition-all min-w-[44px] min-h-[44px] flex items-center justify-center ${
-          widget.enabled
+        onClick={() => onToggle(meta.key)}
+        className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 transition-all ${
+          on
             ? "bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
             : "bg-muted text-muted-foreground hover:bg-accent"
         }`}
-        aria-label={widget.enabled ? "Désactiver" : "Activer"}
+        aria-label={on ? `Désactiver ${meta.label}` : `Activer ${meta.label}`}
       >
-        {widget.enabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+        {on ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
       </button>
     </div>
   );
 }
 
-/* ─── Main Page ─── */
-
 export default function DashboardWidgetsPage() {
-  const [widgets, setWidgets] = useState<WidgetConfig[]>([]);
+  const [enabled, setEnabled] = useState<Record<string, boolean>>({});
+  const [order, setOrder] = useState<string[]>(PORTAL_WIDGET_KEYS);
+  const [hasLegacy, setHasLegacy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -144,7 +172,7 @@ export default function DashboardWidgetsPage() {
     })
   );
 
-  /* ─── Fetch widgets ─── */
+  /* ─── Fetch saved config ─── */
   const fetchWidgets = useCallback(async () => {
     try {
       setLoading(true);
@@ -155,9 +183,65 @@ export default function DashboardWidgetsPage() {
         return;
       }
       const data = await res.json();
-      if (data.success) {
-        setWidgets(data.widgets);
+
+      // État sauvegardé par type (anciennes clés kiosque incluses)
+      const savedList: SavedWidget[] = Array.isArray(data.widgets)
+        ? data.widgets
+        : [];
+      // Sans configuration sauvegardée, l'API renvoie des défauts kiosque :
+      // on ne les traite pas comme une ancienne config à convertir.
+      const hasSaved = Boolean(data.hasSavedConfig);
+      const savedByType = new Map<string, boolean>();
+      const savedOrder: { type: string; order: number }[] = [];
+      if (hasSaved) {
+        for (const w of savedList) {
+          if (w?.type && typeof w.enabled === "boolean") {
+            savedByType.set(w.type, w.enabled);
+          }
+          if (w?.type && typeof w.order === "number") {
+            savedOrder.push({ type: w.type as string, order: w.order as number });
+          }
+        }
       }
+
+      // État initial pour chaque widget du portail :
+      // 1. valeur sauvegardée avec la même clé ;
+      // 2. sinon valeur héritée d'une ancienne clé kiosque (emergency → sos…) ;
+      // 3. sinon activé par défaut.
+      const next: Record<string, boolean> = {};
+      let legacy = false;
+      for (const meta of PORTAL_WIDGETS) {
+        if (savedByType.has(meta.key)) {
+          next[meta.key] = savedByType.get(meta.key) as boolean;
+        } else {
+          const oldKey = Object.values(LEGACY_SAME).includes(meta.key)
+            ? Object.entries(LEGACY_SAME).find(
+                ([, portalKey]) => portalKey === meta.key,
+              )?.[0]
+            : undefined;
+          if (oldKey && savedByType.has(oldKey)) {
+            next[meta.key] = savedByType.get(oldKey) as boolean;
+            legacy = true;
+          } else {
+            next[meta.key] = true;
+          }
+        }
+      }
+      setEnabled(next);
+      setHasLegacy(legacy);
+
+      // Ordre d'affichage : ordre sauvegardé d'abord, puis les widgets
+      // du portail manquants dans leur ordre par défaut.
+      const known = new Set(PORTAL_WIDGET_KEYS);
+      const orderedSaved = savedOrder
+        .filter((w) => known.has(w.type))
+        .sort((a, b) => a.order - b.order)
+        .map((w) => w.type);
+      const ordered = [
+        ...orderedSaved,
+        ...PORTAL_WIDGET_KEYS.filter((k) => !orderedSaved.includes(k)),
+      ];
+      setOrder(ordered);
     } catch {
       setError("Erreur de connexion au serveur");
     } finally {
@@ -169,210 +253,209 @@ export default function DashboardWidgetsPage() {
     fetchWidgets();
   }, [fetchWidgets]);
 
-  /* ─── Toggle widget ─── */
-  const handleToggle = useCallback((id: string) => {
-    setWidgets((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w))
-    );
-    setSaved(false);
-  }, []);
-
   /* ─── Drag end handler ─── */
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-
-    setWidgets((prev) => {
-      const oldIndex = prev.findIndex((w) => w.id === active.id);
-      const newIndex = prev.findIndex((w) => w.id === over.id);
-      const reordered = arrayMove(prev, oldIndex, newIndex);
-      return reordered.map((w, i) => ({ ...w, order: i }));
+    setOrder((prev) => {
+      const oldIndex = prev.indexOf(active.id as string);
+      const newIndex = prev.indexOf(over.id as string);
+      if (oldIndex < 0 || newIndex < 0) return prev;
+      return arrayMove(prev, oldIndex, newIndex);
     });
     setSaved(false);
   }, []);
 
   /* ─── Save ─── */
-  const handleSave = useCallback(async () => {
+  const saveWidgets = async () => {
     try {
       setSaving(true);
       setError(null);
+      const widgets = order
+        .map((key) => PORTAL_WIDGETS.find((m) => m.key === key))
+        .filter((m): m is PortalMeta => Boolean(m))
+        .map((meta, i) => ({
+          id: `portal-${meta.key}`,
+          type: meta.key,
+          enabled: enabled[meta.key] ?? true,
+          order: i,
+        }));
       const res = await fetch("/api/dashboard/widgets", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ widgets }),
       });
-      if (!res.ok) {
-        setError("Erreur lors de la sauvegarde");
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data?.error || "Erreur lors de la sauvegarde");
         return;
       }
       setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
+      setHasLegacy(false);
+      setTimeout(() => setSaved(false), 2500);
     } catch {
-      setError("Erreur de connexion");
+      setError("Erreur de connexion au serveur");
     } finally {
       setSaving(false);
     }
-  }, [widgets]);
+  };
 
-  /* ─── Reset to defaults ─── */
+  const toggle = (key: string) => {
+    setEnabled((prev) => ({ ...prev, [key]: !prev[key] }));
+    setSaved(false);
+  };
+
+  const setAll = (value: boolean) => {
+    const next: Record<string, boolean> = {};
+    for (const meta of PORTAL_WIDGETS) next[meta.key] = value;
+    setEnabled(next);
+    setSaved(false);
+  };
+
+  /* ─── Reset to defaults (tout activé, ordre par défaut) ─── */
   const handleReset = useCallback(() => {
-    if (!confirm("Réinitialiser tous les widgets aux valeurs par défaut ?")) return;
-    setWidgets(createDefaultWidgets());
+    if (!confirm("Réinitialiser tous les widgets du portail ?")) return;
+    const next: Record<string, boolean> = {};
+    for (const meta of PORTAL_WIDGETS) next[meta.key] = true;
+    setEnabled(next);
+    setOrder(PORTAL_WIDGET_KEYS);
+    setHasLegacy(false);
     setSaved(false);
   }, []);
 
-  /* ─── Stats ─── */
-  const enabledCount = widgets.filter((w) => w.enabled).length;
-  const totalCount = widgets.length;
+  const orderedMetas = order
+    .map((key) => PORTAL_WIDGETS.find((m) => m.key === key))
+    .filter((m): m is PortalMeta => Boolean(m));
 
-  /* ─── Render ─── */
+  const enabledCount = PORTAL_WIDGETS.filter(
+    (meta) => enabled[meta.key] ?? true,
+  ).length;
 
+  /* ─── Loading ─── */
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-24">
-        <Loader2 className="w-8 h-8 text-[var(--accent)] animate-spin mb-4" />
-        <p className="text-sm text-[var(--text-secondary)]">
-          Chargement de la configuration…
-        </p>
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--accent-primary)]" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 max-w-2xl mx-auto">
-      {/* Page Header */}
-      <div>
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-3 mb-2"
-        >
-          <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/10 flex items-center justify-center">
-            <span className="text-xl">🧩</span>
-          </div>
-          <div>
-            <h1 className="text-2xl font-serif text-[var(--text-primary)]">
-              Widgets de l&apos;écran
-            </h1>
-            <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-              Configurez et réorganisez les widgets affichés sur la tablette
-            </p>
-          </div>
-        </motion.div>
-
-        {/* Status bar */}
-        <div className="flex items-center gap-4 mt-4 text-xs text-[var(--text-secondary)]">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted/60 border border-border">
-            <Eye className="w-3 h-3 text-emerald-400" />
-            <span>
-              {enabledCount}/{totalCount} actifs
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted/60 border border-border">
-            <Info className="w-3 h-3 text-[var(--accent)]" />
-            <span>Glissez pour réorganiser</span>
-          </div>
+    <div className="mx-auto w-full max-w-2xl space-y-5 p-4 pb-24 sm:p-6">
+      {/* ─── Header ─── */}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="flex items-center gap-2 font-serif text-2xl font-semibold text-[var(--text-primary)]">
+            <LayoutGrid className="h-6 w-6 text-[var(--accent-primary)]" />
+            Widgets du portail
+          </h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+            Ces widgets s&apos;affichent sur les QR de toutes les pièces et sur la
+            tablette — ils rendent le même portail. Un widget activé ici est
+            ajouté à chaque pièce ; un widget désactivé ici est retiré partout.
+            Glissez pour réorganiser l&apos;ordre d&apos;affichage.
+          </p>
         </div>
+        <button
+          onClick={fetchWidgets}
+          className="rounded-xl border border-white/10 p-2.5 text-[var(--text-secondary)] transition-colors hover:bg-white/5"
+          aria-label="Recharger"
+        >
+          <RefreshCw className="h-4 w-4" />
+        </button>
       </div>
 
-      {/* Error message */}
-      <AnimatePresence>
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm"
-          >
-            {error}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* ─── Info legacy ─── */}
+      {hasLegacy && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--accent-primary)]/20 bg-[var(--accent-primary)]/[0.06] p-3.5">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            Une ancienne configuration tablette (kiosque) a été convertie :
+            Météo, Actualités, Mur Familial et Urgence reprennent l&apos;état
+            enregistré. Ajustez puis enregistrez pour l&apos;appliquer au portail.
+          </p>
+        </div>
+      )}
 
-      {/* Widget List with DnD */}
+      {/* ─── Bulk actions ─── */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          onClick={() => setAll(true)}
+          className="rounded-xl border border-white/10 px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-white/5"
+        >
+          Tout activer
+        </button>
+        <button
+          onClick={() => setAll(false)}
+          className="rounded-xl border border-white/10 px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-white/5"
+        >
+          Tout désactiver
+        </button>
+        <button
+          onClick={handleReset}
+          className="flex items-center gap-1.5 rounded-xl border border-white/10 px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-white/5"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Réinitialiser
+        </button>
+        <span className="ml-auto text-xs font-medium text-[var(--text-secondary)]">
+          {enabledCount}/{PORTAL_WIDGETS.length} activés
+        </span>
+      </div>
+
+      {/* ─── Widget list with DnD ─── */}
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
       >
         <SortableContext
-          items={widgets.map((w) => w.id)}
+          items={orderedMetas.map((m) => m.key)}
           strategy={verticalListSortingStrategy}
         >
-          <div className="space-y-2">
-            <AnimatePresence>
-              {widgets.map((widget) => (
-                <motion.div
-                  key={widget.id}
-                  layout
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <SortableWidgetItem
-                    widget={widget}
-                    onToggle={handleToggle}
-                  />
-                </motion.div>
-              ))}
-            </AnimatePresence>
+          <div className="overflow-hidden rounded-3xl border border-white/[0.08] bg-white/[0.03]">
+            {orderedMetas.map((meta, i) => (
+              <div
+                key={meta.key}
+                className={i > 0 ? "border-t border-white/[0.06]" : ""}
+              >
+                <SortableWidgetItem
+                  meta={meta}
+                  on={enabled[meta.key] ?? true}
+                  onToggle={toggle}
+                />
+              </div>
+            ))}
           </div>
         </SortableContext>
       </DndContext>
 
-      {/* Action Buttons */}
-      <div className="flex items-center gap-3 pt-4 border-t border-border">
+      {/* ─── Error ─── */}
+      {error && (
+        <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-400">
+          {error}
+        </p>
+      )}
+
+      {/* ─── Save bar ─── */}
+      <div className="sticky bottom-4 z-10">
         <motion.button
-          whileTap={{ scale: 0.97 }}
-          onClick={handleSave}
+          whileTap={{ scale: 0.98 }}
+          onClick={saveWidgets}
           disabled={saving}
-          className={`flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-medium transition-all min-h-[48px] ${
-            saved
-              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-              : "bg-gradient-gold text-white hover:shadow-lg"
-          }`}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent-primary)] text-sm font-bold text-[#04201c] shadow-lg transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {saving ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Sauvegarde…</span>
-            </>
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : saved ? (
-            <>
-              <Check className="w-4 h-4" />
-              <span>Configuration sauvegardée !</span>
-            </>
+            <Check className="h-4 w-4" />
           ) : (
-            <>
-              <Save className="w-4 h-4" />
-              <span>Sauvegarder</span>
-            </>
+            <Save className="h-4 w-4" />
           )}
+          {saved
+            ? "Enregistré — appliqué au QR et à la tablette"
+            : "Enregistrer la configuration"}
         </motion.button>
-
-        <motion.button
-          whileTap={{ scale: 0.97 }}
-          onClick={handleReset}
-          className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-muted/60 border border-border text-sm text-[var(--text-secondary)] hover:bg-accent/40 hover:border-primary/30 transition-all min-h-[48px]"
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span className="hidden sm:inline">Réinitialiser</span>
-        </motion.button>
-
-        <motion.button
-          whileTap={{ scale: 0.97 }}
-          onClick={fetchWidgets}
-          className="flex items-center justify-center p-3 rounded-xl bg-muted/60 border border-border text-[var(--text-secondary)] hover:bg-accent/40 hover:border-primary/30 transition-all min-w-[48px] min-h-[48px]"
-          aria-label="Rafraîchir"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </motion.button>
-      </div>
-
-      {/* Help text */}
-      <div className="text-center text-xs text-[var(--text-secondary)] opacity-60 pb-4">
-        <p>Les modifications seront visibles sur la tablette après rechargement.</p>
       </div>
     </div>
   );

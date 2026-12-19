@@ -37,7 +37,7 @@ export async function requireAuth() {
  * Requires specific role(s) — throws if wrong role
  * Returns householdId for household isolation
  */
-export async function requireRole(...roles: UserRole[]) {
+export async function requireRole(...roles: Array<UserRole | (string & {})>) {
   const auth = await requireAuth();
   if (!roles.includes(auth.user.role as UserRole)) {
     throw new Error("FORBIDDEN");

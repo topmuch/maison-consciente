@@ -382,20 +382,45 @@ export async function browseByArea(
 
 /**
  * discoverRandom — Get N random meals for discovery carousel.
+ * `seed` : par chargement de page → chaque scan/connexion obtient des
+ * plats ALÉATOIRES différents (cache court pour ne pas marteler l'API).
+ *
+ * ⚠️ random.php est mis en cache par le CDN TheMealDB : tous les appels
+ * rapprochés renvoient le MÊME plat (ex: « Banana Pancakes » ×8). On pioche
+ * donc AU HASARD dans les listes par catégorie (filter.php, très cacheables)
+ * puis on charge les détails complets par ID (lookup.php, cache par plat).
  */
 export async function discoverRandom(
-  count: number = 6
+  count: number = 6,
+  _seed?: string
 ): Promise<ExternalMeal[]> {
   const meals: ExternalMeal[] = [];
+  const seen = new Set<string>();
 
-  for (let i = 0; i < count; i++) {
+  const categories = await listCategories().catch(() => [] as string[]);
+  if (categories.length === 0) return meals;
+
+  for (let i = 0; i < count * 3 && meals.length < count; i++) {
+    // Catégorie au hasard (dessert, plat principal, entrée, etc.)
+    const cat = categories[Math.floor(Math.random() * categories.length)];
+    const list = await withCache(
+      `themealdb:filter:${cat}`,
+      () => getMealsByCategory(cat),
+      3_600_000,
+    ).catch(() => [] as TheMealDBSummary[]);
+    if (!list || list.length === 0) continue;
+
+    // Plat au hasard DANS la catégorie (vrai aléa côté serveur)
+    const pick = list[Math.floor(Math.random() * list.length)];
+    if (!pick?.id || seen.has(pick.id)) continue;
+    seen.add(pick.id);
+
     const meal = await withCache(
-      `themealdb:random:${i}`,
-      () => getRandomMeal(),
-    );
-    if (meal) {
-      meals.push(toExternalMeal(meal));
-    }
+      `themealdb:meal:${pick.id}`,
+      () => getMealById(pick.id),
+      86_400_000,
+    ).catch(() => null);
+    if (meal) meals.push(toExternalMeal(meal));
   }
 
   return meals;

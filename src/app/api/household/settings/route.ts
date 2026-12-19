@@ -21,10 +21,25 @@ interface HouseholdSettings {
   seoOgImage: string | null;
   timezone: string;
   isQuietMode: boolean;
+  cityName: string | null;
+  coordinates: { lat: number; lon: number } | null;
 }
 
 /* ── Helpers ── */
 function formatSettings(row: Record<string, unknown>): HouseholdSettings {
+  // Coordonnées stockées en JSON { lat, lon } (météo exacte du foyer)
+  const rawCoords = row.coordinates as
+    | { lat?: number; lon?: number }
+    | string
+    | null;
+  let parsedCoords: { lat: number; lon: number } | null = null;
+  if (rawCoords) {
+    const coords =
+      typeof rawCoords === 'string' ? parseJson<Record<string, number>>(rawCoords, {}) : rawCoords;
+    if (typeof coords?.lat === 'number' && typeof coords?.lon === 'number') {
+      parsedCoords = { lat: coords.lat, lon: coords.lon };
+    }
+  }
   return {
     contactPhone: (row.contactPhone as string) || null,
     contactEmail: (row.contactEmail as string) || null,
@@ -35,6 +50,8 @@ function formatSettings(row: Record<string, unknown>): HouseholdSettings {
     seoOgImage: (row.seoOgImage as string) || null,
     timezone: (row.timezone as string) || "Europe/Paris",
     isQuietMode: (row.isQuietMode as boolean) || false,
+    cityName: (row.cityName as string) || null,
+    coordinates: parsedCoords,
   };
 }
 
@@ -56,10 +73,14 @@ export async function GET() {
         seoKeywords: true,
         seoOgImage: true,
         timezone: true,
+        cityName: true,
+        coordinates: true,
         isQuietMode: true,
         name: true,
         type: true,
         voiceSettings: true,
+        newsSettings: true,
+        scanAccessCode: true,
       },
     });
 
@@ -75,6 +96,8 @@ export async function GET() {
       settings: {
         ...formatSettings(household),
         voiceSettings: (household as Record<string, unknown>).voiceSettings || null,
+        newsSettings: (household as Record<string, unknown>).newsSettings || null,
+        scanAccessCode: (household as Record<string, unknown>).scanAccessCode || null,
       },
     });
   } catch (error) {
@@ -149,6 +172,29 @@ export async function PATCH(request: NextRequest) {
       });
       const existingVoice = (existingHousehold?.voiceSettings as Record<string, unknown>) || {};
       data.voiceSettings = { ...existingVoice, ...p.voiceSettings };
+    }
+
+    // News Settings — flux RSS du foyer (Bug 6)
+    if (p.newsSettings !== undefined) {
+      const existingHousehold = await db.household.findUnique({
+        where: { id: householdId! },
+        select: { newsSettings: true },
+      });
+      const existingNews = (existingHousehold?.newsSettings as Record<string, unknown>) || {};
+      data.newsSettings = { ...existingNews, ...p.newsSettings };
+    }
+
+    // Localisation du foyer — météo exacte sur les QR (module maison)
+    if (p.cityName !== undefined) {
+      data.cityName = p.cityName || null;
+    }
+    if (p.coordinates !== undefined) {
+      data.coordinates = p.coordinates ? JSON.stringify(p.coordinates) : null;
+    }
+
+    // Code d'accès foyer (Ext. 1) — chaîne vide = désactivé
+    if (p.scanAccessCode !== undefined) {
+      data.scanAccessCode = p.scanAccessCode || null;
     }
 
     // Skip if nothing to update

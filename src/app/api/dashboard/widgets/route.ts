@@ -45,6 +45,7 @@ export async function GET() {
       success: true,
       widgets,
       enabledWidgets: getEnabledWidgets(widgets),
+      hasSavedConfig: Boolean(config.dashboardWidgets),
     });
   } catch (error) {
     console.error("[Dashboard Widgets API] GET Error:", error);

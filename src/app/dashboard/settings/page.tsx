@@ -13,6 +13,7 @@ import {
   Bell,
   ChevronRight,
   Loader2,
+  Wifi,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -22,8 +23,9 @@ import { NotificationSettingsPanel } from '@/components/notifications/Notificati
 /* ═══════════════════════════════════════════════════════
    MAELLIS — Dashboard Settings Index Page
 
-   Shows current household info, quick links to sub-pages,
-   TemplateSelector and NotificationSettingsPanel.
+   Le WiFi du foyer, la ville (météo) et le menu de la semaine
+   ont déménagé dans la page dédiée « Module maison »
+   (/dashboard?view=maison — lien rapide ci-dessous).
    ═══════════════════════════════════════════════════════ */
 
 interface HouseholdInfo {
@@ -42,12 +44,20 @@ interface SettingsLink {
 
 const SETTINGS_LINKS: SettingsLink[] = [
   {
+    href: '/dashboard?view=maison',
+    label: 'Menu du jour & WiFi (maison)',
+    description: 'Menu de la semaine, WiFi du foyer et ville (météo exacte) — diffusés sur vos QR',
+    icon: <Wifi className="w-5 h-5" />,
+    color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
+  },
+  {
     href: '/dashboard/settings/voice',
     label: 'Voix',
     description: 'Nom de l\'assistant, mot de réveil, paramètres vocaux',
     icon: <Volume2 className="w-5 h-5" />,
     color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
   },
+
   {
     href: '/dashboard/settings/health',
     label: 'Santé',

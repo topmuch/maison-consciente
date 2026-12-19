@@ -12,6 +12,22 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Le service worker doit être re-validé à chaque visite :
+        // sinon un navigateur peut garder l'ancien SW jusqu'à 24 h
+        // et servir du HTML périmé après un redéploiement.
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          {
+            key: "Service-Worker-Allowed",
+            value: "/",
+          },
+        ],
+      },
+      {
         source: "/(.*)",
         headers: [
           {
@@ -20,7 +36,7 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https://image.tmdb.org https://*.googleusercontent.com https://images.unsplash.com https://via.placeholder.com",
+              "img-src 'self' data: blob: https: http: https://www.themealdb.com https://image.tmdb.org https://*.googleusercontent.com https://images.unsplash.com https://via.placeholder.com",
               "font-src 'self' data:",
               "connect-src 'self' https://*.onesignal.com https://api.open-meteo.com https://api.themoviedb.org https://translate.googleapis.com https://*.sentry.io wss://",
               "frame-ancestors 'none'",
@@ -60,6 +76,8 @@ const nextConfig: NextConfig = {
   /* ── Image remote patterns ───────────────────────────────── */
   images: {
     remotePatterns: [
+      { protocol: "https", hostname: "www.themealdb.com" },
+      { protocol: "https", hostname: "themealdb.com" },
       { protocol: "https", hostname: "image.tmdb.org" },
       { protocol: "https", hostname: "*.googleusercontent.com" },
       { protocol: "https", hostname: "images.unsplash.com" },

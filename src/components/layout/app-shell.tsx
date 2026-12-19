@@ -22,6 +22,8 @@ import {
   Moon,
   Tablet,
   ShoppingCart,
+  Images,
+  Wand2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -36,6 +38,8 @@ import {
 } from '@/components/ui/tooltip';
 import { useAuthStore } from '@/store/auth-store';
 import { useAppStore, type AppView } from '@/store/app-store';
+import NotificationCenter from '@/components/notifications/notification-center';
+import { FloatingMaellisAssistant } from '@/components/voice/floating-assistant';
 
 /* ═══════════════════════════════════════════════════════════════
    TYPES & CONFIG
@@ -56,6 +60,8 @@ const HOME_NAV_ITEMS: NavItem[] = [
   { label: 'Historique', view: 'interactions', icon: Clock },
   { label: 'Messages', view: 'messages', icon: MessageSquare, badge: 'unread' },
   { label: 'Recettes', view: 'recipes', icon: BookOpen },
+  { label: 'Multimédia', view: 'media', icon: Images },
+  { label: 'Configuration guidée', view: 'wizard', icon: Wand2 },
   { label: 'Tablette', view: 'display', icon: Tablet },
   { label: 'Abonnement', view: 'pricing', icon: CreditCard },
   { label: 'Paramètres', view: 'settings', icon: Settings },
@@ -506,8 +512,9 @@ function AppHeader() {
         </div>
       </div>
 
-      {/* Right: theme toggle */}
+      {/* Right: notifications + theme toggle */}
       <div className="flex items-center gap-2">
+        <NotificationCenter />
         <TooltipProvider delayDuration={0}>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -599,6 +606,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </AnimatePresence>
         </main>
       </div>
+
+      {/* ── Assistant vocal Maellis — disponible sur toutes les vues ── */}
+      {currentView !== 'display' && <FloatingMaellisAssistant />}
     </div>
   );
 }

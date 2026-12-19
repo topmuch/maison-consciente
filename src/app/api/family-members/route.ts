@@ -22,6 +22,7 @@ export async function GET() {
       select: {
         id: true,
         name: true,
+        birthDate: true,
         role: true,
         avatarColor: true,
         consentGiven: true,

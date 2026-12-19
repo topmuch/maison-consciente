@@ -1,6 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Sources explicites (Tailwind v4) — garantit le scan des composants
+   QR (hub maison, portail, widgets) même si l'auto-détection rate un
+   fichier nouveau ; indispensable après les refontes récentes. */
+@source "../components/**/*.{ts,tsx}";
+@source "../app/**/*.{ts,tsx}";
+
+
 @custom-variant dark (&:is(.dark *));
 
 /* ═══════════════════════════════════════════════════════

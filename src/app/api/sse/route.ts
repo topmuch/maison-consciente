@@ -1,10 +1,15 @@
 import { NextRequest } from "next/server";
 import { requireHousehold } from "@/core/auth/guards";
+import { sseManager } from "@/lib/sse";
 import { randomUUID } from "crypto";
 
 export const dynamic = "force-dynamic";
 
-// Simple SSE endpoint using polling approach
+/* SSE du DASHBOARD (session authentifiée) : la connexion est
+   enregistrée dans le sseManager du foyer pour recevoir les annonces
+   broadcastées par le scheduler (rappels `reminder:fire`, RDV
+   `appointment:fire`, achats, stock…). Sans cet enregistrement, le
+   dashboard n'entendait jamais les annonces temps réel. */
 export async function GET(request: NextRequest) {
   try {
     const { householdId } = await requireHousehold();
@@ -14,6 +19,9 @@ export async function GET(request: NextRequest) {
 
     const stream = new ReadableStream({
       start(controller) {
+        // Enregistre la connexion pour recevoir broadcastEvent(foyer, …)
+        sseManager!.addConnection(connectionId, householdId, controller);
+
         // Send initial connection event
         const connectEvent = `event: connected\ndata: ${JSON.stringify({ connectionId, householdId })}\nid: 0\n\n`;
         controller.enqueue(encoder.encode(connectEvent));
@@ -25,18 +33,21 @@ export async function GET(request: NextRequest) {
             controller.enqueue(encoder.encode(ping));
           } catch {
             clearInterval(heartbeat);
-            controller.close();
+            sseManager!.removeConnection(connectionId);
+            try { controller.close(); } catch { /* déjà fermé */ }
           }
         }, 30000);
 
         // Close heartbeat on abort
         request.signal.addEventListener("abort", () => {
           clearInterval(heartbeat);
-          controller.close();
+          sseManager!.removeConnection(connectionId);
+          try { controller.close(); } catch { /* déjà fermé */ }
         });
       },
       cancel() {
         // Cleanup on cancel
+        sseManager!.removeConnection(connectionId);
       },
     });
 

@@ -160,11 +160,28 @@ export const voiceSettingsSchema = z.object({
   wakeWordEnabled: z.boolean().optional(),
 });
 
+// ─── News Settings (flux RSS du foyer) ───
+export const newsSettingsSchema = z.object({
+  activeSources: z.array(z.string().max(50)).max(20).optional(),
+  refreshIntervalMin: z.number().int().min(5).max(240).optional(),
+});
+
 /** Combined schema for PATCH /api/household/settings */
 export const updateHouseholdSettingsSchema = householdIdentitySchema
   .merge(householdSeoSchema)
   .merge(householdPreferencesSchema)
-  .extend({ voiceSettings: voiceSettingsSchema.optional() })
+  .extend({
+    voiceSettings: voiceSettingsSchema.optional(),
+    newsSettings: newsSettingsSchema.optional(),
+    // Code d'accès du foyer (Ext. 1) — vide/null = pas de code
+    scanAccessCode: z.string().trim().max(20).nullable().optional(),
+    // Localisation du foyer — météo exacte sur les QR (ville ou coordonnées GPS)
+    cityName: z.string().trim().max(80).nullable().optional(),
+    coordinates: z
+      .object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
+      .nullable()
+      .optional(),
+  })
   .partial();
 
 // ─── Billing: Checkout ───

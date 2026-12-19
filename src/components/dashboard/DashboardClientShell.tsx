@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useAuthStore } from '@/store/auth-store';
+import { FloatingMaellisAssistant } from '@/components/voice/floating-assistant';
+import { VoiceAnnouncements } from '@/components/voice/voice-announcements';
+import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
 import { useAppStore } from '@/store/app-store';
 import {
   LayoutDashboard,
@@ -30,14 +33,20 @@ import {
   Clock,
   ShoppingCart,
   Tablet,
+  Youtube,
+  Radio,
+  Newspaper,
+  CalendarDays,
+  Boxes,
+  AlarmClock,
   LogOut,
   Building2,
+  Clapperboard,
   ScrollText,
   Shield,
   Plug,
   ClipboardCheck,
   ArrowLeft,
-  Clapperboard,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -99,12 +108,21 @@ const NAV_MAIN: NavEntry[] = [
 ];
 
 const NAV_MODULES: NavEntry[] = [
+  // Menu du jour + WiFi + ville : en tête de liste et nommé avec les mots du
+  // foyer (l'entrée s'appelait « Module maison » — personne ne la reconnaissait)
+  { icon: Home, label: 'Menu du jour & WiFi', href: '/dashboard?view=maison', view: 'maison' },
   { icon: MapPin, label: 'Zones & QR', href: '/dashboard?view=zones', view: 'zones' },
+  { icon: Youtube, label: 'YouTube', href: '/dashboard?view=youtube', view: 'youtube' },
+  { icon: Radio, label: 'Radio', href: '/dashboard?view=radio', view: 'radio' },
+  { icon: Newspaper, label: 'Infos', href: '/dashboard?view=infos', view: 'infos' },
+  { icon: CalendarDays, label: 'Agenda', href: '/dashboard?view=agenda', view: 'agenda' },
   { icon: ScanLine, label: 'Scanner', href: '/dashboard?view=scan', view: 'scan' },
   { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard?view=messages', view: 'messages' },
   { icon: BookOpen, label: 'Recettes', href: '/dashboard?view=recipes', view: 'recipes' },
   { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard?view=smart-shop', view: 'smart-shop' },
   { icon: Clapperboard, label: 'Playlists & Films', href: '/dashboard/playlists' },
+  { icon: Boxes, label: 'Stock maison', href: '/dashboard?view=stock', view: 'stock' },
+  { icon: AlarmClock, label: 'Rappels', href: '/dashboard?view=reminders', view: 'reminders' },
   { icon: Clock, label: 'Historique', href: '/dashboard?view=interactions', view: 'interactions' },
   { icon: Tablet, label: 'Tablette', href: '/dashboard?view=display', view: 'display' },
 ];
@@ -273,6 +291,14 @@ function getBreadcrumbLabel(pathname: string, currentView?: string): string {
 const VIEW_LABELS: Record<string, string> = {
   zones: 'Zones & QR',
   'zone-detail': 'Zones & QR',
+  'zone-edit': 'Zones & QR — modifier une zone',
+  maison: 'Menu du jour & WiFi',
+  youtube: 'YouTube',
+  radio: 'Radio',
+  infos: 'Infos & Actualités',
+  agenda: 'Agenda',
+  stock: 'Stock maison',
+  reminders: 'Rappels programmés',
   scan: 'Scanner',
   messages: 'Mur Familial',
   recipes: 'Recettes',
@@ -528,7 +554,7 @@ function SidebarNav({
 
       {/* ─── Modules de la maison ─── */}
       <NavSection
-        title="Modules"
+        title="Modules de la maison"
         items={NAV_MODULES}
         pathname={pathname}
         currentView={currentView}
@@ -892,6 +918,11 @@ export function DashboardClientShell({
             </footer>
           </main>
         </div>
+
+        {/* ─── Assistant vocal Maellis — flottant, toutes les vues ─── */}
+        {currentView !== 'display' && <FloatingMaellisAssistant />}
+        {currentView !== 'display' && <VoiceMuteButton position="fixed" />}
+        <VoiceAnnouncements />
       </div>
     </TemplateProvider>
   );

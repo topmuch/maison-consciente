@@ -1,50 +1,53 @@
-"use client";
+'use client';
 
-/* ═══════════════════════════════════════════════════════
-   MAISON CONSCIENTE — Tablet Display Page (v3.0 — Dynamic Widgets)
+/* ═══════════════════════════════════════════════════════════════
+   TABLETTE — /display/[token]
 
-   Luxury smart home interface for physical tablets.
-   Token-based auth, single column, dark luxe theme.
+   Deux modes coexistent (bouton de bascule à l'écran) :
 
-   Dynamic widget system:
-   - Fetches widget config from /api/display/[token]/widgets
-   - Falls back to DEFAULT_WIDGETS if no config saved
-   - System-level components stay outside widget grid
+   1. PORTAIL (par défaut) — la tablette affiche le QR MAÎTRE (hub
+      Maison) : la liste des pièces du foyer, navigable au doigt —
+      exactement la même vue que le QR Maison posé sur le chevalet.
+      Si une pièce est épinglée (displayConfig.zoneSlug), la tablette
+      rend directement le portail de cette pièce (vue partagée avec
+      le QR /scan/[slug]) : même design, mêmes widgets, mêmes onglets.
 
-   System-level (always rendered):
-   - DynamicBackground, SleepProvider, SeasonalWrapper, EventOverlay
-   - Notification Banner, Emergency Button (fixed position)
+   2. KIOSQUE (hérité, v3.0) — tableau de bord tablette doré avec
+      grille de widgets dynamique (horloge, météo, famille, actu,
+      voix…), fond animé, voile saisonnier et bouton d'urgence.
+      Les widgets se configurent dans /dashboard/widgets.
 
-   Configurable widgets (via WidgetGrid):
-   - Clock, Weather, Calendar, Family Status, Safe Arrival
-   - News, Quick Actions, Voice, Messages, Contextual, Emergency
-   ═══════════════════════════════════════════════════════ */
+   ═══════════════════════════════════════════════════════════════ */
 
-import { useEffect, useState, useCallback, useRef } from "react";
-import { useParams } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
-import SeasonalWrapper from "@/components/tablet/SeasonalWrapper";
-import DynamicBackground from "@/components/tablet/DynamicBackground";
-import EventOverlay from "@/components/tablet/EventOverlay";
-import { SleepProvider } from "@/components/tablet/SleepProvider";
-import { WidgetGrid } from "@/components/tablet/WidgetGrid";
-import { useVoiceCommand } from "@/hooks/useVoiceCommand";
-import { useTimePhase } from "@/hooks/useTimePhase";
-import { createDefaultWidgets, type WidgetConfig } from "@/lib/widget-types";
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { useParams } from 'next/navigation';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Loader2, MonitorPlay, Home, LayoutGrid, Bell, X } from 'lucide-react';
+import { ScanPortalView } from '@/components/scan/portal-view';
+import { MaisonHubView } from '@/components/maison/maison-hub-view';
+import SeasonalWrapper from '@/components/tablet/SeasonalWrapper';
+import DynamicBackground from '@/components/tablet/DynamicBackground';
+import EventOverlay from '@/components/tablet/EventOverlay';
+import { SleepProvider } from '@/components/tablet/SleepProvider';
+import { WidgetGrid } from '@/components/tablet/WidgetGrid';
+import { useVoiceCommand } from '@/hooks/useVoiceCommand';
+import { useTimePhase } from '@/hooks/useTimePhase';
+import { createDefaultWidgets, type WidgetConfig } from '@/lib/widget-types';
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
-} from "@/components/ui/sheet";
-import {
-  Bell,
-  Loader2,
-  X,
-} from "lucide-react";
+} from '@/components/ui/sheet';
+
+type DisplayState =
+  | { status: 'loading' }
+  | { status: 'maison'; code: string }
+  | { status: 'zone'; slug: string }
+  | { status: 'error'; message: string };
 
 /* ═══════════════════════════════════════════════════════
-   TYPES
+   KIOSQUE — types & helpers (mode tablette historique)
    ═══════════════════════════════════════════════════════ */
 
 interface HouseholdData {
@@ -67,15 +70,11 @@ interface HouseholdData {
   whatsappNumber?: string;
 }
 
-interface NewsItem {
+interface KiosqueNewsItem {
   title: string;
   source: string;
   link?: string;
 }
-
-/* ═══════════════════════════════════════════════════════
-   WEATHER HELPERS
-   ═══════════════════════════════════════════════════════ */
 
 function weatherCodeToEmoji(code: number): string {
   if (code <= 1) return "☀️";
@@ -91,10 +90,10 @@ function weatherCodeToEmoji(code: number): string {
 
 function weatherCodeToDesc(code: number): string {
   if (code <= 1) return "Ciel dégagé";
-  if (code <= 3) return code === 2 ? "Quelques nuages" : "Couvert";
+  if (code <= 3) return "Nuageux";
   if (code <= 48) return "Brouillard";
   if (code <= 57) return "Bruine";
-  if (code <= 67) return code <= 61 ? "Pluie légère" : "Pluie";
+  if (code <= 67) return "Pluie";
   if (code <= 77) return "Neige";
   if (code <= 82) return "Averses";
   if (code >= 95) return "Orage";
@@ -102,13 +101,10 @@ function weatherCodeToDesc(code: number): string {
 }
 
 /* ═══════════════════════════════════════════════════════
-   MAIN PAGE
+   MODE KIOSQUE — tablette dorée à widgets dynamiques
    ═══════════════════════════════════════════════════════ */
 
-export default function TabletDisplayPage() {
-  const params = useParams();
-  const token = params.token as string;
-
+function KiosqueView({ token, onExit }: { token: string; onExit: () => void }) {
   /* ─── State ─── */
   const [household, setHousehold] = useState<HouseholdData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,7 +115,7 @@ export default function TabletDisplayPage() {
     desc: string;
     emoji: string;
   } | null>(null);
-  const [news, setNews] = useState<NewsItem[]>([]);
+  const [news, setNews] = useState<KiosqueNewsItem[]>([]);
   const [widgets, setWidgets] = useState<WidgetConfig[]>(createDefaultWidgets());
   const [notifications, setNotifications] = useState<
     { id: string; message: string }[]
@@ -272,7 +268,7 @@ export default function TabletDisplayPage() {
   }, []);
 
   /* ═══════════════════════════════════════════════════════
-     RENDER — LOADING
+     RENDER — LOADING / ERROR
      ═══════════════════════════════════════════════════════ */
 
   if (loading) {
@@ -305,7 +301,7 @@ export default function TabletDisplayPage() {
   }
 
   /* ═══════════════════════════════════════════════════════
-     RENDER — MAIN
+     RENDER — MAIN (grille de widgets dynamique)
      ═══════════════════════════════════════════════════════ */
 
   return (
@@ -323,6 +319,16 @@ export default function TabletDisplayPage() {
             <div className="absolute top-[-20%] left-[-10%] w-[60vw] h-[60vw] bg-amber-500/[0.04] rounded-full blur-[140px]" />
             <div className="absolute bottom-[-20%] right-[-10%] w-[50vw] h-[50vw] bg-violet-500/[0.03] rounded-full blur-[120px]" />
           </div>
+
+          {/* Retour au portail (hub Maison / pièce épinglée) */}
+          <button
+            onClick={onExit}
+            className="fixed top-4 right-4 z-40 flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-2 text-xs font-semibold text-white/70 backdrop-blur-md transition-colors hover:bg-black/60 hover:text-white"
+            aria-label="Revenir au portail de la maison"
+          >
+            <MonitorPlay className="h-4 w-4" />
+            Portail maison
+          </button>
 
           <div className="relative z-10 max-w-2xl mx-auto px-4 md:px-6 pb-8">
             {/* ═══════════════════════════════════════════
@@ -428,4 +434,118 @@ export default function TabletDisplayPage() {
       </SeasonalWrapper>
     </SleepProvider>
   );
+}
+
+/* ═══════════════════════════════════════════════════════
+   MAIN PAGE — routeur portail ↔ kiosque
+   ═══════════════════════════════════════════════════════ */
+
+export default function DisplayPage() {
+  const { token } = useParams<{ token: string }>();
+  const [state, setState] = useState<DisplayState>({ status: 'loading' });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [kiosque, setKiosque] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/display/${token}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !data.success) {
+          setState({
+            status: 'error',
+            message:
+              data?.error === 'Display désactivé ou token invalide'
+                ? "Cet écran n'est pas activé — activez le Mode tablette dans les réglages du dashboard (Affichage → Tablette), puis réessayez."
+                : data?.error || 'Écran indisponible pour le moment.',
+          });
+          return;
+        }
+        // Pièce épinglée → portail de la pièce ; sinon hub Maison (QR maître)
+        if (data.zoneSlug) {
+          setState({ status: 'zone', slug: data.zoneSlug });
+        } else if (data.maisonCode) {
+          setState({ status: 'maison', code: data.maisonCode });
+        } else {
+          setState({
+            status: 'error',
+            message:
+              "Aucune pièce à afficher — ajoutez une pièce (zone) dans le dashboard, puis rechargez l'écran.",
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setState({ status: 'error', message: 'Connexion impossible. Vérifiez le réseau de la tablette.' });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, reloadKey]);
+
+  /* Mode kiosque (hérité) — grille de widgets dorée */
+  if (kiosque) {
+    return <KiosqueView token={token} onExit={() => setKiosque(false)} />;
+  }
+
+  if (state.status === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0b0817]">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="h-9 w-9 animate-spin text-[#00e5d0]" />
+          <p className="text-sm text-white/55">Préparation de l&apos;écran…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0b0817] p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-sm rounded-3xl border border-white/[0.08] bg-white/[0.04] p-7 text-center"
+        >
+          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#00e5d0]/15">
+            <MonitorPlay className="h-7 w-7 text-[#00e5d0]" />
+          </div>
+          <h1 className="mb-2 text-lg font-semibold text-white">Mode tablette</h1>
+          <p className="mb-5 text-sm leading-relaxed text-white/60">{state.message}</p>
+          <button
+            onClick={() => {
+              setState({ status: 'loading' });
+              setReloadKey((k) => k + 1);
+            }}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#00e5d0]/15 text-sm font-semibold text-[#00e5d0] transition-colors hover:bg-[#00e5d0]/25"
+          >
+            <Home className="h-4 w-4" />
+            Réessayer
+          </button>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // Écran prêt : hub Maison (QR maître) ou portail de la pièce épinglée,
+  // avec bascule optionnelle vers le mode kiosque historique.
+  if (state.status === 'maison') {
+    return (
+      <div className="relative">
+        <MaisonHubView code={state.code} />
+        <button
+          onClick={() => setKiosque(true)}
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-2xl border border-white/10 bg-black/50 px-4 py-2.5 text-xs font-semibold text-white/75 backdrop-blur-md transition-colors hover:bg-black/70 hover:text-white"
+          aria-label="Passer en mode kiosque (grille de widgets)"
+        >
+          <LayoutGrid className="h-4 w-4" />
+          Mode kiosque
+        </button>
+      </div>
+    );
+  }
+  return <ScanPortalView slug={state.slug} />;
 }

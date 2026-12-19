@@ -1,10 +1,12 @@
 /* ═══════════════════════════════════════════════════════
    MAISON CONSCIENTE V1 — Scan API Route
-   
+
    Point d'entrée principal pour les QR codes.
    - Enregistre l'interaction
    - Génère la suggestion contextuelle (Moteur de Conscience)
    - Récupère la météo en temps réel (Open-Meteo)
+   - Détection famille (présence, menu du jour, playlists)
+   - Portail invité : news, agenda, stocks, YouTube, radio…
    ═══════════════════════════════════════════════════════ */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -16,9 +18,69 @@ import { scanSchema } from "@/core/validations/schemas";
 import type { InteractionContext } from "@/core/types";
 import { decryptSecret } from "@/lib/aes-crypto";
 import { getFamilyStatus, getMenuToday } from "@/lib/family-detection";
+import { resolveCoords } from "@/lib/weather-geocode";
+import { getCachedHeadlines, DEFAULT_NEWS_SOURCES } from "@/lib/news-service";
+import { youTubeThumb } from "@/lib/youtube-utils";
+import { getDailyHoroscope } from "@/lib/horoscope";
+import { getEphemerides, type EphemerisEvent } from "@/lib/ephemerides";
+import { pantryStatus } from "@/lib/pantry-utils";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
+}
+
+/* ── Module YouTube (façon Netflix) : payload scan ── */
+interface ScanYouTubeItemPayload {
+  id: string;
+  title: string;
+  url: string;
+  youtubeId: string | null;
+  thumbnail: string | null;
+}
+
+interface ScanYouTubeCategoryPayload {
+  id: string;
+  title: string;
+  imageUrl: string | null;
+  fallbackThumbnail: string | null;
+  items: ScanYouTubeItemPayload[];
+}
+
+interface ScanYouTubeCategoryRow {
+  id: string;
+  kind: string;
+  title: string;
+  imageUrl: string | null;
+  items: Array<{ id: string; title: string; url: string; youtubeId: string | null }>;
+}
+
+function buildYouTubePayload(categories: ScanYouTubeCategoryRow[]): {
+  video: ScanYouTubeCategoryPayload[];
+  music: ScanYouTubeCategoryPayload[];
+} {
+  const payload: {
+    video: ScanYouTubeCategoryPayload[];
+    music: ScanYouTubeCategoryPayload[];
+  } = { video: [], music: [] };
+  for (const cat of categories) {
+    if (!cat.items.length) continue;
+    const items = cat.items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      url: item.url,
+      youtubeId: item.youtubeId,
+      thumbnail: item.youtubeId ? youTubeThumb(item.youtubeId) : null,
+    }));
+    const bucket = cat.kind === "music" ? payload.music : payload.video;
+    bucket.push({
+      id: cat.id,
+      title: cat.title,
+      imageUrl: cat.imageUrl,
+      fallbackThumbnail: items.find((i) => i.thumbnail)?.thumbnail || null,
+      items,
+    });
+  }
+  return payload;
 }
 
 /* ── Config par zone : widgets + infos + multimédia ── */
@@ -33,24 +95,25 @@ interface ZoneScanConfig {
 function defaultWidgetsForZone(zoneName: string): string[] {
   const n = zoneName.toLowerCase();
   // "family" = carte "Famille à la maison" — présente dans toutes les pièces
+  // "news" = flux RSS du foyer (module maison)
   // Chambre d'enfants : films/ambiance + minuteur brossage dents + messages
   if (n.includes("enfant") || n.includes("children") || n.includes("kid"))
     return ["family", "media", "ambiance", "timers", "messages", "weather", "sos"];
   if (n.includes("cuisine"))
-    return ["family", "weather", "recipes", "menu", "postits", "timers", "courses", "vault", "sos"];
+    return ["family", "weather", "recipes", "menu", "news", "postits", "timers", "courses", "vault", "sos"];
   if (n.includes("chambre") || n.includes("bedroom"))
-    return ["family", "ambiance", "media", "wellness", "weather", "messages", "sos"];
+    return ["family", "ambiance", "media", "medialib", "wellness", "weather", "messages", "sos"];
   if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
-    return ["family", "weather", "messages", "courses", "vault", "ambiance", "media", "playlists", "wellness", "sos"];
+    return ["family", "weather", "news", "messages", "courses", "vault", "ambiance", "media", "medialib", "playlists", "wellness", "sos"];
   if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
-    return ["family", "vault", "weather", "messages", "courses", "sos"];
+    return ["family", "vault", "weather", "news", "messages", "courses", "sos"];
   if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
     return ["family", "weather", "ambiance", "wellness", "timers", "sos"];
   if (n.includes("bureau") || n.includes("office"))
-    return ["family", "weather", "messages", "timers", "ambiance", "courses", "sos"];
+    return ["family", "weather", "news", "messages", "timers", "ambiance", "courses", "sos"];
   if (n.includes("jardin") || n.includes("garage") || n.includes("terrasse") || n.includes("ext"))
-    return ["family", "weather", "messages", "courses", "sos"];
-  return ["family", "weather", "messages", "courses", "vault", "wellness", "sos"];
+    return ["family", "weather", "news", "messages", "courses", "sos"];
+  return ["family", "weather", "news", "messages", "courses", "vault", "wellness", "sos"];
 }
 
 export async function POST(request: NextRequest) {
@@ -75,7 +138,19 @@ export async function POST(request: NextRequest) {
           select: { interactions: true },
         },
         household: {
-          select: { id: true, name: true },
+          select: {
+            id: true,
+            name: true,
+            maisonCode: true,
+            newsSettings: true,
+            scanAccessCode: true,
+            cityName: true,
+            horoscopeSign: true,
+            coordinates: true,
+            displayConfig: true,
+            settings: true,
+            timezone: true,
+          },
         },
       },
     });
@@ -85,6 +160,20 @@ export async function POST(request: NextRequest) {
         { success: false, error: "QR code non reconnu" },
         { status: 404 }
       );
+    }
+
+    // ── Ext. 1 : code d'accès foyer optionnel ──
+    // Si un code est défini, le scan exige le bon accessCode
+    // (mémorisé côté client dans sessionStorage).
+    const accessCode = (zone.household.scanAccessCode || "").trim();
+    if (accessCode) {
+      const provided = String(body.accessCode || "").trim();
+      if (provided !== accessCode) {
+        return NextResponse.json(
+          { success: false, error: "CODE_REQUIS", householdName: zone.household.name },
+          { status: 401 }
+        );
+      }
     }
 
     // Auth optionnelle — scan anonyme possible
@@ -103,11 +192,19 @@ export async function POST(request: NextRequest) {
     const displayInfo = {
       message: zoneConfig.displayMessage?.trim() || null,
     };
-    const widgets = zoneConfig.widgets?.length
-      ? zoneConfig.widgets
+    // ── Widgets de la zone ──
+    // Une vidéo YouTube configurée s'affiche TOUJOURS au scan :
+    // on injecte le widget 'media' en tête même si le foyer ne l'a
+    // pas coché (sinon le lien ajouté dans les réglages n'apparaît jamais).
+    let widgets = zoneConfig.widgets?.length
+      ? [...zoneConfig.widgets]
       : defaultWidgetsForZone(zone.name);
+    const youtubeUrl = zoneConfig.youtubeUrl?.trim() || null;
+    if (youtubeUrl && !widgets.includes('media')) {
+      widgets = ['media', ...widgets];
+    }
     const media = {
-      youtubeUrl: zoneConfig.youtubeUrl?.trim() || null,
+      youtubeUrl,
       youtubeLabel: zoneConfig.youtubeLabel?.trim() || null,
     };
 
@@ -115,6 +212,76 @@ export async function POST(request: NextRequest) {
     const context: InteractionContext = {
       hour: now.getHours(),
       weekday: getWeekday(now),
+    };
+
+    /* ── Météo localisée : coordonnées du foyer si renseignées ── */
+    const rawCoords = zone.household.coordinates as
+      | { lat?: number; lon?: number; latitude?: number; longitude?: number }
+      | string
+      | null;
+    const coords: { lat?: number; lon?: number; latitude?: number; longitude?: number } | null =
+      typeof rawCoords === "string"
+        ? parseJson<{ lat?: number; lon?: number; latitude?: number; longitude?: number } | null>(
+            rawCoords,
+            null,
+          )
+        : rawCoords;
+    // Coordonnées du foyer, sinon géocodage de sa VILLE (météo du bon lieu)
+    const resolved = await resolveCoords(
+      coords?.lat ?? coords?.latitude,
+      coords?.lon ?? coords?.longitude,
+      zone.household.cityName,
+    );
+    const lat = resolved.lat;
+    const lon = resolved.lon;
+
+    /* ── Menu de la semaine (module maison — demandé par le foyer) ──
+       L'admin saisit midi/soir pour 7 jours dans le dashboard ; la
+       carte Menu s'affiche dans le QR Cuisine (accueil + recettes). */
+    const hhSettings = parseJson<Record<string, Record<string, { midi?: string; soir?: string }>>>(
+      (zone.household.settings as string) || "{}",
+      {},
+    );
+    const menuByDay = hhSettings.menu ?? {};
+    const menuTz = zone.household.timezone || "Europe/Paris";
+    const isoFmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: menuTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const labelFmt = new Intl.DateTimeFormat("fr-FR", {
+      timeZone: menuTz,
+      weekday: "long",
+      day: "numeric",
+      month: "short",
+    });
+    const menuTodayIso = isoFmt.format(now);
+    const menuWeek: Array<{
+      date: string;
+      label: string;
+      midi: string;
+      soir: string;
+      today: boolean;
+    }> = [];
+    for (let i = 0; i < 7; i++) {
+      const day = new Date(now.getTime() + i * 86400000);
+      const iso = isoFmt.format(day);
+      const entry = menuByDay[iso] ?? {};
+      menuWeek.push({
+        date: iso,
+        label: labelFmt.format(day),
+        midi: entry.midi ?? "",
+        soir: entry.soir ?? "",
+        today: i === 0,
+      });
+    }
+    const menuTodayEntry = menuByDay[menuTodayIso] ?? null;
+    const menu = {
+      today: menuTodayEntry
+        ? { midi: menuTodayEntry.midi ?? "", soir: menuTodayEntry.soir ?? "" }
+        : null,
+      week: menuWeek,
     };
 
     /* ── Contenu famille (portail familial, pas invité) ── */
@@ -129,10 +296,22 @@ export async function POST(request: NextRequest) {
       recipes,
       soundscapes,
       emergencyContacts,
+      news,
+      mediaLibrary,
+      youtubeCats,
+      radioStations,
+      agendaEvents,
+      reminderEvents,
+      birthdayMembers,
+      pantryProducts,
+      purchaseHistory,
+      pinnedNewsLinks,
+      ephemerides,
+      familyPresence,
     ] = await Promise.all([
       generateContextSuggestion(zone.name, householdId),
       generateSuggestion(zone.id, context).catch(() => ({ greeting: "Bienvenue" })),
-      fetchWeather().catch(() => ({
+      fetchWeather(lat, lon).catch(() => ({
         temperature: 20,
         condition: "N/A",
         icon: "🌡️",
@@ -178,6 +357,8 @@ export async function POST(request: NextRequest) {
             id: true,
             name: true,
             storeName: true,
+            budgetCents: true,
+            spentCents: true,
             items: {
               orderBy: { createdAt: "asc" },
               select: {
@@ -195,7 +376,8 @@ export async function POST(request: NextRequest) {
       // Coffre-fort : secrets publics (Wi-Fi, codes…) — déchiffrés, sans mot de passe
       db.secretVault
         .findMany({
-          where: { householdId, isPublic: true },
+          // Wi-Fi toujours visible sur le QR (usage invité) + secrets marqués publics
+          where: { householdId, OR: [{ isPublic: true }, { type: "wifi" }] },
           orderBy: { createdAt: "desc" },
           take: 10,
           select: {
@@ -224,12 +406,12 @@ export async function POST(request: NextRequest) {
           })
         )
         .catch(() => []),
-      // Recettes du foyer (3 dernières)
+      // Recettes du foyer (12 dernières)
       db.recipe
         .findMany({
           where: { isActive: true, OR: [{ householdId }, { householdId: null }] },
           orderBy: { createdAt: "desc" },
-          take: 3,
+          take: 12,
           select: {
             id: true,
             title: true,
@@ -270,6 +452,124 @@ export async function POST(request: NextRequest) {
           orderBy: { createdAt: "asc" },
           take: 6,
           select: { id: true, name: true, phone: true, type: true },
+        })
+        .catch(() => []),
+      // Flux RSS du foyer (Bug 6 — news affichées sur les QR)
+      getCachedHeadlines(
+        (zone.household.newsSettings as { activeSources?: string[] } | null)
+          ?.activeSources ?? DEFAULT_NEWS_SOURCES,
+        6,
+      ).catch(() => []),
+      // Bibliothèque multimédia du foyer (12 derniers — Phase 2)
+      // On écarte les pochettes/couverture (musique, films) : elles ne
+      // doivent pas se mélanger aux vraies photos de la famille.
+      db.mediaItem
+        .findMany({
+          where: {
+            householdId,
+            AND: [
+              { name: { not: { contains: "pochette" } } },
+              { name: { not: { contains: "cover" } } },
+              { name: { not: { contains: "affiche" } } },
+              { name: { not: { contains: "poster" } } },
+              { name: { not: { contains: "jaquette" } } },
+              { name: { not: { contains: "artwork" } } },
+              { name: { not: { contains: "thumbnail" } } },
+              { name: { not: { contains: "membre-avatar" } } },
+            ],
+          },
+          orderBy: { createdAt: "desc" },
+          take: 12,
+          select: { id: true, name: true, mimeType: true, createdAt: true },
+        })
+        .catch(() => []),
+      // Module YouTube : rubriques + contenus associés à cette zone (façon Netflix)
+      db.youTubeCategory
+        .findMany({
+          where: { householdId },
+          orderBy: { createdAt: "asc" },
+          include: {
+            items: {
+              where: { zones: { some: { zoneId: zone.id } } },
+              orderBy: { createdAt: "asc" },
+            },
+          },
+        })
+        .catch(() => [] as ScanYouTubeCategoryRow[]),
+      // Radio : stations actives diffusées dans cette zone (liste de zones vide = partout)
+      db.radioStation
+        .findMany({
+          where: {
+            householdId,
+            isActive: true,
+            OR: [{ zones: { none: {} } }, { zones: { some: { id: zone.id } } }],
+          },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          select: { id: true, name: true, streamUrl: true, logoUrl: true, genre: true },
+        })
+        .catch(() => []),
+      // Agenda : prochains événements du foyer + rappels programmés à venir
+      db.calendarEvent
+        .findMany({
+          where: { householdId, date: { gte: new Date(now.getTime() - 12 * 3600000) } },
+          orderBy: { date: "asc" },
+          take: 10,
+          select: { id: true, title: true, date: true, type: true, isRecurring: true },
+        })
+        .catch(() => []),
+      db.reminder
+        .findMany({
+          where: {
+            householdId,
+            nextFireAt: { not: null, gte: now },
+            NOT: { notified: true },
+          },
+          orderBy: { nextFireAt: "asc" },
+          take: 5,
+          select: { id: true, text: true, nextFireAt: true, type: true },
+        })
+        .catch(() => []),
+      // Anniversaires famille (birthDate des membres actifs)
+      db.familyMember
+        .findMany({
+          where: { householdId, isActive: true, birthDate: { not: null } },
+          select: { id: true, name: true, birthDate: true, avatarColor: true },
+        })
+        .catch(() => []),
+      // Stock maison (SmartShop)
+      db.pantryProduct
+        .findMany({
+          where: { householdId },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, quantity: true, minQuantity: true, unit: true, category: true },
+        })
+        .catch(() => []),
+      // Historique des achats (10 derniers)
+      db.purchaseHistory
+        .findMany({
+          where: { householdId },
+          orderBy: { boughtAt: "desc" },
+          take: 10,
+          select: { id: true, itemName: true, boughtAt: true, category: true },
+        })
+        .catch(() => []),
+      // Liens d'actualité épinglés par le foyer
+      db.newsLink
+        .findMany({
+          where: { householdId, isActive: true },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          take: 6,
+          select: { id: true, title: true, url: true, source: true },
+        })
+        .catch(() => []),
+      // Éphémérides du jour (Wikipédia FR)
+      getEphemerides(now).catch(() => [] as EphemerisEvent[]),
+      // Famille à la maison : statuts de présence réels (hub + chips du portail)
+      db.familyMember
+        .findMany({
+          where: { householdId, isActive: true },
+          orderBy: { createdAt: "asc" },
+          select: { name: true, avatarColor: true, status: true },
         })
         .catch(() => []),
     ]);
@@ -323,6 +623,160 @@ export async function POST(request: NextRequest) {
       getMenuToday(householdId).catch(() => null),
     ]);
 
+    // ── Module YouTube (façon Netflix) : contenus de cette zone ──
+    // Le module centralisé remplace le widget « media » legacy
+    // (URL unique par zone) dès qu'il propose du contenu ici.
+    const youtube = buildYouTubePayload(youtubeCats ?? []);
+    const hasYouTubeContent = youtube.video.length > 0 || youtube.music.length > 0;
+
+    let finalWidgets = [...widgets];
+    if (hasYouTubeContent) {
+      finalWidgets = finalWidgets.filter((w) => w !== "media");
+    } else if (youtubeUrl && !finalWidgets.includes("media")) {
+      finalWidgets = ["media", ...finalWidgets];
+    }
+    // Cuisine : les recettes du foyer sont toujours proposées dans le portail
+    const zoneNameLower = zone.name.toLowerCase();
+    const isKitchen =
+      zoneNameLower.includes("cuisine") || zoneNameLower.includes("kitchen");
+    if (isKitchen && !finalWidgets.includes("recipes")) {
+      finalWidgets.push("recipes");
+    }
+    // Post-its de la pièce (texte + MESSAGE VOCAL) : disponibles dans
+    // toutes les pièces — c'est le support de l'enregistreur du portail
+    if (!finalWidgets.includes("postits")) {
+      finalWidgets.push("postits");
+    }
+
+    // ── Fusion avec les toggles du module Widgets du dashboard ──
+    // Le module /dashboard/widgets enregistre household.displayConfig :
+    //  - dashboardWidgets: [{ type, enabled, order }] (liste du portail) ;
+    //  - widgets: { clé: true/false } (ancien format kiosque tablette).
+    // Un widget désactivé est retiré du QR ET de la tablette, un widget
+    // activé est ajouté. Les anciennes clés kiosque sont converties
+    // (emergency → sos, weather/news/messages identiques).
+    const displayPrefs = parseJson<{
+      widgets?: Record<string, boolean>;
+      dashboardWidgets?: { type?: string; enabled?: boolean }[];
+    }>(zone.household.displayConfig, {});
+
+    const PORTAL_KEYS = [
+      "weather", "messages", "postits", "courses", "vault", "recipes",
+      "ambiance", "media", "medialib", "news", "wellness", "timers", "sos",
+    ];
+    const LEGACY_KEY_MAP: Record<string, string> = {
+      weather: "weather",
+      news: "news",
+      messages: "messages",
+      emergency: "sos",
+    };
+
+    const applyToggle = (key: string, on: boolean) => {
+      if (!PORTAL_KEYS.includes(key)) return;
+      if (!on) {
+        finalWidgets = finalWidgets.filter((k) => k !== key);
+      } else if (!finalWidgets.includes(key)) {
+        finalWidgets.push(key);
+      }
+    };
+
+    // 1. Ancien format kiosque { widgets: Record<string, boolean> }
+    if (displayPrefs.widgets) {
+      for (const [rawKey, on] of Object.entries(displayPrefs.widgets)) {
+        applyToggle(LEGACY_KEY_MAP[rawKey] ?? rawKey, on);
+      }
+    }
+
+    // 2. Format actuel du module Widgets (liste du portail)
+    if (Array.isArray(displayPrefs.dashboardWidgets)) {
+      for (const w of displayPrefs.dashboardWidgets) {
+        if (!w?.type || typeof w.enabled !== "boolean") continue;
+        applyToggle(LEGACY_KEY_MAP[w.type] ?? w.type, w.enabled);
+      }
+    }
+
+
+
+    /* ── Portail QR : agenda, anniversaires, stocks, budget, horoscope ── */
+    // Anniversaires : prochaine occurrence + compte à rebours (J-7 → rappel)
+    const birthdays = (birthdayMembers ?? [])
+      .map((m) => {
+        const bd = m.birthDate as Date;
+        const next = new Date(now.getFullYear(), bd.getMonth(), bd.getDate());
+        if (next.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) {
+          next.setFullYear(next.getFullYear() + 1);
+        }
+        const inDays = Math.ceil(
+          (next.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000
+        );
+        return {
+          id: m.id,
+          name: m.name,
+          avatarColor: m.avatarColor,
+          date: next.toISOString(),
+          turningAge: next.getFullYear() - bd.getFullYear(),
+          inDays,
+        };
+      })
+      .filter((b) => b.inDays <= 60)
+      .sort((a, b) => a.inDays - b.inDays);
+
+    // Budget courses : liste active + dépenses du mois (listes complétées)
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthlyLists = await db.shoppingList
+      .findMany({
+        where: { householdId, completedAt: { gte: monthStart } },
+        select: { spentCents: true },
+      })
+      .catch(() => [] as Array<{ spentCents: number }>);
+    const monthlySpentCents = monthlyLists.reduce((sum, l) => sum + (l.spentCents || 0), 0);
+
+    const portal = {
+      horoscope: getDailyHoroscope(zone.household.horoscopeSign, now),
+      cityName: zone.household.cityName ?? null,
+      ephemerides: ephemerides ?? ([] as EphemerisEvent[]),
+      agenda: [
+        ...(agendaEvents ?? []).map((e) => ({
+          id: e.id,
+          title: e.title,
+          date: e.date.toISOString(),
+          type: e.type,
+          isRecurring: e.isRecurring,
+          kind: "event" as const,
+        })),
+        ...(reminderEvents ?? []).map((r) => ({
+          id: r.id,
+          title: r.text,
+          date: (r.nextFireAt ?? new Date(now)).toISOString(),
+          type: r.type,
+          isRecurring: true,
+          kind: "reminder" as const,
+        })),
+      ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).slice(0, 12),
+      birthdays,
+      pantry: (pantryProducts ?? []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        quantity: p.quantity,
+        minQuantity: p.minQuantity,
+        unit: p.unit,
+        category: p.category,
+        status: pantryStatus(p.quantity, p.minQuantity),
+      })),
+      budget: {
+        monthlySpentCents,
+        listBudgetCents: activeList?.budgetCents ?? 0,
+        listSpentCents: activeList?.spentCents ?? 0,
+      },
+      purchaseHistory: (purchaseHistory ?? []).map((h) => ({
+        id: h.id,
+        itemName: h.itemName,
+        boughtAt: h.boughtAt.toISOString(),
+        category: h.category,
+      })),
+      pinnedNewsLinks: pinnedNewsLinks ?? [],
+    };
+
     // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
     const interaction = await db.interaction.create({
       data: {
@@ -349,8 +803,20 @@ export async function POST(request: NextRequest) {
       },
       // Config par zone
       displayInfo,
-      widgets,
+      widgets: finalWidgets,
       media,
+      // Module YouTube centralisé (rubriques + contenus de la zone)
+      youtube,
+      // Radio en direct (stations de la zone)
+      radio: (radioStations ?? []).map((s) => ({
+        id: s.id,
+        name: s.name,
+        streamUrl: s.streamUrl,
+        logoUrl: s.logoUrl,
+        genre: s.genre,
+      })),
+      // Portail QR : Infos / Agenda / SmartShop enrichis
+      portal,
       // Suggestion contextuelle simplifiée (compatible spec utilisateur)
       suggestion: contextSuggestion,
       // Suggestion complète avec greeting + recipe + soundscape
@@ -361,6 +827,8 @@ export async function POST(request: NextRequest) {
       shoppingList: activeList,
       publicSecrets,
       recipes,
+      // Menu de la semaine (module maison → QR Cuisine)
+      menu,
       soundscapes,
       emergencyContacts,
       playlists,
@@ -376,8 +844,22 @@ export async function POST(request: NextRequest) {
           select: { id: true, name: true, role: true, avatarColor: true },
         })
         .catch(() => []),
+      // Flux RSS du foyer (widget News)
+      news,
+      // Bibliothèque multimédia (widget Medialib) — URL inline PUBLIC pour le cast TV
+      mediaLibrary: (mediaLibrary ?? []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        mimeType: m.mimeType,
+        createdAt: m.createdAt,
+        url: `/api/media?id=${m.id}`,
+      })),
       // Météo temps réel
       weather,
+      // Famille à la maison (statuts de présence réels)
+      family: familyPresence ?? [],
+      // Code maître du foyer (retour au hub « Contrôle de la Maison »)
+      householdMaisonCode: zone.household.maisonCode,
       // Contexte de l'interaction
       context,
     });

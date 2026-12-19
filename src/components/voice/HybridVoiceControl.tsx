@@ -152,6 +152,28 @@ export function HybridVoiceControl({
   const [isPressed, setIsPressed] = useState(false);
   const [wakeWordDetected, setWakeWordDetected] = useState(false);
   const [showWakeHint, setShowWakeHint] = useState(true);
+  // Nom d'assistant configuré dans les réglages du foyer (Bug 4)
+  const [configuredName, setConfiguredName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/household/settings');
+        if (!res.ok) return;
+        const data = await res.json();
+        const vs = data?.voiceSettings || {};
+        if (!cancelled && typeof vs.assistantName === 'string' && vs.assistantName.trim()) {
+          setConfiguredName(vs.assistantName.trim());
+        }
+      } catch {
+        // keep default name
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const activeWakeWord = configuredName || wakeWord;
 
   // Sync household ID and settings
   useEffect(() => {
@@ -303,7 +325,7 @@ export function HybridVoiceControl({
             )}
           >
             <Sparkles className="w-3 h-3" />
-            <span>Dites &quot;{wakeWord}&quot; pour m&apos;activer</span>
+            <span>Dites &quot;{activeWakeWord}&quot; pour m&apos;activer</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -317,7 +339,7 @@ export function HybridVoiceControl({
             exit={{ opacity: 0, scale: 0.8 }}
             className="text-cyan-400 text-sm font-semibold"
           >
-            ✓ {wakeWord} détecté
+            ✓ {activeWakeWord} détecté
           </motion.div>
         )}
       </AnimatePresence>
@@ -484,7 +506,7 @@ export function HybridVoiceControl({
           >
             <p className="text-xs text-muted-foreground mb-0.5 flex items-center justify-center gap-1">
               <Volume2 className="w-3 h-3" />
-              Maellis
+              {activeWakeWord}
             </p>
             <p className="text-sm text-foreground font-medium leading-snug">
               {voice.lastResponse}

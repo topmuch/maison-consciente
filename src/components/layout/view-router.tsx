@@ -34,6 +34,16 @@ const ZoneDetail = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const ZoneEdit = dynamic(
+  () => import('@/components/zones/zone-edit').then(m => ({ default: m.ZoneEdit })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const MaisonModules = dynamic(
+  () => import('@/components/maison/maison-modules').then(m => ({ default: m.MaisonModules })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const SettingsPage = dynamic(
   () => import('@/components/settings/settings-page').then(m => ({ default: m.SettingsPage })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -41,6 +51,46 @@ const SettingsPage = dynamic(
 
 const MessageCenter = dynamic(
   () => import('@/components/messages/message-center').then(m => ({ default: m.MessageCenter })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const MediaLibrary = dynamic(
+  () => import('@/components/media/media-library').then(m => ({ default: m.default })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const GuidedConfig = dynamic(
+  () => import('@/components/onboarding/guided-config').then(m => ({ default: m.default })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const YoutubeManager = dynamic(
+  () => import('@/components/youtube/youtube-manager').then(m => ({ default: m.YoutubeManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const RadioManager = dynamic(
+  () => import('@/components/radio/radio-manager').then(m => ({ default: m.RadioManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const InfosManager = dynamic(
+  () => import('@/components/infos/infos-manager').then(m => ({ default: m.InfosManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const AgendaManager = dynamic(
+  () => import('@/components/agenda/agenda-manager').then(m => ({ default: m.AgendaManager })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const PantryPanel = dynamic(
+  () => import('@/components/smart-shop/pantry-panel').then(m => ({ default: m.PantryPanel })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
+const RemindersManager = dynamic(
+  () => import('@/components/reminders/reminders-manager').then(m => ({ default: m.RemindersManager })),
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
@@ -198,6 +248,36 @@ export function ViewRouter() {
 
     case 'smart-shop':
       return <SmartShopView />;
+
+    case 'media':
+      return <MediaLibrary />;
+
+    case 'youtube':
+      return <YoutubeManager />;
+
+    case 'radio':
+      return <RadioManager />;
+
+    case 'infos':
+      return <InfosManager />;
+
+    case 'agenda':
+      return <AgendaManager />;
+
+    case 'stock':
+      return <PantryPanel />;
+
+    case 'reminders':
+      return <RemindersManager />;
+
+    case 'wizard':
+      return <GuidedConfig />;
+
+    case 'zone-edit':
+      return <ZoneEdit />;
+
+    case 'maison':
+      return <MaisonModules />;
 
     default:
       return <Dashboard />;

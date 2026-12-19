@@ -8,7 +8,8 @@ import { z } from "zod";
 
 const vaultSecretSchema = z.object({
   title: z.string().trim().min(1).max(200),
-  username: z.string().trim().max(200).optional(),
+  // .nullish() : le formulaire envoie `username: null` quand le champ est vide
+  username: z.string().trim().max(200).nullish(),
   password: z.string().min(1).max(10000),
   type: z
     .enum(['wifi', 'streaming', 'banking', 'password', 'pin', 'note', 'other'])
@@ -19,7 +20,7 @@ const vaultSecretSchema = z.object({
 const updateSecretSchema = z.object({
   id: z.string().min(1),
   title: z.string().trim().min(1).max(200).optional(),
-  username: z.string().trim().max(200).optional(),
+  username: z.string().trim().max(200).nullish(),
   password: z.string().min(1).max(10000).optional(),
   type: z
     .enum(['wifi', 'streaming', 'banking', 'password', 'pin', 'note', 'other'])
