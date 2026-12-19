@@ -1,0 +1,827 @@
+'use client';
+
+/* ═══════════════════════════════════════════════════════════════
+   MAELLIS VOICE OVERLAY — Orbe vocal + overlay plein écran
+   (Portail scan / pages de pièces — Prompt 3, Task B-1)
+
+   - Orbe flottant bas-droit : pulse lent (idle) → rapide + teal
+     (écoute) → rotation lente + violet (traitement) → flash vert
+     (réponse). Clic → ouvre l'overlay et démarre l'écoute STT.
+     Sans STT : fallback clavier (saisie texte).
+   - Overlay : transcription temps réel (interim en italique),
+     carte de réponse glassmorphism + badge moteur (regex / IA /
+     local), chips de suggestions, historique (5 dernières),
+     correction "Réessayer / Reformuler" (POST /api/voice/feedback),
+     fermeture X + Escape (focus visible teal).
+   - Événements lecteur : si la réponse est media_control, dispatch
+     window 'maellis-media-control' { detail: data } — consommé par
+     PlaylistsCard / AmbianceCard du portail.
+
+   Hook : useMaellisVoice (Web Speech API STT + TTS, barge-in).
+   ═══════════════════════════════════════════════════════════════ */
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ElementType,
+  type KeyboardEvent,
+} from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  AlertCircle,
+  ChefHat,
+  CloudSun,
+  HelpCircle,
+  History,
+  Keyboard,
+  ListChecks,
+  Loader2,
+  Mic,
+  MicOff,
+  Music,
+  Play,
+  RefreshCw,
+  Send,
+  Sparkles,
+  StickyNote,
+  Timer,
+  Users,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { useMaellisVoice } from '@/hooks/useMaellisVoice';
+
+/* ── Types ── */
+
+type VoiceData = Record<string, unknown>;
+
+interface VoiceCommandResponse {
+  success: boolean;
+  message?: string;
+  actionType?: string;
+  data?: VoiceData | null;
+  intent?: string;
+  engine?: string;
+  transcript?: string;
+  error?: string;
+}
+
+interface VoiceHistoryEntry {
+  id: string;
+  intent: string;
+  originalText: string;
+  success: boolean;
+  createdAt: string;
+}
+
+interface AppliedResponse extends VoiceCommandResponse {
+  originalText: string;
+  nonce: number;
+}
+
+/** Machine à états visuelle : idle → listening → processing → response/speaking */
+type Phase = 'idle' | 'listening' | 'processing' | 'response' | 'speaking';
+
+/* ── Constantes de design (palette Maellis : teal / corail / violet / vert) ── */
+
+const PHASE_THEME: Record<Phase, { from: string; to: string; glow: string; ring: string }> = {
+  idle: { from: '#ff6b4a', to: '#00e5d0', glow: 'rgba(255,107,74,0.38)', ring: 'rgba(255,107,74,0.5)' },
+  listening: { from: '#00e5d0', to: '#34d399', glow: 'rgba(0,229,208,0.5)', ring: 'rgba(0,229,208,0.6)' },
+  processing: { from: '#8b5cf6', to: '#7c3aed', glow: 'rgba(139,92,246,0.5)', ring: 'rgba(139,92,246,0.6)' },
+  response: { from: '#34d399', to: '#00e5d0', glow: 'rgba(52,211,153,0.5)', ring: 'rgba(52,211,153,0.6)' },
+  speaking: { from: '#34d399', to: '#00e5d0', glow: 'rgba(52,211,153,0.5)', ring: 'rgba(52,211,153,0.6)' },
+};
+
+/** Durée de pulsation de l'orbe selon la phase (idle 2s lent, écoute 0.6s rapide) */
+const PHASE_PULSE: Record<Phase, number> = {
+  idle: 2,
+  listening: 0.6,
+  processing: 2,
+  response: 0.9,
+  speaking: 0.8,
+};
+
+const ACTION_ICONS: Record<string, ElementType> = {
+  media_control: Play,
+  music: Music,
+  recipe: ChefHat,
+  recipe_suggestion: ChefHat,
+  note: StickyNote,
+  post_it: StickyNote,
+  timer: Timer,
+  weather: CloudSun,
+  shopping: ListChecks,
+  presence: Users,
+  help: HelpCircle,
+  unknown: Sparkles,
+};
+
+const SUGGESTIONS = [
+  'Quel film ce soir ?',
+  'Mets du jazz',
+  'Lance la playlist Soirée Famille',
+  'Qui est à la maison ?',
+  "Qu'est-ce qu'on mange ce soir ?",
+  'Où est Léa ?',
+  'Ambiance pluie',
+  'Volume 50%',
+  'Pause',
+];
+
+/* Badge moteur discret : regex (regex) · openrouter/interne (IA) · fallback (local) */
+function engineBadge(engine?: string): string {
+  if (!engine) return 'IA';
+  if (engine === 'regex') return 'regex';
+  if (engine === 'fallback') return 'local';
+  return 'IA';
+}
+
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "à l'instant";
+  if (min < 60) return `il y a ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `il y a ${h} h`;
+  return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+}
+
+/* Barres égaliseur animées (écoute en cours) */
+function VoiceBars({ color }: { color: string }) {
+  return (
+    <div className="flex h-6 items-end justify-center gap-1" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <motion.span
+          key={i}
+          className="w-1 rounded-full"
+          style={{ background: color, height: '40%' }}
+          animate={{ height: ['35%', '95%', '50%', '85%', '35%'] }}
+          transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.13, ease: 'easeInOut' }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   COMPOSANT PRINCIPAL
+   ═══════════════════════════════════════════════════════════════ */
+
+export function MaellisVoiceOverlay({
+  zoneSlug,
+  accent = '#00e5d0',
+}: {
+  zoneSlug: string;
+  accent?: string;
+}) {
+  /* ── Hook vocal réel (STT Web Speech + TTS speechSynthesis) ── */
+  const {
+    transcript,
+    interimTranscript,
+    capabilities,
+    error: voiceError,
+    isListening,
+    isSpeaking,
+    startListening,
+    stopListening,
+    speak,
+    stop,
+    clearTranscript,
+    clearError,
+  } = useMaellisVoice({ lang: 'fr-FR', voiceProfile: 'particulier' });
+
+  /* ── État UI ── */
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [response, setResponse] = useState<AppliedResponse | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [lastSent, setLastSent] = useState<string>('');
+  const [lastCommand, setLastCommand] = useState<string>('');
+  const [correction, setCorrection] = useState('');
+  const [draft, setDraft] = useState('');
+  const [history, setHistory] = useState<VoiceHistoryEntry[]>([]);
+
+  /* ── Refs (garde-fous contre les double-envois STT / StrictMode) ── */
+  const busyRef = useRef(false);
+  const nonceRef = useRef(0);
+  const lastAutoRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
+  const sendRef = useRef<(text: string) => void>(() => {});
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  /* ── Machine à états visuelle ── */
+  const phase: Phase = useMemo(() => {
+    if (busy) return 'processing';
+    if (isSpeaking) return 'speaking';
+    if (isListening) return 'listening';
+    if (response) return 'response';
+    return 'idle';
+  }, [busy, isSpeaking, isListening, response]);
+
+  const theme = PHASE_THEME[phase];
+  const sttSupported = capabilities.sttSupported;
+
+  /* ── Historique : GET /api/voice/history?zoneSlug=…&take=5 ── */
+  const loadHistory = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `/api/voice/history?zoneSlug=${encodeURIComponent(zoneSlug)}&take=5`,
+      );
+      const json = (await res.json()) as { success?: boolean; history?: VoiceHistoryEntry[] };
+      if (res.ok && json?.success && Array.isArray(json.history)) {
+        setHistory(json.history);
+      }
+    } catch {
+      /* historique indisponible : silencieux */
+    }
+  }, [zoneSlug]);
+
+  /* ── Traitement d'une réponse API (commande OU feedback) ── */
+  const applyResponse = useCallback(
+    (res: VoiceCommandResponse, originalText: string) => {
+      nonceRef.current += 1;
+      setResponse({ ...res, originalText, nonce: nonceRef.current });
+      setCorrection('');
+      setLastCommand(originalText);
+
+      /* Événements lecteur → PlaylistsCard / AmbianceCard écoutent
+         'maellis-media-control' et gèrent action + paramètres tels quels. */
+      const data = (res.data ?? null) as
+        | { action?: string; playlistId?: string; playlistName?: string; [k: string]: unknown }
+        | null;
+      if (data && res.actionType === 'media_control') {
+        window.dispatchEvent(new CustomEvent('maellis-media-control', { detail: data }));
+      }
+      /* "Lance la playlist X" → actionType 'playlist_launched' : normalise
+         en événement play_playlist pour ouvrir le lecteur du portail. */
+      if (data && res.actionType === 'playlist_launched' && data.playlistId) {
+        window.dispatchEvent(
+          new CustomEvent('maellis-media-control', {
+            detail: { ...data, action: 'play_playlist', playlistId: data.playlistId },
+          })
+        );
+      }
+
+      /* Maellis parle la réponse (TTS) */
+      if (res.message && capabilities.ttsSupported) speak(res.message);
+
+      void loadHistory();
+    },
+    [capabilities.ttsSupported, speak, loadHistory],
+  );
+
+  /* ── Envoi d'une commande : POST /api/voice/command ── */
+  const sendCommand = useCallback(
+    async (rawText: string) => {
+      const text = rawText.trim();
+      if (!text || busyRef.current) return;
+      busyRef.current = true;
+      setBusy(true);
+      setSendError(null);
+      setLastSent(text);
+      stopListening();
+      clearTranscript();
+      try {
+        const res = await fetch('/api/voice/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, zoneSlug }),
+        });
+        const json = (await res.json()) as VoiceCommandResponse;
+        if (!res.ok || !json.success) {
+          setSendError(json?.error || "La maison n'a pas pu traiter cette commande.");
+          return;
+        }
+        applyResponse(json, text);
+      } catch {
+        setSendError('Connexion impossible. Vérifiez votre réseau.');
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    },
+    [zoneSlug, stopListening, clearTranscript, applyResponse],
+  );
+
+  /* Transcription finale STT → envoi automatique (hors cycle de rendu) */
+  const handleTranscript = useCallback((text: string, isFinal: boolean) => {
+    if (!isFinal) return;
+    const clean = text.trim();
+    if (!clean) return;
+    const now = Date.now();
+    if (lastAutoRef.current.text === clean && now - lastAutoRef.current.at < 2000) return;
+    lastAutoRef.current = { text: clean, at: now };
+    setTimeout(() => sendRef.current(clean), 0);
+  }, []);
+
+  useEffect(() => {
+    sendRef.current = (text: string) => {
+      void sendCommand(text);
+    };
+  }, [sendCommand]);
+
+  /* ── Correction : POST /api/voice/feedback ── */
+  const submitCorrection = useCallback(async () => {
+    const correctedText = correction.trim();
+    if (!correctedText || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setSendError(null);
+    try {
+      const res = await fetch('/api/voice/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ originalText: lastCommand, correctedText, zoneSlug }),
+      });
+      const json = (await res.json()) as VoiceCommandResponse;
+      if (!res.ok || !json.success) {
+        setSendError(json?.error || "La maison n'a pas pu traiter cette correction.");
+        return;
+      }
+      applyResponse(json, correctedText);
+    } catch {
+      setSendError('Connexion impossible. Vérifiez votre réseau.');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [correction, lastCommand, zoneSlug, applyResponse]);
+
+  /* ── Ouverture / fermeture ── */
+  const closeOverlay = useCallback(() => {
+    stopListening();
+    stop();
+    setOpen(false);
+  }, [stopListening, stop]);
+
+  const handleOrbClick = useCallback(() => {
+    if (open) {
+      /* Toggle écoute si l'overlay est déjà actif */
+      if (isListening) stopListening();
+      else if (sttSupported) startListening();
+      return;
+    }
+    setOpen(true);
+    clearError();
+    setSendError(null);
+    /* Sans STT : l'overlay s'ouvre en mode saisie texte (fallback clavier) */
+    if (sttSupported) startListening();
+  }, [open, isListening, sttSupported, startListening, stopListening, clearError]);
+
+  /* Escape → fermer ; focus initial sur le bouton fermer ; MAJ historique */
+  useEffect(() => {
+    if (!open) return;
+    void loadHistory();
+    closeBtnRef.current?.focus();
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeOverlay();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, loadHistory, closeOverlay]);
+
+  /* Verrouille le scroll de page quand l'overlay est ouvert */
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  /* ── Titres de la barre supérieure ── */
+  const title =
+    phase === 'listening'
+      ? 'Maellis écoute…'
+      : phase === 'processing'
+        ? 'Maellis réfléchit…'
+        : phase === 'speaking' || phase === 'response'
+          ? 'Maellis répond'
+          : 'Maellis, à votre écoute';
+
+  const rootStyle = { '--mvx-accent': accent } as CSSProperties;
+  const ActionIcon = ACTION_ICONS[response?.actionType ?? ''] ?? Sparkles;
+  const OrbIcon = sttSupported ? Mic : Keyboard;
+
+  return (
+    <div style={rootStyle}>
+      {/* Focus visible teal (accessibilité clavier) */}
+      <style>{`.mvx-focus:focus-visible{outline:2px solid var(--mvx-accent);outline-offset:2px}`}</style>
+
+      {/* ═══ ORBE FLOTTANT (coin bas-droit, z-40) ═══ */}
+      <div className="fixed bottom-5 right-5 z-40 sm:bottom-6 sm:right-6">
+        <div className="relative h-16 w-16">
+          {/* Anneau de pulsation */}
+          {phase !== 'processing' && (
+            <motion.span
+              key={`ring-${phase}`}
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full"
+              style={{ border: `2px solid ${theme.ring}` }}
+              animate={{ scale: [1, 1.6], opacity: [0.7, 0] }}
+              transition={{ duration: PHASE_PULSE[phase], repeat: Infinity, ease: 'easeOut' }}
+            />
+          )}
+          {/* Rotation lente pendant le traitement */}
+          {phase === 'processing' && (
+            <motion.span
+              aria-hidden="true"
+              className="absolute inset-[-5px] rounded-full"
+              style={{
+                background: `conic-gradient(from 0deg, transparent 0%, rgba(139,92,246,0.65) 35%, transparent 70%)`,
+              }}
+              animate={{ rotate: 360 }}
+              transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
+            />
+          )}
+          <motion.button
+            type="button"
+            onClick={handleOrbClick}
+            aria-label="Maellis, assistant vocal"
+            aria-pressed={isListening}
+            className="mvx-focus absolute inset-0 flex h-16 w-16 items-center justify-center rounded-full text-white"
+            animate={{
+              scale:
+                phase === 'processing' ? 1 : [1, phase === 'listening' ? 1.14 : 1.08, 1],
+            }}
+            transition={{
+              duration: PHASE_PULSE[phase],
+              repeat: phase === 'processing' ? 0 : Infinity,
+              ease: 'easeInOut',
+            }}
+            style={{
+              background: `linear-gradient(135deg, ${theme.from}, ${theme.to})`,
+              boxShadow: `0 4px 24px ${theme.glow}, 0 0 44px ${theme.glow}`,
+            }}
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.94 }}
+          >
+            {phase === 'processing' ? (
+              <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+            ) : phase === 'speaking' ? (
+              <Volume2 className="h-6 w-6" aria-hidden="true" />
+            ) : (
+              <OrbIcon className="h-6 w-6" aria-hidden="true" />
+            )}
+          </motion.button>
+        </div>
+      </div>
+
+      {/* ═══ OVERLAY PLEIN ÉCRAN (z-50) ═══ */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="voice-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Maellis, assistant vocal"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md"
+          >
+            <div className="mx-auto flex min-h-full w-full max-w-md flex-col px-4 py-5 sm:py-7">
+              {/* ── Barre supérieure ── */}
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
+                    {phase === 'listening' && (
+                      <motion.span
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-2xl"
+                        style={{ border: `2px solid ${theme.ring}` }}
+                        animate={{ scale: [1, 1.25], opacity: [0.8, 0] }}
+                        transition={{ duration: 0.6, repeat: Infinity, ease: 'easeOut' }}
+                      />
+                    )}
+                    <div
+                      className="flex h-11 w-11 items-center justify-center rounded-2xl"
+                      style={{ background: `${accent}1a`, boxShadow: `0 0 20px ${accent}30` }}
+                    >
+                      {phase === 'processing' ? (
+                        <Loader2 className="h-5 w-5 animate-spin" style={{ color: accent }} aria-hidden="true" />
+                      ) : phase === 'speaking' ? (
+                        <Volume2 className="h-5 w-5" style={{ color: accent }} aria-hidden="true" />
+                      ) : (
+                        <Mic className="h-5 w-5" style={{ color: accent }} aria-hidden="true" />
+                      )}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">
+                      Assistant vocal
+                    </p>
+                    <AnimatePresence mode="wait">
+                      <motion.h2
+                        key={title}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.18 }}
+                        className="truncate text-base font-semibold text-white"
+                      >
+                        {title}
+                      </motion.h2>
+                    </AnimatePresence>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {sttSupported && (
+                    <button
+                      type="button"
+                      onClick={() => (isListening ? stopListening() : startListening())}
+                      aria-label={isListening ? 'Arrêter l’écoute' : 'Démarrer l’écoute'}
+                      className="mvx-focus flex h-10 w-10 items-center justify-center rounded-full transition-colors"
+                      style={{
+                        background: isListening ? `${accent}26` : 'rgba(255,255,255,0.06)',
+                        color: isListening ? accent : 'rgba(255,255,255,0.7)',
+                      }}
+                    >
+                      {isListening ? (
+                        <MicOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Mic className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
+                  <button
+                    ref={closeBtnRef}
+                    type="button"
+                    onClick={closeOverlay}
+                    aria-label="Fermer l’assistant vocal"
+                    className="mvx-focus flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/70 transition-colors hover:bg-white/10"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {/* ── Toast erreur réseau / API (inline rouge) ── */}
+              <AnimatePresence>
+                {sendError && (
+                  <motion.div
+                    key="send-error"
+                    role="alert"
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    className="mb-3 flex items-center gap-3 rounded-2xl border border-[#ff6b4a]/30 bg-[#ff6b4a]/10 px-4 py-3"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0 text-[#ff6b4a]" aria-hidden="true" />
+                    <p className="flex-1 text-xs leading-relaxed text-[#ff8a6b]">{sendError}</p>
+                    {lastSent && (
+                      <button
+                        type="button"
+                        onClick={() => void sendCommand(lastSent)}
+                        className="mvx-focus flex shrink-0 items-center gap-1.5 rounded-lg bg-[#ff6b4a]/15 px-2.5 py-1.5 text-xs font-semibold text-[#ff8a6b] transition-colors hover:bg-[#ff6b4a]/25"
+                      >
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                        Réessayer
+                      </button>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* ── Erreur du hook (micro refusé, réseau STT…) ── */}
+              {sttSupported && voiceError && (
+                <div className="mb-3 flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+                  <AlertCircle className="h-4 w-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
+                  <p className="flex-1 text-xs leading-relaxed text-white/60">{voiceError}</p>
+                  <button
+                    type="button"
+                    onClick={clearError}
+                    aria-label="Effacer le message d’erreur"
+                    className="mvx-focus shrink-0 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-xs text-white/70 transition-colors hover:bg-white/10"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {/* ── Zone centrale : transcription temps réel ── */}
+              <div className="flex min-h-[150px] flex-1 flex-col items-center justify-center gap-3 py-5 text-center">
+                {phase === 'listening' && (
+                  <>
+                    <VoiceBars color={accent} />
+                    {interimTranscript ? (
+                      <p className="max-w-full text-lg italic text-white/60">{interimTranscript}</p>
+                    ) : transcript ? (
+                      <p className="max-w-full text-xl font-medium leading-snug text-white">{transcript}</p>
+                    ) : (
+                      <p className="text-sm text-white/50">Parlez… je vous écoute</p>
+                    )}
+                  </>
+                )}
+
+                {phase === 'processing' && (
+                  <>
+                    <VoiceBars color="#8b5cf6" />
+                    <p className="max-w-full text-lg text-white/80">{lastSent || '…'}</p>
+                    <p className="text-xs text-white/40">La maison traite votre demande</p>
+                  </>
+                )}
+
+                {(phase === 'response' || phase === 'speaking' || phase === 'idle') && !transcript && !response && (
+                  <div className="flex flex-col items-center gap-3">
+                    <VoiceBars color={`${accent}88`} />
+                    <p className="text-sm text-white/50">
+                      {sttSupported
+                        ? 'Appuyez sur le micro et parlez, ou choisissez une suggestion'
+                        : 'Écrivez votre commande ou choisissez une suggestion'}
+                    </p>
+                  </div>
+                )}
+
+                {/* Fallback clavier : champ texte + Envoyer (Enter aussi) */}
+                {!sttSupported && (
+                  <div className="w-full">
+                    <p className="mb-2.5 flex items-center justify-center gap-1.5 text-xs text-white/45">
+                      <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+                      Micro non disponible — utilisez la saisie texte
+                    </p>
+                    <div className="flex items-end gap-2">
+                      <input
+                        type="text"
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                          if (e.key === 'Enter' && draft.trim() && !busy) {
+                            const text = draft.trim();
+                            setDraft('');
+                            void sendCommand(text);
+                          }
+                        }}
+                        placeholder="Ex : mets du jazz, ambiance pluie…"
+                        maxLength={300}
+                        aria-label="Saisir une commande vocale"
+                        className="mvx-focus flex-1 rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-white/25 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (draft.trim() && !busy) {
+                            const text = draft.trim();
+                            setDraft('');
+                            void sendCommand(text);
+                          }
+                        }}
+                        disabled={busy || !draft.trim()}
+                        aria-label="Envoyer la commande"
+                        className="mvx-focus flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform hover:scale-105 disabled:opacity-40"
+                        style={{ background: `${accent}26`, color: accent }}
+                      >
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Carte de réponse glassmorphism + correction ── */}
+              <AnimatePresence>
+                {response && (
+                  <motion.div
+                    key={`response-${response.nonce}`}
+                    aria-live="polite"
+                    initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                    className="mb-4 rounded-3xl border p-5 backdrop-blur-xl"
+                    style={{
+                      borderColor: `${accent}33`,
+                      background: 'rgba(255,255,255,0.05)',
+                      boxShadow: `0 0 36px ${accent}18, inset 0 0 20px rgba(255,255,255,0.03)`,
+                    }}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+                        style={{ background: `${accent}1f`, color: accent }}
+                      >
+                        <ActionIcon className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex flex-wrap items-center gap-2">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
+                            Maellis répond
+                          </p>
+                          <span className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 text-[10px] uppercase tracking-wider text-white/50">
+                            {engineBadge(response.engine)}
+                          </span>
+                        </div>
+                        <p className="text-base leading-relaxed text-white/90">{response.message}</p>
+                        {response.originalText && (
+                          <p className="mt-2 truncate text-xs text-white/40">
+                            « {response.originalText} »
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Réessayer / Reformuler */}
+                    <div className="mt-4 border-t border-white/[0.06] pt-3.5">
+                      <label
+                        htmlFor="mvx-correction"
+                        className="mb-2 block text-[10px] font-bold uppercase tracking-[0.22em] text-white/40"
+                      >
+                        Réessayer / Reformuler
+                      </label>
+                      <div className="flex items-end gap-2">
+                        <input
+                          id="mvx-correction"
+                          type="text"
+                          value={correction}
+                          onChange={(e) => setCorrection(e.target.value)}
+                          onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                            if (e.key === 'Enter' && correction.trim() && !busy) void submitCorrection();
+                          }}
+                          placeholder="Non, je voulais du rock…"
+                          maxLength={300}
+                          aria-label="Corriger la commande"
+                          className="mvx-focus flex-1 rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:border-white/25 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void submitCorrection()}
+                          disabled={busy || !correction.trim()}
+                          aria-label="Envoyer la correction"
+                          className="mvx-focus flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform hover:scale-105 disabled:opacity-40"
+                          style={{ background: `${accent}26`, color: accent }}
+                        >
+                          <Send className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* ── Suggestions cliquables (chips horizontales scrollables) ── */}
+              <section className="mt-1">
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">
+                  Suggestions
+                </p>
+                <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {SUGGESTIONS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => void sendCommand(s)}
+                      disabled={busy}
+                      className="mvx-focus shrink-0 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 text-xs text-white/70 transition-colors hover:bg-white/10 disabled:opacity-40"
+                      style={{ borderColor: 'rgba(255,255,255,0.1)' }}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* ── Historique : 5 dernières commandes ── */}
+              <section className="mt-5 pb-2">
+                <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                  Dernières commandes
+                </p>
+                {history.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {history.map((h) => (
+                      <div
+                        key={h.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-2"
+                      >
+                        <span className="truncate text-xs text-white/70">« {h.originalText} »</span>
+                        <span className="flex shrink-0 items-center gap-1.5 text-[10px] text-white/35">
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ background: h.success ? '#34d399' : '#ff6b4a' }}
+                          />
+                          {timeAgo(h.createdAt)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-2.5 text-xs text-white/40">
+                    Aucune commande pour le moment — parlez à Maellis !
+                  </p>
+                )}
+              </section>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

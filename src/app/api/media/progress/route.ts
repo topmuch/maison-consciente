@@ -12,7 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/core/db';
-import { requireAuth } from '@/core/auth/guards';
+import { requireHousehold } from '@/core/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,9 +87,9 @@ export async function GET(request: NextRequest) {
 
     /* ── Liste "reprendre" du foyer (dashboard) ── */
     if (list) {
-      const { user } = await requireAuth();
+      const { householdId, user } = await requireHousehold();
       const items = await db.watchProgress.findMany({
-        where: { householdId: user.householdId, positionSec: { gt: 5 } },
+        where: { householdId: householdId, positionSec: { gt: 5 } },
         orderBy: { updatedAt: 'desc' },
         take: 12,
         include: {

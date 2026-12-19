@@ -12,10 +12,13 @@
    - MediaCard       : Multimédia (URL YouTube configurée dans le dashboard)
    - SosCard         : Contacts famille / services + appel direct
    - WeatherCard     : Météo temps réel + astuce
+   - FamilyPresenceCard : Qui est à la maison ? (anneaux de présence)
+   - MenuTodayCard      : Menu du jour (déjeuner / dîner)
+   - MemberScanBanner   : Message contextuel après identification
    ═══════════════════════════════════════════════════════════════ */
 
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
   CheckCircle2,
@@ -45,6 +48,13 @@ import {
   Siren,
   Clock,
   X,
+  AlertTriangle,
+  Loader2,
+  Moon,
+  Sun,
+  Sunrise,
+  Sunset,
+  Users,
 } from 'lucide-react';
 import { formatDuration } from '@/lib/youtube';
 
@@ -683,6 +693,9 @@ export function AmbianceCard({
   const [playingId, setPlayingId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  const isYouTubeUrl = (url: string | null | undefined) =>
+    Boolean(url && /youtube\.com|youtu\.be/.test(url));
+
   const getAudio = (): HTMLAudioElement | null => {
     if (typeof Audio === 'undefined') return null;
     if (!audioRef.current) {
@@ -694,6 +707,11 @@ export function AmbianceCard({
   };
 
   const play = (s: SoundscapeData) => {
+    // Ambiance YouTube → lecteur iframe (autoplay), sinon lecture audio locale
+    if (isYouTubeUrl(s.url)) {
+      setPlayingId(playingId === s.id ? null : s.id);
+      return;
+    }
     const audio = getAudio();
     if (!audio) return;
     if (playingId === s.id) {
@@ -707,6 +725,25 @@ export function AmbianceCard({
       .then(() => setPlayingId(s.id))
       .catch(() => setPlayingId(null));
   };
+
+  /* ── Contrôle vocal : "Maellis, ambiance pluie" / "stop" ── */
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as
+        | { action?: string; soundscapeId?: string }
+        | undefined;
+      if (!detail?.action) return;
+      if (detail.action === 'play_soundscape' && detail.soundscapeId) {
+        const s = soundscapes.find((x) => x.id === detail.soundscapeId);
+        if (s && s.url && playingId !== s.id) play(s);
+      } else if ((detail.action === 'stop' || detail.action === 'pause') && playingId) {
+        audioRef.current?.pause();
+        setPlayingId(null);
+      }
+    };
+    window.addEventListener('maellis-media-control', handler);
+    return () => window.removeEventListener('maellis-media-control', handler);
+  }, [soundscapes, playingId]);
 
   return (
     <Shell label="Ambiance sonore" icon={Music} accent={accent} delay={delay}>
@@ -753,6 +790,24 @@ export function AmbianceCard({
           </p>
         )}
       </div>
+
+      {/* ── Lecteur YouTube pour les ambiances vidéo (contrôlables à la voix) ── */}
+      {playingId &&
+        (() => {
+          const s = soundscapes.find((x) => x.id === playingId);
+          const embed = s && isYouTubeUrl(s.url) ? toEmbedUrl(s.url as string) : null;
+          if (!embed) return null;
+          return (
+            <div className="mt-2 overflow-hidden rounded-2xl border border-white/[0.12]">
+              <iframe
+                src={`${embed}&autoplay=1&enablejsapi=1`}
+                title={`Ambiance ${s?.title ?? ''}`}
+                allow="autoplay; encrypted-media"
+                className="aspect-video w-full"
+              />
+            </div>
+          );
+        })()}
     </Shell>
   );
 }
@@ -1478,9 +1533,34 @@ function PlaylistPlayer({
   const openedAtRef = useRef(Date.now());
   const baseSecRef = useRef(startSec);
   const savedRef = useRef(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const currentPosition = () =>
     baseSecRef.current + Math.floor((Date.now() - openedAtRef.current) / 1000);
+
+  /* ── Contrôle vocal du lecteur (pause, reprise, seek, volume) via postMessage YouTube ── */
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { func?: string; args?: unknown[] } | undefined;
+      const win = iframeRef.current?.contentWindow;
+      if (!detail?.func || !win) return;
+      const post = (func: string, args: unknown[] = []) =>
+        win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+
+      if (detail.func === 'seekBy') {
+        const delta = Number(detail.args?.[0] ?? 0);
+        post('seekTo', [Math.max(0, currentPosition() + delta), true]);
+      } else if (detail.func === 'restart') {
+        baseSecRef.current = 0;
+        openedAtRef.current = Date.now();
+        post('seekTo', [0, true]);
+      } else {
+        post(detail.func, detail.args ?? []);
+      }
+    };
+    window.addEventListener('maellis-player-command', handler);
+    return () => window.removeEventListener('maellis-player-command', handler);
+  }, []);
 
   const saveProgress = async (final = false) => {
     if (savedRef.current && final) return;
@@ -1512,9 +1592,9 @@ function PlaylistPlayer({
   }, []);
 
   const embed = media.youtubeId
-    ? `https://www.youtube-nocookie.com/embed/${media.youtubeId}?rel=0&autoplay=1${
+    ? `https://www.youtube-nocookie.com/embed/${media.youtubeId}?rel=0&autoplay=1&enablejsapi=1${
         startSec > 5 ? `&start=${Math.floor(startSec)}` : ''
-      }`
+      }${typeof window !== 'undefined' ? `&origin=${window.location.origin}` : ''}`
     : null;
 
   return (
@@ -1560,6 +1640,7 @@ function PlaylistPlayer({
         <div className="overflow-hidden rounded-2xl border border-white/[0.12] shadow-2xl">
           {embed ? (
             <iframe
+              ref={iframeRef}
               src={embed}
               title={media.title}
               allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
@@ -1672,6 +1753,90 @@ export function PlaylistsCard({
     setPlayer({ media, startSec: resume });
   };
 
+  /* ── Contrôle vocal : "Maellis, pause / stop / suivant / volume 50% / avance de 10 minutes" ── */
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as
+        | {
+            action?: string;
+            playlistId?: string;
+            playlistName?: string;
+            level?: number;
+            direction?: string;
+            seconds?: number;
+          }
+        | undefined;
+      if (!detail?.action) return;
+
+      switch (detail.action) {
+        case 'play_playlist': {
+          const pl =
+            playlists.find((p) => p.id === detail.playlistId) ??
+            playlists.find(
+              (p) => detail.playlistName && p.name.toLowerCase().includes(detail.playlistName!.toLowerCase())
+            );
+          const first = pl?.items[0];
+          if (pl && first) {
+            setOpenId(pl.id);
+            launchMedia(pl, first.media);
+          }
+          break;
+        }
+        case 'pause':
+          window.dispatchEvent(new CustomEvent('maellis-player-command', { detail: { func: 'pauseVideo' } }));
+          break;
+        case 'resume':
+          window.dispatchEvent(new CustomEvent('maellis-player-command', { detail: { func: 'playVideo' } }));
+          break;
+        case 'volume':
+          window.dispatchEvent(
+            new CustomEvent('maellis-player-command', { detail: { func: 'setVolume', args: [detail.level ?? 50] } })
+          );
+          break;
+        case 'seek': {
+          if (detail.direction === 'restart') {
+            window.dispatchEvent(new CustomEvent('maellis-player-command', { detail: { func: 'restart' } }));
+          } else {
+            const delta = detail.direction === 'back' ? -(detail.seconds ?? 600) : detail.seconds ?? 600;
+            window.dispatchEvent(new CustomEvent('maellis-player-command', { detail: { func: 'seekBy', args: [delta] } }));
+          }
+          break;
+        }
+        case 'stop':
+          window.dispatchEvent(new CustomEvent('maellis-player-command', { detail: { func: 'pauseVideo' } }));
+          setPlayer(null);
+          break;
+        case 'next':
+        case 'prev': {
+          if (!player) break;
+          const pl = playlists.find((p) => p.items.some((it) => it.media.id === player.media.id));
+          if (!pl) break;
+          const idx = pl.items.findIndex((it) => it.media.id === player.media.id);
+          const nextIdx = detail.action === 'next' ? idx + 1 : idx - 1;
+          if (nextIdx >= 0 && nextIdx < pl.items.length) {
+            launchMedia(pl, pl.items[nextIdx].media);
+          } else if (detail.action === 'next') {
+            setPlayer(null); // fin de playlist
+          }
+          break;
+        }
+        case 'shuffle': {
+          const pool = player
+            ? (playlists.find((p) => p.items.some((it) => it.media.id === player.media.id))?.items ?? [])
+            : (playlists[0]?.items ?? []);
+          if (pool.length > 1) {
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            const pl = playlists.find((p) => p.items.some((it) => it.media.id === pick.media.id));
+            if (pl) launchMedia(pl, pick.media);
+          }
+          break;
+        }
+      }
+    };
+    window.addEventListener('maellis-media-control', handler);
+    return () => window.removeEventListener('maellis-media-control', handler);
+  }, [playlists, player]);
+
   const vote = async (playlistId: string, mediaId: string, value: number) => {
     if (!member) {
       showToast('Choisissez votre nom pour voter');
@@ -1725,7 +1890,7 @@ export function PlaylistsCard({
     }
   };
 
-  const addToPlaylist = async (media: PlaylistMedia) => {
+  const addToPlaylist = async (media: { id?: string; mediaId?: string; title: string }) => {
     if (!addTarget) return;
     if (!member) {
       showToast('Choisissez votre nom pour ajouter');
@@ -1739,7 +1904,7 @@ export function PlaylistsCard({
           action: 'playlist-add-item',
           zoneSlug,
           playlistId: addTarget,
-          mediaId: media.mediaId,
+          mediaId: media.mediaId || media.id || '',
           memberName: member,
         }),
       });
@@ -2087,6 +2252,421 @@ export function PlaylistsCard({
           memberName={member}
           onClose={() => setPlayer(null)}
         />
+      )}
+    </Shell>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   DÉTECTION FAMILLE PAR QR — Présence temps réel + Menu du jour
+   - FamilyPresenceCard : qui est à la maison ? Anneaux de présence
+     (teal = présent · gris = récent/absent · orange = en route) et
+     identification « C'est moi ! » → POST /api/family/scan
+   - MenuTodayCard      : déjeuner & dîner du jour + badge « Prêt »
+   - MemberScanBanner   : bannière de message contextuelle affichée
+     après identification (slide + fade, framer-motion)
+   ═══════════════════════════════════════════════════════════════ */
+
+export interface FamilyStatusMember {
+  id: string;
+  name: string;
+  role: string;
+  avatarColor: string;
+  state: 'present' | 'recent' | 'absent' | 'en_route';
+  statusText: string;
+  minutesSinceLastScan: number | null;
+  lastZoneName: string | null;
+  lastScanAt: string | null;
+}
+
+export interface MenuSlotData {
+  dishName: string;
+  mealTime: string;
+  isReady: boolean;
+  notes: string | null;
+}
+
+export interface MenuTodayData {
+  dayOfWeek: number;
+  lunch: MenuSlotData | null;
+  dinner: MenuSlotData | null;
+}
+
+export interface MemberScanResultData {
+  success: boolean;
+  message: string;
+  kind: 'morning' | 'lunch' | 'evening' | 'night' | 'anomaly' | 'personal';
+  member: { id: string; name: string; avatarColor: string; role: string };
+  zoneName: string;
+  status: string;
+  deduped?: boolean;
+}
+
+const SCAN_KINDS = ['morning', 'lunch', 'evening', 'night', 'anomaly', 'personal'] as const;
+
+/* ── Garde de type pour la réponse de POST /api/family/scan ── */
+function isMemberScanResult(value: unknown): value is MemberScanResultData {
+  if (typeof value !== 'object' || value === null) return false;
+  const r = value as Record<string, unknown>;
+  const member = r.member;
+  return (
+    r.success === true &&
+    typeof r.message === 'string' &&
+    typeof r.kind === 'string' &&
+    (SCAN_KINDS as readonly string[]).includes(r.kind) &&
+    typeof member === 'object' &&
+    member !== null &&
+    typeof (member as Record<string, unknown>).name === 'string' &&
+    typeof (member as Record<string, unknown>).avatarColor === 'string' &&
+    typeof r.zoneName === 'string' &&
+    typeof r.status === 'string'
+  );
+}
+
+/* ── Badge temps : "Il y a 15 min" / "Il y a 3h" / "—" ── */
+function presenceTimeLabel(minutes: number | null): string {
+  if (minutes === null || !Number.isFinite(minutes)) return '—';
+  if (minutes < 1) return "À l'instant";
+  if (minutes < 60) return `Il y a ${Math.floor(minutes)} min`;
+  return `Il y a ${Math.floor(minutes / 60)}h`;
+}
+
+/* ── Initiale du prénom pour l'avatar ── */
+function memberInitial(name: string): string {
+  const trimmed = name.trim();
+  return trimmed.length > 0 ? trimmed.charAt(0).toUpperCase() : '?';
+}
+
+/* ── Icône + teinte selon le type de message contextuel ── */
+const KIND_META: Record<
+  MemberScanResultData['kind'],
+  { icon: React.ElementType; color: string; label: string }
+> = {
+  morning: { icon: Sunrise, color: '#ffb454', label: 'Bonjour' },
+  lunch: { icon: Sun, color: '#ffb454', label: 'À table' },
+  evening: { icon: Sunset, color: '#ff9f43', label: 'Bonsoir' },
+  night: { icon: Moon, color: '#a78bfa', label: 'Bonne nuit' },
+  anomaly: { icon: AlertTriangle, color: '#ff9f43', label: 'À vérifier' },
+  personal: { icon: Sparkles, color: '#00e5d0', label: 'Message pour toi' },
+};
+
+/* ── Bannière de message contextuel après identification ── */
+export function MemberScanBanner({
+  result,
+  accent,
+  onClose,
+}: {
+  result: MemberScanResultData | null;
+  accent: string;
+  onClose?: () => void;
+}) {
+  const meta = result ? KIND_META[result.kind] : null;
+  const tone =
+    result && result.kind === 'personal' ? accent : (meta?.color ?? accent);
+  const KindIcon = meta?.icon ?? Sparkles;
+
+  return (
+    <AnimatePresence initial={false}>
+      {result && meta && (
+        <motion.div
+          key="member-scan-banner"
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          role="status"
+          aria-live="polite"
+          className="mb-3 rounded-2xl border p-4 backdrop-blur-xl"
+          style={{
+            borderColor: `${tone}44`,
+            background: `${tone}12`,
+            boxShadow: `0 0 26px ${tone}26`,
+          }}
+        >
+          <div className="flex items-start gap-3">
+            {/* Avatar avec anneau de la couleur du membre */}
+            <span
+              aria-hidden="true"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-bold text-[#07050f]"
+              style={{
+                background: result.member.avatarColor,
+                border: `2px solid ${result.member.avatarColor}`,
+                boxShadow: `0 0 16px ${result.member.avatarColor}66`,
+              }}
+            >
+              {memberInitial(result.member.name)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p
+                className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em]"
+                style={{ color: tone }}
+              >
+                <KindIcon className="h-3 w-3 shrink-0" />
+                {meta.label} · {result.zoneName}
+              </p>
+              <p className="mt-1 text-sm font-bold" style={{ color: tone }}>
+                {result.member.name}
+                <span className="ml-2 text-xs font-medium text-white/40">
+                  {result.member.role}
+                </span>
+              </p>
+              <p className="mt-0.5 text-base font-semibold leading-snug text-white lg:text-lg">
+                {result.message}
+              </p>
+              {result.deduped && (
+                <p className="mt-1.5 text-xs italic text-white/45">
+                  Scan déjà enregistré il y a peu — bon retour quand même !
+                </p>
+              )}
+            </div>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fermer le message"
+                className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00e5d0]/60"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/* ── Carte présence famille : qui est à la maison ? ── */
+export function FamilyPresenceCard({
+  accent,
+  members,
+  presentCount,
+  absentCount,
+  zoneSlug,
+  delay,
+  onIdentified,
+}: {
+  accent: string;
+  members: FamilyStatusMember[];
+  presentCount: number;
+  absentCount: number;
+  zoneSlug: string;
+  delay?: number;
+  onIdentified?: (result: MemberScanResultData) => void;
+}) {
+  const [identifyingId, setIdentifyingId] = useState<string | null>(null);
+  const [internalResult, setInternalResult] = useState<MemberScanResultData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  /* Identification « C'est moi ! » — re-scan permis même si déjà présent */
+  const identify = async (member: FamilyStatusMember) => {
+    if (identifyingId !== null) return;
+    setIdentifyingId(member.id);
+    setError(null);
+    try {
+      const res = await fetch('/api/family/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zoneSlug, memberId: member.id }),
+      });
+      const json: unknown = await res.json();
+      if (res.ok && isMemberScanResult(json)) {
+        if (onIdentified) onIdentified(json);
+        else setInternalResult(json);
+        return;
+      }
+      setError(
+        typeof json === 'object' &&
+          json !== null &&
+          typeof (json as { error?: unknown }).error === 'string'
+          ? (json as { error: string }).error
+          : 'Impossible de vous identifier pour le moment.'
+      );
+    } catch {
+      setError('Connexion impossible. Vérifiez votre réseau.');
+    } finally {
+      setIdentifyingId(null);
+    }
+  };
+
+  /* Anneau de présence : accent/teal (présent) · gris (récent/absent) · orange (en route) */
+  const presenceStyle = (m: FamilyStatusMember) => {
+    switch (m.state) {
+      case 'present':
+        return { ring: accent, glow: `0 0 16px ${accent}66`, opacity: 1, statusColor: accent };
+      case 'en_route':
+        return {
+          ring: '#ff9f43',
+          glow: '0 0 16px rgba(255,159,67,0.45)',
+          opacity: 1,
+          statusColor: '#ffb27c',
+        };
+      case 'recent':
+        return {
+          ring: 'rgba(255,255,255,0.25)',
+          glow: 'none',
+          opacity: 0.7,
+          statusColor: 'rgba(255,255,255,0.55)',
+        };
+      default:
+        return {
+          ring: 'rgba(255,255,255,0.18)',
+          glow: 'none',
+          opacity: 0.5,
+          statusColor: 'rgba(255,255,255,0.35)',
+        };
+    }
+  };
+
+  return (
+    <Shell label="Famille à la maison" icon={Users} accent={accent} delay={delay}>
+      {/* Compteur résumé */}
+      <p className="mb-2.5 text-xs text-white/55">
+        <span className="font-semibold" style={{ color: accent }}>
+          {presentCount} à la maison
+        </span>
+        {' · '}
+        {absentCount} absent{absentCount > 1 ? 's' : ''}
+      </p>
+
+      {/* Bandeau interne quand le parent ne passe pas onIdentified */}
+      {!onIdentified && (
+        <MemberScanBanner
+          result={internalResult}
+          accent={accent}
+          onClose={() => setInternalResult(null)}
+        />
+      )}
+
+      {members.length > 0 ? (
+        <>
+          <p className="mb-2 text-[11px] text-white/40">
+            Touchez votre avatar pour dire « C'est moi ! »
+          </p>
+          <ul className="max-h-96 space-y-2 overflow-y-auto pr-1 custom-scrollbar">
+            {members.map((m) => {
+              const st = presenceStyle(m);
+              const busy = identifyingId === m.id;
+              return (
+                <li
+                  key={m.id}
+                  className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-2.5"
+                  style={{ opacity: st.opacity }}
+                >
+                  {/* Avatar-bouton « C'est moi ! » (touch target ≥ 44px) */}
+                  <button
+                    type="button"
+                    onClick={() => identify(m)}
+                    disabled={identifyingId !== null}
+                    aria-label={`C'est moi ! M'identifier comme ${m.name} dans cette pièce`}
+                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00e5d0]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#161020]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex h-12 w-12 items-center justify-center rounded-full text-base font-bold text-[#07050f]"
+                      style={{
+                        background: m.avatarColor,
+                        border: `2px solid ${st.ring}`,
+                        boxShadow: st.glow,
+                      }}
+                    >
+                      {busy ? (
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                      ) : (
+                        memberInitial(m.name)
+                      )}
+                    </span>
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-white">{m.name}</p>
+                    <p className="truncate text-xs" style={{ color: st.statusColor }}>
+                      {m.state === 'en_route' ? 'En route' : m.statusText}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-white/50">
+                    {presenceTimeLabel(m.minutesSinceLastScan)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : (
+        <p className="py-2 text-sm text-white/40">Aucun membre enregistré.</p>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-[#ff8a6b]">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          {error}
+        </p>
+      )}
+    </Shell>
+  );
+}
+
+/* ── Menu du jour : déjeuner & dîner ── */
+export function MenuTodayCard({
+  accent,
+  menu,
+  delay,
+}: {
+  accent: string;
+  menu: MenuTodayData | null;
+  delay?: number;
+}) {
+  const slots: Array<{ label: string; icon: React.ElementType; slot: MenuSlotData | null }> = [
+    { label: 'Déjeuner', icon: Utensils, slot: menu?.lunch ?? null },
+    { label: 'Dîner', icon: ChefHat, slot: menu?.dinner ?? null },
+  ];
+
+  return (
+    <Shell label="Menu du jour" icon={Utensils} accent={accent} delay={delay}>
+      {menu ? (
+        <div className="space-y-2">
+          {slots.map(({ label, icon: Icon, slot }) => (
+            <div
+              key={label}
+              className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                  style={{ background: `${accent}1f` }}
+                >
+                  <Icon className="h-4 w-4" style={{ color: accent }} />
+                </span>
+                {slot ? (
+                  <>
+                    <p className="min-w-0 flex-1 truncate text-sm text-white/85">
+                      <span className="font-semibold text-white">{label}</span>
+                      <span className="text-white/40"> — </span>
+                      {slot.dishName}
+                      <span className="text-white/45"> ({slot.mealTime})</span>
+                    </p>
+                    {slot.isReady && (
+                      <span
+                        className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold"
+                        style={{ background: 'rgba(52,211,153,0.18)', color: '#34d399' }}
+                      >
+                        Prêt
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <p className="min-w-0 flex-1 text-sm text-white/35">{label} — non renseigné</p>
+                )}
+              </div>
+              {slot?.notes && (
+                <p className="mt-2 border-t border-white/[0.06] pt-2 text-xs italic text-white/45">
+                  {slot.notes}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="py-2 text-sm text-white/40">Menu non renseigné pour aujourd'hui.</p>
       )}
     </Shell>
   );

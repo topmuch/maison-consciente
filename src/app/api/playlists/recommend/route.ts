@@ -7,14 +7,14 @@
    ═══════════════════════════════════════════════════════ */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuth } from '@/core/auth/guards';
+import { requireHousehold } from '@/core/auth/guards';
 import { recommendForHousehold } from '@/lib/playlist-recommend';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const { searchParams } = new URL(request.url);
 
     const mode = searchParams.get('mode') === 'similar' ? 'similar' : 'tonight';
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const similarTo = searchParams.get('similarTo') || undefined;
 
     const result = await recommendForHousehold({
-      householdId: user.householdId,
+      householdId: householdId,
       mode,
       genre,
       maxDurationMin,

@@ -290,7 +290,7 @@ export async function PUT(request: NextRequest) {
           );
         }
 
-        const newPlan = getPlanDef(plan)!;
+        const newPlan = getPlanDef(plan as string)!;
         updateData.subscriptionPlan = plan;
         updateData.subscriptionStatus = "active";
 

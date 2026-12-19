@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/core/db';
-import { requireAuth } from '@/core/auth/guards';
+import { requireHousehold } from '@/core/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,10 +24,10 @@ async function getHouseholdPlaylist(playlistId: string, householdId: string) {
 /* ── GET : détail complet ── */
 export async function GET(_request: NextRequest, { params }: Params) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const { id } = await params;
 
-    const found = await getHouseholdPlaylist(id, user.householdId);
+    const found = await getHouseholdPlaylist(id, householdId);
     if (!found) {
       return NextResponse.json({ success: false, error: 'Playlist introuvable' }, { status: 404 });
     }
@@ -56,11 +56,11 @@ export async function GET(_request: NextRequest, { params }: Params) {
 /* ── PATCH : renommer, programmer, réordonner ── */
 export async function PATCH(request: NextRequest, { params }: Params) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const { id } = await params;
     const body = await request.json();
 
-    const found = await getHouseholdPlaylist(id, user.householdId);
+    const found = await getHouseholdPlaylist(id, householdId);
     if (!found) {
       return NextResponse.json({ success: false, error: 'Playlist introuvable' }, { status: 404 });
     }
@@ -123,10 +123,10 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 /* ── DELETE ── */
 export async function DELETE(_request: NextRequest, { params }: Params) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const { id } = await params;
 
-    const found = await getHouseholdPlaylist(id, user.householdId);
+    const found = await getHouseholdPlaylist(id, householdId);
     if (!found) {
       return NextResponse.json({ success: false, error: 'Playlist introuvable' }, { status: 404 });
     }

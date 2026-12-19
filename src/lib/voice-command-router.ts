@@ -11,10 +11,15 @@ export type VoiceIntent =
   | 'weather' | 'news' | 'sport' | 'horoscope' | 'joke' | 'quote' | 'fun_fact'
   // Cuisine
   | 'recipe_search' | 'recipe_random' | 'recipe_ingredients' | 'recipe_step_next' | 'recipe_step_prev'
+  | 'menu_today'
   // Maison
   | 'timer' | 'alarm' | 'calculate' | 'whatsapp' | 'navigate'
-  // Divertissement — Playlists
+  // Divertissement — Playlists & médias
   | 'playlist_launch' | 'movie_recommend' | 'playlist_add'
+  | 'media_play' | 'media_pause' | 'media_stop' | 'media_next' | 'media_prev'
+  | 'media_volume' | 'media_resume' | 'media_seek' | 'media_shuffle' | 'soundscape_play'
+  // Famille
+  | 'family_status' | 'family_where'
   // Notifications
   | 'reminder_set' | 'reminder_list'
   // Préférences / Apprentissage
@@ -45,6 +50,137 @@ interface CommandPattern {
 // ── Command Patterns ──
 
 const COMMAND_PATTERNS: CommandPattern[] = [
+  // ═══ FAMILLE ═══
+  {
+    intent: 'family_status',
+    patterns: [
+      /\b(qui est .*(la|à) (maison|maison\s*\?))\b/i,
+      /\b(qui est (à|a) la maison|qui est l[àa])\b/i,
+      /\b(famille|présence|present|présents)\b.*\b(maison|ici)\b/i,
+      /\b(quels? (sont les )?(gens|personnes|membres).*(maison|présent))/i,
+    ],
+  },
+  {
+    intent: 'family_where',
+    patterns: [
+      /\b(où est|ou est|où se trouve)\s+([a-zéèêàâîôûç]+)\b/i,
+      /\b(dernière|derniere) (position|activité) de\s+([a-zéèêàâîôûç]+)/i,
+    ],
+    extractEntities: (text) => {
+      const m = text.match(/\b(?:où est|ou est|où se trouve|dernière (?:position|activité) de)\s+([a-zéèêàâîôûç]+)/i);
+      return m ? { memberName: m[1].trim() } : ({} as Record<string, string>);
+    },
+  },
+
+  // ═══ MENU DU JOUR ═══
+  {
+    intent: 'menu_today',
+    patterns: [
+      /\b(qu['’]?est-ce qu['’]on mange|qu['’]est-ce qu['’]il y a (à|a) manger)\b/i,
+      /\b(menu|repas|plat)\b.*(jour|ce soir|midi|aujourd)/i,
+      /\b(qu['’]?est-ce qu['’]on (mange|regarde au dîner)|on mange quoi)/i,
+      /\b(le? (dîner|diner|déjeuner|dejeuner))\b.*\b(c['’]est quoi|ce soir|midi)\b/i,
+    ],
+  },
+
+  // ═══ CONTRÔLE MÉDIA ═══
+  {
+    intent: 'media_pause',
+    patterns: [
+      /^\s*(pause|met(s)? en pause|arrête la vidéo)\b/i,
+      /\b(mets? en pause|pause)\b/i,
+    ],
+  },
+  {
+    intent: 'media_stop',
+    patterns: [
+      /\b(stop|arrête (la (musique|lecture|vidéo|film))|stoppe|coupe (le son|la lecture))\b/i,
+    ],
+  },
+  {
+    intent: 'media_next',
+    patterns: [
+      /\b(prochain titre|suivant|passe au suivant|skip)\b/i,
+    ],
+  },
+  {
+    intent: 'media_prev',
+    patterns: [
+      /\b(titre pr[ée]c[ée]dent|pr[ée]c[ée]dent|retourne? en arri[èe]re)\b/i,
+    ],
+  },
+  {
+    intent: 'media_volume',
+    patterns: [
+      /\b(volume|son)\s*(à|a|=)?\s*(\d{1,3})\s*(%|pour ?cent)?\b/i,
+    ],
+    extractEntities: (text) => {
+      const m = text.match(/(\d{1,3})\s*(%|pour ?cent)?/);
+      return m ? { level: String(Math.min(100, parseInt(m[1], 10))) } : ({} as Record<string, string>);
+    },
+  },
+  {
+    intent: 'media_resume',
+    patterns: [
+      /\b(continue (le|la) (film|vidéo|musique|lecture)|reprends?|reprend la lecture|là où je m['’]étais arrêté)\b/i,
+    ],
+  },
+  {
+    intent: 'media_seek',
+    patterns: [
+      /\b(avance|recule|rembobine)\s*(de)?\s*(\d+)\s*(min|minutes)\b/i,
+      /\b(retourne? au d[ée]but|recommence depuis le d[ée]but|au d[ée]but)\b/i,
+    ],
+    extractEntities: (text) => {
+      if (/d[ée]but/i.test(text)) return { direction: 'restart', seconds: '0' };
+      const m = text.match(/(avance|recule|rembobine)\s*(de)?\s*(\d+)\s*(min|minutes)/i);
+      if (!m) return {} as Record<string, string>;
+      const dir = /recule|rembobine/i.test(m[1]) ? 'back' : 'forward';
+      return { direction: dir, seconds: String(parseInt(m[3], 10) * 60) };
+    },
+  },
+  {
+    intent: 'media_shuffle',
+    patterns: [
+      /\b(musique al[ée]atoire|al[ée]atoire|shuffle|m[ée]lange|mets en al[ée]atoire)\b/i,
+    ],
+  },
+  {
+    intent: 'soundscape_play',
+    patterns: [
+      /\b(ambiance|son d['’]ambiance|bruit(s)? de)\s*([a-zéèêàâîôûç]+)?/i,
+    ],
+    extractEntities: (text) => {
+      const m = text.match(/(?:ambiance|bruit[s]? de|son d['’]ambiance)\s*(?:de\s+|d['’])?([a-zéèêàâîôûç]+)/i);
+      return m ? { soundscapeName: m[1].trim() } : ({} as Record<string, string>);
+    },
+  },
+  {
+    intent: 'media_play',
+    patterns: [
+      /\b(joue|mets|lance|démarre|met)\s+(?:du|de la|un|une|de l['’])\s*(musique|jazz|pop|rock|rap|classique|blues|reggae|electro|film|vidéo|série)/i,
+      /\b(joue|lance)\s+(?!(?:la\s+|le\s+)?(?:playlist|film|vidéo)\b|en\s+pause\b|du\s|de\s+la\s)([\wéèêàâîôûç'’\-]+(?:\s+[\wéèêàâîôûç'’\-]+)*)$/i,
+      /\b(musique pour|playlist pour)\s*(cuisiner|manger|dîner|travailler|dormir|se réveiller)/i,
+    ],
+    extractEntities: (text) => {
+      const genreMatch = text.match(/(?:du|de la)\s*(jazz|pop|rock|rap|classique|blues|reggae|electro)/i);
+      const contextMatch = text.match(/(?:pour)\s*(cuisiner|manger|dîner|travailler|dormir)/i);
+      const titleMatch = text.match(/(?:joue|lance)\s+(.+)$/i);
+      const bareTitle = titleMatch && !genreMatch && !contextMatch
+        ? titleMatch[1].trim().replace(/^(un |une |du |de la |l['’])/i, '')
+        : '';
+      // "lance un film" → recommandation IA (comme "quel film ce soir ?")
+      if (/^(film|vidéo|serie|série)$/i.test(bareTitle)) {
+        return { recommend: 'film' };
+      }
+      return ({
+        ...(genreMatch ? { genre: genreMatch[1].toLowerCase() } : {}),
+        ...(contextMatch ? { context: contextMatch[1].toLowerCase() } : {}),
+        ...(bareTitle && !genreMatch && !contextMatch ? { title: bareTitle } : {}),
+      } as Record<string, string>);
+    },
+  },
+
   // ═══ MÉTÉO ═══
   {
     intent: 'weather',
@@ -93,7 +229,7 @@ const COMMAND_PATTERNS: CommandPattern[] = [
       const m = text.match(/(?:ajoute|ajouter)\s+(.+?)\s+(?:à|a|dans)\s+(?:ma|la|cette)\s+playlist\s+(.+)/i);
       return m
         ? { mediaTitle: m[1].trim().replace(/^['"]|['"]$/g, ''), playlistName: m[2].trim() }
-        : {};
+        : ({} as Record<string, string>);
     },
   },
 
@@ -391,9 +527,11 @@ export function stripWakeWord(text: string, wakeWord: string = 'Maellis'): strin
 export function getSupportedCommands(): { category: string; commands: string[] }[] {
   return [
     { category: '📝 Informations', commands: ['"Météo"', '"Actualités"', '"Sport"', '"Horoscope"', '"Blague"', '"Citation"', '"Savais-tu"'] },
-    { category: '🍳 Cuisine', commands: ['"Recette [plat]"', '"Recette aléatoire"', '"Ingrédients"', '"Étape suivante"'] },
+    { category: '🍳 Cuisine', commands: ['"Recette [plat]"', '"Recette aléatoire"', '"Ingrédients"', '"Étape suivante"', '"Qu\'est-ce qu\'on mange ce soir ?"'] },
     { category: '🏠 Maison', commands: ['"Minuteur 5 minutes"', '"Calcule 15 + 27"', '"Contacter propriétaire"', '"Itinéraire [lieu]"'] },
-    { category: '🎬 Divertissement', commands: ['"Lance la playlist Soirée Famille"', '"Quel film ce soir ?"', '"Ajoute Interstellar à la playlist Soirée Famille"'] },
+    { category: '🎬 Médias', commands: ['"Lance la playlist Soirée Famille"', '"Mets du jazz"', '"Joue Inception"', '"Prochain titre"', '"Précédent"', '"Volume 50%"', '"Plus fort"', '"Pause"', '"Stop"', '"Continue le film"', '"Avance de 10 minutes"', '"Retour au début"', '"Musique aléatoire"', '"Ambiance pluie"', '"Musique pour cuisiner"'] },
+    { category: '🍿 Films', commands: ['"Quel film ce soir ?"', '"Lance un film"', '"Film d\'action"', '"Ajoute Interstellar à la playlist Soirée Famille"'] },
+    { category: '👨‍👩‍👧 Famille', commands: ['"Qui est à la maison ?"', '"Où est Léa ?"'] },
     { category: '🧠 Apprentissage', commands: ['"J\'aime le jazz"', '"Je suis Scorpion"', '"Je suis végétarien"'] },
     { category: '⚙️ Système', commands: ['"Comment tu t\'appelles"', '"Mode silencieux"', '"Aide"'] },
     { category: '🎯 Activités', commands: ['"Activités"', "Que faire ?", "C'est cher ?", '"Horaires"', '"Comment y aller ?"'] },

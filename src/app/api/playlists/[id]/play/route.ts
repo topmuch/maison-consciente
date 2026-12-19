@@ -4,9 +4,9 @@
    POST /api/playlists/[id]/play   → plays +1, lastPlayedAt = now
    ═══════════════════════════════════════════════════════ */
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/core/db';
-import { requireAuth } from '@/core/auth/guards';
+import { requireHousehold } from '@/core/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,11 +14,11 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function POST(_request: NextRequest, { params }: Params) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const { id } = await params;
 
     const found = await db.playlist.findFirst({
-      where: { id, householdId: user.householdId },
+      where: { id, householdId: householdId },
       select: { id: true },
     });
     if (!found) {

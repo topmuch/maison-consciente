@@ -7,7 +7,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/core/db';
-import { requireAuth } from '@/core/auth/guards';
+import { requireHousehold } from '@/core/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,12 +15,12 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: NextRequest, { params }: Params) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const { id } = await params;
     const body = await request.json();
 
     const existing = await db.mediaAsset.findFirst({
-      where: { id, householdId: user.householdId },
+      where: { id, householdId: householdId },
       select: { id: true },
     });
     if (!existing) {
@@ -71,11 +71,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
 export async function DELETE(_request: NextRequest, { params }: Params) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const { id } = await params;
 
     const existing = await db.mediaAsset.findFirst({
-      where: { id, householdId: user.householdId },
+      where: { id, householdId: householdId },
       select: { id: true },
     });
     if (!existing) {

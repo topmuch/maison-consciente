@@ -8,17 +8,17 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/core/db';
-import { requireAuth } from '@/core/auth/guards';
+import { requireHousehold } from '@/core/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 /* ── GET : toutes les playlists du foyer ── */
 export async function GET() {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
 
     const playlists = await db.playlist.findMany({
-      where: { householdId: user.householdId },
+      where: { householdId: householdId },
       orderBy: { createdAt: 'desc' },
       include: {
         items: {
@@ -56,7 +56,7 @@ export async function GET() {
 /* ── POST : créer une playlist ── */
 export async function POST(request: NextRequest) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const body = await request.json();
 
     const name = String(body.name || '').trim();
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
     // Vérifier que les médias appartiennent au foyer
     const validMedia = mediaIds.length
       ? await db.mediaAsset.findMany({
-          where: { id: { in: mediaIds }, householdId: user.householdId },
+          where: { id: { in: mediaIds }, householdId: householdId },
           select: { id: true },
         })
       : [];
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
 
     const playlist = await db.playlist.create({
       data: {
-        householdId: user.householdId,
+        householdId: householdId,
         name: name.slice(0, 120),
         type: ['movie', 'serie', 'youtube', 'music'].includes(body.type) ? body.type : 'movie',
         zoneSlug: body.zoneSlug ? String(body.zoneSlug).slice(0, 120) : null,

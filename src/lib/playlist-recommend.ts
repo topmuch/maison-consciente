@@ -97,7 +97,7 @@ export async function recommendForHousehold(
     );
     if (ref) {
       const refActors = parseJson<string[]>(ref.actors, []).map((a) => a.toLowerCase());
-      candidates = candidates
+      const similar = candidates
         .filter((m) => m.id !== ref.id)
         .map((m) => {
           let s = 0;
@@ -108,10 +108,15 @@ export async function recommendForHousehold(
         })
         .filter((m) => m._simScore > 0)
         .sort((a, b) => b._simScore - a._simScore);
-      if (candidates.length >= limit) {
+      if (similar.length >= limit) {
         return {
-          recommendations: candidates.slice(0, limit).map(({ _simScore: score, ...m }) => ({
-            ...m,
+          recommendations: similar.slice(0, limit).map(({ _simScore: score, ...m }) => ({
+            mediaId: m.id,
+            title: m.title,
+            posterUrl: m.posterUrl,
+            genre: m.genre,
+            year: m.year,
+            durationSec: m.durationSec,
             score,
             reason:
               score >= 5

@@ -15,6 +15,7 @@
 import { prisma } from '@/lib/db';
 import { getAuthUser } from '@/lib/server-auth';
 import { recommendForHousehold } from '@/lib/playlist-recommend';
+import { getFamilyStatus, getMenuToday } from '@/lib/family-detection';
 import {
   parseVoiceCommand,
   stripWakeWord,
@@ -275,6 +276,319 @@ async function handlePlaylistAdd(
   }
 }
 
+/* ── Famille : "Maellis, qui est à la maison ?" ── */
+
+/** Préposition correcte : "au salon", "à la cuisine", "à l'entrée". */
+function zonePreposition(zoneName: string): string {
+  const n = zoneName.toLowerCase();
+  if (/^[aeiouéèêàâîôûh]/.test(n)) return `à l'${n}`;
+  if (/cuisine|chambre|salle|entrée|terrasse|buanderie/.test(n)) return `à la ${n}`;
+  return `au ${n}`;
+}
+
+async function handleFamilyStatus(householdId: string): Promise<VoiceActionResponse> {
+  try {
+    const { members, presentCount, absentCount } = await getFamilyStatus(householdId);
+    if (members.length === 0) {
+      return {
+        message: "Il n'y a pas encore de membres enregistrés dans le foyer.",
+        actionType: 'family_status_empty',
+      };
+    }
+    const present = members
+      .filter((m) => m.state === 'present' || m.state === 'en_route')
+      .map((m) => `${m.name} ${m.state === 'en_route' ? 'en route' : zonePreposition(m.lastZoneName ?? 'salon')}`);
+    const absent = members
+      .filter((m) => m.state === 'absent' || m.state === 'recent')
+      .map((m) => m.name);
+    let message = '';
+    if (present.length > 0) message += `À la maison : ${present.join(', ')}. `;
+    if (absent.length > 0) message += `Absents : ${absent.join(', ')}.`;
+    if (message === '') message = 'Personne n\'a scanné récemment à la maison.';
+    return {
+      message,
+      actionType: 'family_status',
+      data: { presentCount, absentCount, members: members.map((m) => ({ name: m.name, state: m.state, statusText: m.statusText })) },
+    };
+  } catch {
+    return {
+      message: "Je n'arrive pas à consulter la présence de la famille, réessayez.",
+      actionType: 'family_status_error',
+    };
+  }
+}
+
+/* ── Famille : "Maellis, où est Léa ?" ── */
+async function handleFamilyWhere(householdId: string, memberName: string): Promise<VoiceActionResponse> {
+  if (!memberName) {
+    return {
+      message: 'Dites par exemple : où est Léa ?',
+      actionType: 'family_where_error',
+    };
+  }
+  try {
+    const { members } = await getFamilyStatus(householdId);
+    const found = members.find((m) =>
+      m.name.toLowerCase().startsWith(memberName.toLowerCase())
+    );
+    if (!found) {
+      const names = members.map((m) => m.name).join(', ');
+      return {
+        message: names ? `Je ne connais pas ${memberName}. Les membres : ${names}.` : `Il n'y a pas de membres enregistrés.`,
+        actionType: 'family_where_error',
+      };
+    }
+    if (found.state === 'present') {
+      return {
+        message: `${found.name} est ${zonePreposition(found.statusText)}, il y a ${found.minutesSinceLastScan ?? 0} minutes.`,
+        actionType: 'family_where',
+        data: { memberId: found.id, state: found.state },
+      };
+    }
+    if (found.state === 'en_route') {
+      return {
+        message: `${found.name} est en route vers la maison.`,
+        actionType: 'family_where',
+        data: { memberId: found.id, state: found.state },
+      };
+    }
+    const hours = found.minutesSinceLastScan !== null ? Math.floor(found.minutesSinceLastScan / 60) : null;
+    return {
+      message:
+        hours !== null
+          ? `${found.name} n'a pas scanné depuis ${hours} heure${hours > 1 ? 's' : ''}, il est peut-être à l'école ou au travail.`
+          : `${found.name} n'a pas scanné aujourd'hui.`,
+      actionType: 'family_where',
+      data: { memberId: found.id, state: found.state },
+    };
+  } catch {
+    return {
+      message: "Je n'arrive pas à retrouver ce membre, réessayez.",
+      actionType: 'family_where_error',
+    };
+  }
+}
+
+/* ── Menu : "Maellis, qu'est-ce qu'on mange ce soir ?" ── */
+async function handleMenuToday(householdId: string): Promise<VoiceActionResponse> {
+  try {
+    const menu = await getMenuToday(householdId);
+    if (!menu.lunch && !menu.dinner) {
+      return {
+        message: "Le menu du jour n'est pas renseigné. Ajoutez-le depuis le dashboard, onglet Famille.",
+        actionType: 'menu_empty',
+      };
+    }
+    const parts: string[] = [];
+    if (menu.lunch) parts.push(`Ce midi : ${menu.lunch.dishName}, servi à ${menu.lunch.mealTime}`);
+    if (menu.dinner) parts.push(`ce soir : ${menu.dinner.dishName}${menu.dinner.isReady ? ', et c\'est prêt !' : `, servi à ${menu.dinner.mealTime}`}`);
+    return {
+      message: `${parts.join('. ')}.`,
+      actionType: 'menu_today',
+      data: menu,
+    };
+  } catch {
+    return {
+      message: "Je n'arrive pas à lire le menu du jour, réessayez.",
+      actionType: 'menu_error',
+    };
+  }
+}
+
+/* ── Média : "Maellis, mets du jazz" / "joue Inception" / "musique pour cuisiner" ── */
+const GENRE_PLAYLIST_HINTS: Record<string, string[]> = {
+  jazz: ['jazz', 'lounge', 'musique du soir'],
+  pop: ['pop'],
+  rock: ['rock'],
+  rap: ['rap', 'hip hop'],
+  classique: ['classique', 'piano'],
+  blues: ['blues'],
+  reggae: ['reggae'],
+  electro: ['electro', 'techno'],
+};
+const CONTEXT_PLAYLIST_HINTS: Record<string, string[]> = {
+  cuisiner: ['cuisine', 'cooking', 'ambiance'],
+  manger: ['table', 'repas', 'soirée'],
+  dîner: ['soirée', 'diner', 'dîner'],
+  travailler: ['focus', 'travail', 'bureau'],
+  dormir: ['sommeil', 'nuit', 'douces'],
+};
+
+async function handleMediaPlay(
+  householdId: string,
+  entities: Record<string, string>
+): Promise<VoiceActionResponse> {
+  try {
+    const playlists = await prisma.playlist.findMany({
+      where: { householdId },
+      include: { items: { orderBy: { position: 'asc' }, take: 1, select: { media: { select: { title: true, genre: true } } } } },
+    });
+    if (playlists.length === 0) {
+      return {
+        message: "Il n'y a pas encore de playlist. Créez-en une depuis le dashboard Playlists !",
+        actionType: 'media_play_error',
+      };
+    }
+
+    let match: (typeof playlists)[number] | undefined;
+
+    // 1. Par titre exact / contient
+    if (entities.title) {
+      const t = entities.title.toLowerCase();
+      match = playlists.find((p) => p.name.toLowerCase().includes(t));
+      if (!match) {
+        // Chercher un média dans la bibliothèque → pointer vers la playlist qui le contient
+        const media = await prisma.mediaAsset.findFirst({
+          where: { householdId, title: { contains: entities.title.trim() } },
+          select: { id: true, title: true },
+        });
+        if (media) {
+          const item = await prisma.playlistItem.findFirst({
+            where: { mediaId: media.id, playlist: { householdId } },
+            include: { playlist: { select: { id: true, name: true } } },
+          });
+          if (item) {
+            return {
+              message: `${media.title} se trouve dans la playlist ${item.playlist.name}. Je vous le lance !`,
+              actionType: 'media_control',
+              data: { action: 'play_playlist', playlistId: item.playlist.id, playlistName: item.playlist.name, mediaId: media.id },
+            };
+          }
+          return {
+            message: `${media.title} n'est dans aucune playlist. Ajoutez-le puis réessayez.`,
+            actionType: 'media_play_error',
+          };
+        }
+      }
+    }
+
+    // 2. Par genre musical → playlist dont le nom ou le 1er média correspond
+    if (!match && entities.genre) {
+      const hints = GENRE_PLAYLIST_HINTS[entities.genre] ?? [entities.genre];
+      match = playlists.find((p) =>
+        hints.some((h) => p.name.toLowerCase().includes(h) || p.items[0]?.media?.genre?.toLowerCase().includes(h))
+      );
+      if (!match) match = playlists.find((p) => p.type === 'music');
+    }
+
+    // 1bis. Titre demandé introuvable → réponse honnête + suggestions
+    if (!match && entities.title) {
+      const names = playlists.map((p) => p.name).slice(0, 4).join(', ');
+      return {
+        message: names
+          ? `Je ne trouve pas « ${entities.title} » dans la bibliothèque. Vos playlists : ${names}.`
+          : `Je ne trouve pas « ${entities.title} » — la bibliothèque est vide.`,
+        actionType: 'media_play_error',
+      };
+    }
+
+    // 3. Par contexte ("musique pour cuisiner")
+    if (!match && entities.context) {
+      const hints = CONTEXT_PLAYLIST_HINTS[entities.context] ?? [entities.context];
+      match = playlists.find((p) => hints.some((h) => p.name.toLowerCase().includes(h)));
+    }
+
+    // 4. Fallback : première playlist du foyer
+    if (!match) match = playlists[0];
+
+    const first = match.items[0]?.media?.title;
+    return {
+      message: `Je lance la playlist ${match.name} !${first ? ` On commence avec ${first}.` : ''} Scannez le QR du Salon pour l'afficher sur grand écran.`,
+      actionType: 'media_control',
+      data: { action: 'play_playlist', playlistId: match.id, playlistName: match.name },
+    };
+  } catch {
+    return {
+      message: "Je n'ai pas réussi à lancer la musique, réessayez.",
+      actionType: 'media_play_error',
+    };
+  }
+}
+
+/* ── Contrôle lecteur : pause, stop, suivant, précédent, volume, seek, reprise ── */
+function handleMediaControl(
+  intent: 'media_pause' | 'media_stop' | 'media_next' | 'media_prev' | 'media_resume' | 'media_seek' | 'media_shuffle',
+  entities: Record<string, string>
+): VoiceActionResponse {
+  const labels: Record<string, string> = {
+    media_pause: 'Lecture en pause.',
+    media_stop: 'Lecture arrêtée. À votre demande !',
+    media_next: 'Titre suivant !',
+    media_prev: 'Retour au titre précédent.',
+    media_resume: 'Je reprends là où vous vous étiez arrêté.',
+    media_shuffle: 'Mode aléatoire activé !',
+    media_seek:
+      entities.direction === 'restart'
+        ? 'Retour au début du film.'
+        : entities.direction === 'back'
+          ? `Je recule de ${Math.round(Number(entities.seconds ?? 0) / 60)} minutes.`
+          : `J'avance de ${Math.round(Number(entities.seconds ?? 0) / 60)} minutes.`,
+  };
+  return {
+    message: labels[intent],
+    actionType: 'media_control',
+    data: {
+      action:
+        intent === 'media_pause' ? 'pause'
+        : intent === 'media_stop' ? 'stop'
+        : intent === 'media_next' ? 'next'
+        : intent === 'media_prev' ? 'prev'
+        : intent === 'media_resume' ? 'resume'
+        : intent === 'media_shuffle' ? 'shuffle'
+        : 'seek',
+      ...(intent === 'media_seek' ? { direction: entities.direction, seconds: entities.seconds } : {}),
+    },
+  };
+}
+
+/* ── Volume cible : "Maellis, volume 50%" ── */
+function handleMediaVolume(entities: Record<string, string>): VoiceActionResponse {
+  const level = Math.max(0, Math.min(100, parseInt(entities.level ?? '50', 10) || 50));
+  return {
+    message: `Volume réglé à ${level} pour cent.`,
+    actionType: 'media_control',
+    data: { action: 'volume', level },
+  };
+}
+
+/* ── Ambiance : "Maellis, ambiance pluie" ── */
+async function handleSoundscapePlay(
+  householdId: string,
+  soundscapeName: string
+): Promise<VoiceActionResponse> {
+  try {
+    const soundscapes = await prisma.soundscape.findMany({
+      where: { isActive: true, OR: [{ householdId }, { householdId: null }] },
+      select: { id: true, title: true, category: true, sourceType: true, url: true },
+      take: 20,
+    });
+    if (soundscapes.length === 0) {
+      return {
+        message: "Il n'y a pas encore d'ambiances sonores configurées.",
+        actionType: 'soundscape_error',
+      };
+    }
+    let match: (typeof soundscapes)[number] | undefined;
+    if (soundscapeName) {
+      const n = soundscapeName.toLowerCase();
+      match = soundscapes.find(
+        (s) => s.title.toLowerCase().includes(n) || s.category.toLowerCase().includes(n)
+      );
+    }
+    if (!match) match = soundscapes[0];
+    return {
+      message: `J'active l'ambiance ${match.title}. Installez-vous confortablement.`,
+      actionType: 'media_control',
+      data: { action: 'play_soundscape', soundscapeId: match.id, title: match.title, url: match.url, sourceType: match.sourceType },
+    };
+  } catch {
+    return {
+      message: "Je n'ai pas réussi à lancer l'ambiance, réessayez.",
+      actionType: 'soundscape_error',
+    };
+  }
+}
+
 function randomPick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
@@ -296,17 +610,13 @@ function getWeatherDescription(code: number): string {
    ═══════════════════════════════════════════════════════ */
 
 /**
- * Main voice action handler.
- * Takes householdId and spoken text, returns response for TTS.
+ * Cerveau vocal sans vérification de session — appelé par /api/voice/process
+ * (session vérifiée en amont) et /api/voice/command (foyer dérivé du zoneSlug).
  */
-export async function processVoiceCommand(
+export async function processVoiceCommandInternal(
   householdId: string,
   text: string,
 ): Promise<VoiceActionResponse> {
-  const auth = await getAuthUser();
-  if (householdId !== auth.householdId) {
-    return { message: 'Foyer invalide', actionType: 'auth_error' };
-  }
   // Strip wake word if present
   let processedText = text;
   for (const name of ASSISTANT_NAMES) {
@@ -370,6 +680,28 @@ export async function processVoiceCommand(
       return handleRecipeStep(householdId, 'next');
     case 'recipe_step_prev':
       return handleRecipeStep(householdId, 'prev');
+    case 'menu_today':
+      return handleMenuToday(householdId);
+    case 'family_status':
+      return handleFamilyStatus(householdId);
+    case 'family_where':
+      return handleFamilyWhere(householdId, command.entities.memberName || '');
+    case 'media_play':
+      return command.entities.recommend === 'film'
+        ? handleMovieRecommend(householdId)
+        : handleMediaPlay(householdId, command.entities);
+    case 'soundscape_play':
+      return handleSoundscapePlay(householdId, command.entities.soundscapeName || '');
+    case 'media_volume':
+      return handleMediaVolume(command.entities);
+    case 'media_pause':
+    case 'media_stop':
+    case 'media_next':
+    case 'media_prev':
+    case 'media_resume':
+    case 'media_seek':
+    case 'media_shuffle':
+      return handleMediaControl(command.intent, command.entities);
     case 'timer':
       return handleTimer(command.entities.seconds);
     case 'playlist_launch':
@@ -439,6 +771,97 @@ export async function processVoiceCommand(
       };
     default:
       return handleUnknownWithLearning(householdId, processedText);
+  }
+}
+
+/**
+ * Main voice action handler (session protégée).
+ * Takes householdId and spoken text, returns response for TTS.
+ */
+export async function processVoiceCommand(
+  householdId: string,
+  text: string,
+): Promise<VoiceActionResponse> {
+  const auth = await getAuthUser();
+  if (householdId !== auth.householdId) {
+    return { message: 'Foyer invalide', actionType: 'auth_error' };
+  }
+  return processVoiceCommandInternal(householdId, text);
+}
+
+/* ═══════════════════════════════════════════════════════
+   DISPATCH LLM — transforme une interprétation LLM
+   ({ intent, parameters, response }) en action réelle.
+   ═══════════════════════════════════════════════════════ */
+
+export interface LLMInterpretationPayload {
+  intent: string;
+  action?: string;
+  parameters?: Record<string, string | number>;
+  response: string;
+  engine: 'openrouter' | 'interne';
+}
+
+export async function processLLMCommandInternal(
+  householdId: string,
+  llm: LLMInterpretationPayload
+): Promise<VoiceActionResponse> {
+  const p = llm.parameters ?? {};
+  const str = (k: string) => (typeof p[k] === 'string' ? (p[k] as string) : p[k] !== undefined ? String(p[k]) : '');
+
+  switch (llm.intent) {
+    case 'play_music':
+      return handleMediaPlay(householdId, {
+        ...(str('genre') ? { genre: str('genre') } : {}),
+        ...(str('context') ? { context: str('context') } : {}),
+        ...(str('title') ? { title: str('title') } : {}),
+      });
+    case 'play_playlist':
+      return handlePlaylistLaunch(householdId, str('playlistName'));
+    case 'play_movie': {
+      const title = str('title');
+      if (title) {
+        return handleMediaPlay(householdId, { title });
+      }
+      return handleMovieRecommend(householdId);
+    }
+    case 'pause':
+      return handleMediaControl('media_pause', {});
+    case 'stop':
+      return handleMediaControl('media_stop', {});
+    case 'next':
+      return handleMediaControl('media_next', {});
+    case 'prev':
+      return handleMediaControl('media_prev', {});
+    case 'resume':
+      return handleMediaControl('media_resume', {});
+    case 'shuffle':
+      return handleMediaControl('media_shuffle', {});
+    case 'volume':
+      return handleMediaVolume({ level: str('level') || '50' });
+    case 'seek':
+      return handleMediaControl('media_seek', {
+        direction: str('direction') || 'forward',
+        seconds: str('seconds') || '600',
+      });
+    case 'soundscape':
+      return handleSoundscapePlay(householdId, str('name'));
+    case 'family_status':
+      return handleFamilyStatus(householdId);
+    case 'family_where':
+      return handleFamilyWhere(householdId, str('memberName'));
+    case 'menu_today':
+      return handleMenuToday(householdId);
+    case 'weather':
+      return handleWeather(householdId);
+    default:
+      // greeting, goodbye, help, news, quote, recipe, timer, unknown…
+      // → la phrase naturelle du LLM est déjà prête pour le TTS
+      return {
+        message: llm.response,
+        actionType: llm.intent === 'unknown' ? 'llm_clarify' : 'llm_response',
+        data: { engine: llm.engine, intent: llm.intent },
+      };
   }
 }
 

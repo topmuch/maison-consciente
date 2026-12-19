@@ -15,6 +15,7 @@ import { generateSuggestion } from "@/core/conscious-engine";
 import { scanSchema } from "@/core/validations/schemas";
 import type { InteractionContext } from "@/core/types";
 import { decryptSecret } from "@/lib/aes-crypto";
+import { getFamilyStatus, getMenuToday } from "@/lib/family-detection";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
@@ -31,24 +32,25 @@ interface ZoneScanConfig {
 /* ── Widgets par défaut selon le type de pièce (matrice 8 pièces) ── */
 function defaultWidgetsForZone(zoneName: string): string[] {
   const n = zoneName.toLowerCase();
+  // "family" = carte "Famille à la maison" — présente dans toutes les pièces
   // Chambre d'enfants : films/ambiance + minuteur brossage dents + messages
   if (n.includes("enfant") || n.includes("children") || n.includes("kid"))
-    return ["media", "ambiance", "timers", "messages", "weather", "sos"];
+    return ["family", "media", "ambiance", "timers", "messages", "weather", "sos"];
   if (n.includes("cuisine"))
-    return ["weather", "recipes", "postits", "timers", "courses", "vault", "sos"];
+    return ["family", "weather", "recipes", "menu", "postits", "timers", "courses", "vault", "sos"];
   if (n.includes("chambre") || n.includes("bedroom"))
-    return ["ambiance", "media", "wellness", "weather", "messages", "sos"];
+    return ["family", "ambiance", "media", "wellness", "weather", "messages", "sos"];
   if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
-    return ["weather", "messages", "courses", "vault", "ambiance", "media", "playlists", "wellness", "sos"];
+    return ["family", "weather", "messages", "courses", "vault", "ambiance", "media", "playlists", "wellness", "sos"];
   if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
-    return ["vault", "weather", "messages", "courses", "sos"];
+    return ["family", "vault", "weather", "messages", "courses", "sos"];
   if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
-    return ["weather", "ambiance", "wellness", "timers", "sos"];
+    return ["family", "weather", "ambiance", "wellness", "timers", "sos"];
   if (n.includes("bureau") || n.includes("office"))
-    return ["weather", "messages", "timers", "ambiance", "courses", "sos"];
+    return ["family", "weather", "messages", "timers", "ambiance", "courses", "sos"];
   if (n.includes("jardin") || n.includes("garage") || n.includes("terrasse") || n.includes("ext"))
-    return ["weather", "messages", "courses", "sos"];
-  return ["weather", "messages", "courses", "vault", "wellness", "sos"];
+    return ["family", "weather", "messages", "courses", "sos"];
+  return ["family", "weather", "messages", "courses", "vault", "wellness", "sos"];
 }
 
 export async function POST(request: NextRequest) {
@@ -315,6 +317,12 @@ export async function POST(request: NextRequest) {
         .catch(() => []);
     }
 
+    /* ── Famille à la maison : présence + menu du jour (widget "family") ── */
+    const [familyStatus, menuToday] = await Promise.all([
+      getFamilyStatus(householdId).catch(() => ({ members: [], presentCount: 0, absentCount: 0 })),
+      getMenuToday(householdId).catch(() => null),
+    ]);
+
     // Enregistrer l'interaction (userId nullable — scans anonymes autorisés)
     const interaction = await db.interaction.create({
       data: {
@@ -356,6 +364,9 @@ export async function POST(request: NextRequest) {
       soundscapes,
       emergencyContacts,
       playlists,
+      // Famille à la maison + menu du jour (détection QR)
+      familyStatus,
+      menuToday,
       // Membres de la famille (identification pour votes / playlists)
       familyMembers: await db.familyMember
         .findMany({

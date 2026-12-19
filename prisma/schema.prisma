@@ -98,6 +98,9 @@ model Household {
   /* ═══ DIVERTISSEMENT — PLAYLISTS & MÉDIAS ═══ */
   mediaAssets          MediaAsset[]
   playlists            Playlist[]
+  /* ═══ FAMILLE — DÉTECTION QR & MENU SEMAINE ═══ */
+  memberScans          MemberScan[]
+  weeklyMenus          WeeklyMenu[]
 }
 
 /* ═══ GUEST PROFILE — Mémoire Voyageurs (Hospitalité) ═══ */
@@ -175,6 +178,7 @@ model Zone {
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
   interactions Interaction[]
   messages    Message[]
+  memberScans MemberScan[]
 
   @@index([householdId])
 }
@@ -602,15 +606,57 @@ model FamilyMember {
   batteryLevel      Int?                              // Niveau de batterie du téléphone (%)
   expectedHomeBefore DateTime?                         // Heure prévue de retour à la maison
   autoDeleteDays    Int       @default(7)              // Jours de rétention des logs (RGPD)
+  /* ═══ DÉTECTION QR — Patterns & alertes ═══ */
+  typicalPatterns   String    @default("{}")            // JSON: { weekdays:{ returnHome:"19:45" }, weekends:{ returnHome:null }, frequentRooms:["salon"] }
+  alertThresholds   String    @default("{}")            // JSON: { lateReturnMin:120, noScanHours:3, noCheckInHours:24, childCheckInBy:"17:30" }
+  scanQrToken       String?   @unique                   // QR personnel (identification au scan)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   locationLogs      LocationLog[]
+  memberScans       MemberScan[]
   household         Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId, isActive])
   @@index([trackingToken])
   @@index([householdId, status])
   @@index([lastKnownAt(sort: Desc)])
+}
+
+/* ═══ MEMBER SCAN — Détection des membres par QR / sélection ═══ */
+model MemberScan {
+  id          String       @id @default(uuid())
+  householdId String
+  memberId    String
+  zoneId      String
+  source      String       @default("avatar")     // "avatar" | "qr_personnel"
+  message     String       @default("")           // Message contextuel affiché au scan
+  status      String       @default("home")       // Statut de présence déduit
+  createdAt   DateTime     @default(now())
+  member      FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  zone        Zone         @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  household   Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, createdAt(sort: Desc)])
+  @@index([memberId, createdAt(sort: Desc)])
+  @@index([zoneId, createdAt(sort: Desc)])
+}
+
+/* ═══ WEEKLY MENU — Menu de la semaine (midi + soir) ═══ */
+model WeeklyMenu {
+  id          String    @id @default(uuid())
+  householdId String
+  dayOfWeek   Int                                     // 0 = dimanche … 6 = samedi
+  mealType    String                                  // "lunch" | "dinner"
+  dishName    String
+  mealTime    String    @default("12:30")             // HH:mm
+  isReady     Boolean   @default(false)               // Plat prêt (annonce "prêt dans 30 min")
+  notes       String?                                 // Ex: "spécial Léa — smoothie fraise"
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, dayOfWeek, mealType])
+  @@index([householdId, dayOfWeek])
 }
 
 /* ═══ GEO FENCE — Zone géographique définie ═══ */

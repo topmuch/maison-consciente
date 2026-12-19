@@ -37,6 +37,12 @@ const PUBLIC_API_PATHS = [
   "/api/internal", // Internal API for mini-services (key management)
   "/api/demo",     // Demo voice & chat APIs (no auth required for demos)
   "/api/location", // Family geolocation tracking (trackingToken-based auth)
+  "/api/family/scan", // Détection famille au portail (zoneSlug + memberId/scanQrToken — anonyme comme /api/scan)
+  "/api/family/status", // "Qui est à la maison ?" — public via zoneSlug, sinon auth interne
+  "/api/alerts", // Alertes familiales — protégé par CRON_SECRET en interne
+  "/api/voice/command", // Orbe vocal du portail — foyer dérivé de la session OU du zoneSlug
+  "/api/voice/history", // Historique vocal du portail — foyer dérivé du zoneSlug
+  "/api/voice/feedback", // Correction vocale du portail — foyer dérivé du zoneSlug
   "/api/seed-admin", // Internal: auto-seed superadmin at container startup
 ];
 

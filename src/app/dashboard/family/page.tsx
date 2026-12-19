@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { FamilyDetectionPanel } from '@/components/dashboard/family-detection-panel';
 
 /* ═══════════════════════════════════════════════════════════
    MAISON CONSCIENTE — Family Geolocation Dashboard
@@ -880,6 +881,9 @@ export default function FamilyGeoPage() {
           </motion.div>
         </motion.div>
       )}
+
+      {/* ── Détection Famille par QR + Menu de la semaine (Task A-5) ── */}
+      <FamilyDetectionPanel />
     </div>
   );
 }

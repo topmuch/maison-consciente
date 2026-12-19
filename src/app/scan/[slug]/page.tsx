@@ -23,6 +23,7 @@ import {
   Home,
   RefreshCw,
 } from 'lucide-react';
+import { MaellisVoiceOverlay } from '@/components/voice/maellis-voice-overlay';
 import {
   MessagesCard,
   PostItsCard,
@@ -36,6 +37,8 @@ import {
   WellnessCard,
   TimerCard,
   PlaylistsCard,
+  FamilyPresenceCard,
+  MenuTodayCard,
   type FamilyMessage,
   type ShoppingListData,
   type PublicSecret,
@@ -46,6 +49,8 @@ import {
   type MediaData,
   type PlaylistData,
   type FamilyMemberData,
+  type FamilyStatusMember,
+  type MenuTodayData,
 } from '@/components/scan/family-widgets';
 
 /* ═══════════════════════════════════════════════════════════════
@@ -118,6 +123,12 @@ interface ScanResult {
   emergencyContacts: ContactData[];
   playlists: PlaylistData[];
   familyMembers: FamilyMemberData[];
+  familyStatus: {
+    members: FamilyStatusMember[];
+    presentCount: number;
+    absentCount: number;
+  };
+  menuToday: MenuTodayData | null;
   weather: WeatherData;
   context: { hour: number; weekday: string };
 }
@@ -275,6 +286,20 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
         );
       case 'timers':
         return <TimerCard key={key} accent={accent} delay={0.12 + i * 0.05} />;
+      case 'family':
+        return (
+          <FamilyPresenceCard
+            key="family"
+            accent={accent}
+            members={d.familyStatus?.members ?? []}
+            presentCount={d.familyStatus?.presentCount ?? 0}
+            absentCount={d.familyStatus?.absentCount ?? 0}
+            zoneSlug={zoneSlug}
+            delay={0.12 + i * 0.05}
+          />
+        );
+      case 'menu':
+        return <MenuTodayCard key="menu" accent={accent} menu={d.menuToday} delay={0.12 + i * 0.05} />;
       default:
         return null;
     }
@@ -469,6 +494,11 @@ export default function ScanPage({ params }: { params: Promise<{ slug: string }>
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Orbe vocal Maellis + overlay de commande vocale (scan réussi uniquement) */}
+      {state.status === 'success' && (
+        <MaellisVoiceOverlay zoneSlug={decodeURIComponent(slug)} accent={accent} />
+      )}
     </div>
   );
 }

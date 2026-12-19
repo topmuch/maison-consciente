@@ -7,7 +7,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/core/db';
-import { requireAuth } from '@/core/auth/guards';
+import { requireHousehold } from '@/core/auth/guards';
 import { extractYouTubeId, youtubeThumbnail } from '@/lib/youtube';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 /* ── GET : bibliothèque filtrable ── */
 export async function GET(request: NextRequest) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const { searchParams } = new URL(request.url);
     const q = searchParams.get('q')?.trim();
     const genre = searchParams.get('genre')?.trim();
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const year = searchParams.get('year')?.trim();
     const maxDurationMin = searchParams.get('maxDurationMin');
 
-    const where: Record<string, unknown> = { householdId: user.householdId };
+    const where: Record<string, unknown> = { householdId: householdId };
     if (q) where.title = { contains: q };
     if (genre && genre !== 'all') where.genre = { contains: genre };
     if (type && type !== 'all') where.type = type;
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     });
 
     const genres = await db.mediaAsset.findMany({
-      where: { householdId: user.householdId },
+      where: { householdId: householdId ?? '' },
       select: { genre: true },
       distinct: ['genre'],
     });
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
 /* ── POST : ajout d'un média YouTube à la bibliothèque ── */
 export async function POST(request: NextRequest) {
   try {
-    const { user } = await requireAuth();
+    const { householdId, user } = await requireHousehold();
     const body = await request.json();
 
     const url = String(body.url || '').trim();
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
 
     const media = await db.mediaAsset.create({
       data: {
-        householdId: user.householdId,
+        householdId: householdId,
         title: String(body.title).trim().slice(0, 200),
         type: ['movie', 'serie', 'youtube', 'music'].includes(body.type) ? body.type : 'youtube',
         source: 'youtube',
