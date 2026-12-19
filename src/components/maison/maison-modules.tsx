@@ -117,7 +117,7 @@ function HouseholdMenuCard() {
     <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0.18}>
       <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-4 flex items-center gap-2">
         <UtensilsCrossed className="w-4 h-4" />
-        Menu de la semaine (diffusé dans le QR Cuisine)
+        Menu du jour &amp; de la semaine (diffusé dans le QR Cuisine)
       </h2>
       <Card className="rounded-2xl border-border bg-card">
         <CardContent className="p-5">
@@ -419,10 +419,10 @@ export function MaisonModules() {
         </div>
         <div>
           <h1 className="text-2xl font-serif font-bold text-foreground">
-            Module maison
+            Menu du jour, WiFi &amp; maison
           </h1>
           <p className="text-sm text-muted-foreground">
-            WiFi, ville (météo exacte) et menu de la semaine — diffusés sur vos QR codes
+            Menu de la semaine, WiFi du foyer et ville (météo exacte) — diffusés sur vos QR codes
           </p>
         </div>
       </motion.div>

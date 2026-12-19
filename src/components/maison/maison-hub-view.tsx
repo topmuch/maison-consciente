@@ -655,7 +655,7 @@ export function MaisonHubView({ code }: { code: string }) {
                 <div className="hidden gap-5 md:flex min-[1400px]:gap-8">
                   {/* Rail des pièces = onglets avec images */}
                   <nav
-                    className="flex w-[96px] shrink-0 flex-col gap-3 min-[1400px]:w-[132px]"
+                    className="flex w-[112px] shrink-0 flex-col gap-3 min-[1400px]:w-[152px]"
                     aria-label="Pièces de la maison"
                   >
                     <p className="px-1 text-[10px] font-bold uppercase tracking-[0.22em] text-white/40 min-[1400px]:text-xs">
@@ -720,7 +720,11 @@ export function MaisonHubView({ code }: { code: string }) {
                                 </span>
                               )}
                             </div>
-                            <p className="truncate px-1.5 py-1.5 text-center text-[11px] font-semibold text-white min-[1400px]:text-[13.5px]">
+                            {/* Nom de la pièce TOUJOURS écrit en entier (2 lignes max) */}
+                            <p
+                              className="line-clamp-2 min-h-[2.8em] rounded-b-2xl bg-black/45 px-1.5 py-1.5 text-center text-[13px] font-semibold leading-tight text-white backdrop-blur-sm min-[1400px]:text-[16px]"
+                              style={{ textShadow: '0 1px 6px rgba(0,0,0,0.8)' }}
+                            >
                               {zone.name}
                             </p>
                           </Link>

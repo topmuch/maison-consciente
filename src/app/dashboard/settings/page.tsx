@@ -45,8 +45,8 @@ interface SettingsLink {
 const SETTINGS_LINKS: SettingsLink[] = [
   {
     href: '/dashboard?view=maison',
-    label: 'Module maison',
-    description: 'WiFi du foyer, ville (météo exacte) et menu de la semaine',
+    label: 'Menu du jour & WiFi (maison)',
+    description: 'Menu de la semaine, WiFi du foyer et ville (météo exacte) — diffusés sur vos QR',
     icon: <Wifi className="w-5 h-5" />,
     color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
   },

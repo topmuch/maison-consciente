@@ -455,7 +455,7 @@ function MaisonQrPanel() {
           <ul className="text-[11px] leading-relaxed text-[#94a3b8] space-y-1.5 list-disc pl-4">
             <li>Chaque scan ouvre le hub « Contrôle de la Maison » (toutes vos zones).</li>
             <li>Le hub s&apos;adapte automatiquement : mobile (liste), tablette (bento), TV (carrousel).</li>
-            <li>Le WiFi configuré dans le Module maison s&apos;affiche sur ce hub (mot de passe caché).</li>
+            <li>Le WiFi configuré dans « Menu du jour &amp; WiFi » (Modules de la maison) s&apos;affiche sur ce hub (mot de passe caché).</li>
           </ul>
         </Card>
       </div>

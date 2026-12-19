@@ -107,8 +107,10 @@ const NAV_MAIN: NavEntry[] = [
 ];
 
 const NAV_MODULES: NavEntry[] = [
+  // Menu du jour + WiFi + ville : en tête de liste et nommé avec les mots du
+  // foyer (l'entrée s'appelait « Module maison » — personne ne la reconnaissait)
+  { icon: Home, label: 'Menu du jour & WiFi', href: '/dashboard?view=maison', view: 'maison' },
   { icon: MapPin, label: 'Zones & QR', href: '/dashboard?view=zones', view: 'zones' },
-  { icon: Home, label: 'Module maison', href: '/dashboard?view=maison', view: 'maison' },
   { icon: Youtube, label: 'YouTube', href: '/dashboard?view=youtube', view: 'youtube' },
   { icon: Radio, label: 'Radio', href: '/dashboard?view=radio', view: 'radio' },
   { icon: Newspaper, label: 'Infos', href: '/dashboard?view=infos', view: 'infos' },
@@ -549,7 +551,7 @@ function SidebarNav({
 
       {/* ─── Modules de la maison ─── */}
       <NavSection
-        title="Modules"
+        title="Modules de la maison"
         items={NAV_MODULES}
         pathname={pathname}
         currentView={currentView}
