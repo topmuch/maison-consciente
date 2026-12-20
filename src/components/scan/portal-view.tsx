@@ -91,6 +91,7 @@ import { MaellisVoiceOverlay } from '@/components/voice/maellis-voice-overlay';
 import { AssistantNameProvider } from '@/lib/assistant-name-context';
 import { AppsGrid } from '@/components/scan/apps-grid';
 import type { AppShortcut } from '@/lib/apps-shortcuts';
+import { TimeBriefingBand } from '@/components/scan/time-briefing';
 import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
 import {
   RadioCard,
@@ -1125,6 +1126,29 @@ export function ScanPortalView({
                     </div>
                   )}
                 </div>
+
+                {/* ══════════ QR CAMÉLÉON — bandeau selon l'heure (salon) ══════════ */}
+                {tabsCfg.includes('depannage') && !isEntrance && (
+                  <TimeBriefingBand
+                    accent={accent}
+                    agenda={d.portal?.agenda ?? []}
+                    health={(d.health ?? []).map((h) => ({ id: h.id, text: h.text }))}
+                    missingItems={(d.shoppingList?.items ?? [])
+                      .filter((i) => !i.isChecked)
+                      .map((i) => i.productName)}
+                    tasks={(d.life?.tasks ?? []).map((t) => ({
+                      title: t.title,
+                      zoneName: t.zoneName,
+                      lastDoneAt: t.lastDoneAt,
+                      frequency: t.frequency,
+                    }))}
+                    menuDinner={d.menuToday?.dinner?.dishName ?? null}
+                    films={(d.youtube?.video ?? []).flatMap((c) => (c.items ?? []).map((i) => i.title))}
+                    radios={(d.radio ?? []).map((r) => r.name)}
+                    hasSoundscapes={(d.soundscapes?.length ?? 0) > 0}
+                    onNavigate={handleTabClick}
+                  />
+                )}
 
                 {/* ══════════ RAIL VERTICAL (gauche) + CONTENU ══════════ */}
                 <div className="flex items-start gap-3 min-[1400px]:gap-5">
