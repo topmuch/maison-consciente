@@ -7,6 +7,7 @@ import {
 } from '@/lib/voice-command-router';
 import { processVoiceCommandInternal, processLLMCommandInternal } from '@/actions/voice-actions';
 import { interpretWithLLM } from '@/lib/voice-llm';
+import { getFamilyStatus } from '@/lib/family-detection';
 import { getAuthUser, getOptionalAuthUser } from '@/lib/server-auth';
 
 /* ═══════════════════════════════════════════════════════
@@ -72,18 +73,21 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     const hour = now.getHours();
 
-    // ── Contexte maison pour le LLM (zones, heure, membres présents)
-    const [zones, members] = await Promise.all([
+    // ── Contexte maison pour le LLM (zones, heure, membres + présence réelle)
+    const [zones, familyStatus] = await Promise.all([
       prisma.zone.findMany({ where: { householdId }, select: { name: true } }),
-      prisma.familyMember.findMany({
-        where: { householdId, isActive: true },
-        select: { name: true, role: true },
-      }),
+      getFamilyStatus(householdId),
     ]);
     const context = {
       hour,
       rooms: zones.map((z) => z.name),
-      family: members.map((m) => `${m.name} (${m.role})`),
+      // Présence RÉELLE par membre — le LLM répond avec les vraies positions
+      family: familyStatus.members.map((m) => {
+        if (m.state === 'present') return `${m.name} (${m.role}) — à la maison : ${m.statusText}`;
+        if (m.state === 'en_route') return `${m.name} (${m.role}) — en route vers la maison`;
+        if (m.state === 'recent') return `${m.name} (${m.role}) — vu récemment (${m.statusText})`;
+        return `${m.name} (${m.role}) — absent`;
+      }),
     };
 
     // ── 1. Regex d'abord (rapide, gratuit, déterministe)

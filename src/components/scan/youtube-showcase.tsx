@@ -361,6 +361,16 @@ export function YouTubeShowcaseCard({
         )}
       </div>
 
+      {/* Ligne discrète : le foyer n'a encore aucune station radio.
+          Évite un onglet Radio silencieusement absent (le tableau de
+          bord permet d'en ajouter). */}
+      {!scope && radio && radio.length === 0 && (
+        <p className="-mt-2 mb-3 flex items-center gap-1.5 text-[11px] text-white/40">
+          <RadioIcon className="h-3 w-3 shrink-0" />
+          Ajoutez des stations de radio depuis le tableau de bord
+        </p>
+      )}
+
       {tab === 'radio' && radio && radio.length > 0 ? (
         /* ── Onglet RADIO : stations en direct du foyer ── */
         <RadioStationGrid stations={radio} accent={accent} />

@@ -2,7 +2,7 @@
    SCAN VOICE API — assistant vocal du QR (PUBLIC)
 
    POST /api/scan-voice  body: { slug, text }
-                          | { slug, audio: "data:audio/webm;base64,…" }
+                          | { slug, audio: "data:audio/webm;codecs=opus;base64,…" }
    Le slug du QR sert d'autorisation (impossible à deviner).
    Mode invité : intentions restreintes (météo, actualités, blague…).
 
@@ -22,11 +22,15 @@ export const dynamic = 'force-dynamic';
 const bodySchema = z.object({
   slug: z.string().trim().min(1),
   text: z.string().trim().min(1, 'Texte vocal manquant').max(500).optional(),
-  // Enregistrement micro en data URL (≤ ~60 s) pour l'ASR serveur
+  // Enregistrement micro en data URL (≤ ~60 s) pour l'ASR serveur —
+  // paramètres codecs optionnels (Chrome émet "audio/webm;codecs=opus")
   audio: z
     .string()
     .trim()
-    .regex(/^data:audio\/(webm|ogg|mp4|wav|mpeg);base64,[A-Za-z0-9+/=]+$/, 'Audio invalide')
+    .regex(
+      /^data:audio\/(webm|ogg|mp4|wav|mpeg|mp3|aac);(codecs=[A-Za-z0-9,.-]+;)?base64,[A-Za-z0-9+/=]+$/,
+      'Audio invalide',
+    )
     .max(900_000)
     .optional(),
 });

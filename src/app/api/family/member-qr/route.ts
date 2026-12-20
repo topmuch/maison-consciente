@@ -9,7 +9,9 @@ import { randomUUID } from "crypto";
 
    GET /api/family/member-qr?memberId=<id>
    → génère le token s'il n'existe pas + renvoie le SVG du QR
-     encodant "MQLS:<token>" (lu par le scanner du portail).
+     encodant l'URL publique ${origin}/m/<token> : scannée avec
+     l'appareil photo du téléphone, elle ouvre la page
+     d'identification (choix de la pièce → /api/family/scan).
 
    POST /api/family/member-qr { memberId }
    → régénère le token (QR perdu / compromis).
@@ -49,7 +51,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Token QR indisponible" }, { status: 500 });
     }
 
-    const svg = await QRCode.toString(token, {
+    const qrUrl = `${req.nextUrl.origin}/m/${token}`;
+    const svg = await QRCode.toString(qrUrl, {
       type: "svg",
       width: 512,
       margin: 2,
@@ -62,6 +65,7 @@ export async function GET(req: NextRequest) {
       memberId: member.id,
       memberName: member.name,
       token: member.scanQrToken,
+      qrUrl,
       svg,
     });
   } catch (err) {
@@ -92,7 +96,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Token QR indisponible" }, { status: 500 });
     }
 
-    const svg = await QRCode.toString(token, {
+    const qrUrl = `${req.nextUrl.origin}/m/${token}`;
+    const svg = await QRCode.toString(qrUrl, {
       type: "svg",
       width: 512,
       margin: 2,
@@ -105,6 +110,7 @@ export async function POST(req: NextRequest) {
       memberId: member.id,
       memberName: member.name,
       token: member.scanQrToken,
+      qrUrl,
       svg,
     });
   } catch (err) {

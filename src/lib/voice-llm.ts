@@ -36,13 +36,14 @@ Intents disponibles :
 - seek (parameters: { direction: "forward"|"back"|"restart", seconds: nombre })
 - soundscape (parameters: { name })  — ambiance sonore (pluie, forêt, mer)
 - family_status — qui est à la maison
-- family_where (parameters: { memberName }) — où est un membre
+- family_where (parameters: { memberName }) — où est un membre ; memberName = le nom du membre tel que prononcé (1-3 mots)
 - menu_today — qu'est-ce qu'on mange
 - weather, news, joke, quote, recipe (parameters: { query? }), timer (parameters: { seconds })
 - greeting, goodbye, help
 - unknown — si la commande ne concerne pas la maison
 
 Règles :
+- La liste des membres avec leur présence réelle est fournie dans le contexte maison (champ "family") — pour family_status et family_where, réponds avec les VRAIES positions de ce contexte, n'invente jamais.
 - Si la commande est ambigüe, demande une clarification courte dans "response" avec intent "unknown".
 - "response" doit être une phrase courte (1-2 phrases) prête à être lue à voix haute.
 - N'invente pas d'intent hors de la liste.`;

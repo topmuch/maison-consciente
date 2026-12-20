@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Cast, Check, Copy, Info, MonitorPlay, Smartphone, Tv2, X } from 'lucide-react';
+import { Cast, Check, Copy, Info, MonitorPlay, QrCode, Smartphone, Tv2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface TvVideo {
@@ -106,6 +106,7 @@ export function CastTvModal({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [castAvailable, setCastAvailable] = useState<boolean | null>(null);
   const [casting, setCasting] = useState(false);
+  const [tvQrSvg, setTvQrSvg] = useState<string | null>(null);
 
   const selected = useMemo(
     () => videos.find((v) => v.id === selectedId) ?? videos[0] ?? null,
@@ -119,6 +120,27 @@ export function CastTvModal({
     if (!open) return;
     void loadCastFramework().then((fw) => setCastAvailable(fw.available));
   }, [open]);
+
+  /* QR du Mode TV : scanné depuis le téléphone → ouvre /tv plein écran.
+     L'endpoint /api/qrcode/tv est public et prévu pour cette modale. */
+  useEffect(() => {
+    if (!open || !tvUrl) {
+      setTvQrSvg(null);
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/qrcode/tv?url=${encodeURIComponent(tvUrl)}`)
+      .then((r) => r.json())
+      .then((json: { success?: boolean; svg?: string }) => {
+        if (!cancelled && json.success && json.svg) setTvQrSvg(json.svg);
+      })
+      .catch(() => {
+        /* QR indisponible — la saisie manuelle de l'URL reste affichée */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, tvUrl]);
 
   const requestCastSession = async () => {
     setCasting(true);
@@ -211,37 +233,77 @@ export function CastTvModal({
               </div>
             )}
 
-            {/* Méthode 1 : TV Samsung — Mode TV (recommandé) */}
+            {/* Méthode 1 : TV Samsung — Mode TV (recommandé) — MODE D'EMPLOI */}
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
-              2. TV Samsung — navigateur Internet de la TV (recommandé)
+              2. TV — Mode d&apos;emploi pas à pas (recommandé)
             </p>
             <button
               onClick={() => {
                 if (tvUrl) window.open(tvUrl, '_blank');
               }}
               disabled={!tvUrl}
-              className="mb-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-white/[0.07] px-4 py-3 text-sm font-bold text-white disabled:opacity-40"
+              className="mb-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-white/[0.07] px-4 py-3 text-sm font-bold text-white disabled:opacity-40"
             >
               <MonitorPlay className="h-4 w-4" />
               Ouvrir le Mode TV plein écran
             </button>
             {tvUrl && (
-              <div className="mb-1 flex items-center gap-2 rounded-xl bg-black/40 p-2.5">
-                <code className="min-w-0 flex-1 truncate text-[11px] text-white/70">{tvUrl}</code>
-                <button
-                  onClick={() => void copyLink()}
-                  className="shrink-0 rounded-lg border border-white/10 p-2 text-white/70 hover:bg-white/[0.06]"
-                  aria-label="Copier le lien"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                </button>
+              <ol className="mb-3 space-y-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-[12px] leading-relaxed text-white/65">
+                <li className="flex gap-2">
+                  <span className="font-bold text-[var(--accent-primary)]">1.</span>
+                  <span>
+                    Sur la TV : appuie sur le bouton <strong className="text-white/85">Home</strong> puis
+                    ouvre l&apos;app <strong className="text-white/85">Internet</strong> (navigateur de la
+                    TV).
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="font-bold text-[var(--accent-primary)]">2.</span>
+                  <span>
+                    Tape l&apos;adresse affichée ci-dessous — ou plus simple :
+                    <strong className="text-white/85"> scanne le QR ci-contre</strong> avec l&apos;appareil
+                    photo du téléphone, puis appuie sur le lien.
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="font-bold text-[var(--accent-primary)]">3.</span>
+                  <span>
+                    La vidéo / playlist démarre en plein écran sur la TV — ton téléphone reste la
+                    télécommande pour changer de vidéo.
+                  </span>
+                </li>
+              </ol>
+            )}
+            {tvUrl && (
+              <div className="mb-3 flex items-stretch gap-2.5 rounded-xl bg-black/40 p-2.5">
+                {tvQrSvg && (
+                  <div
+                    className="flex w-20 shrink-0 items-center justify-center rounded-lg bg-white p-1 [&>svg]:h-full [&>svg]:w-full"
+                    role="img"
+                    aria-label="QR code du lien Mode TV"
+                    dangerouslySetInnerHTML={{ __html: tvQrSvg }}
+                  />
+                )}
+                <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+                  <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">
+                    <QrCode className="h-3 w-3" /> Scanne avec l&apos;appareil photo
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <code className="min-w-0 flex-1 truncate text-[11px] text-white/70">{tvUrl}</code>
+                    <button
+                      onClick={() => void copyLink()}
+                      className="shrink-0 rounded-lg border border-white/10 p-2 text-white/70 hover:bg-white/[0.06]"
+                      aria-label="Copier le lien"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
             <p className="text-[11px] leading-relaxed text-white/45">
-              Sur la TV : ouvrez l&apos;app <strong className="text-white/70">Internet</strong>, tapez
-              cette adresse (ou copiez-la depuis votre téléphone) — la vidéo démarre en plein écran.
-              Pour diffuser le son/image d&apos;un iPhone/iPad vers une Samsung récente, utilisez
-              AirPlay depuis l&apos;app YouTube.
+              Ce mode marche avec toutes les TV (Samsung, LG, Philips…). Pour une TV récente, tu peux
+              aussi utiliser AirPlay (iPhone) ou « Diffuser » (Android) depuis l&apos;app YouTube.
             </p>
 
             {/* Méthode 2 : Google Cast — bouton actif seulement si disponible */}

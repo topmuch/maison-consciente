@@ -57,6 +57,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMaellisVoice } from '@/hooks/useMaellisVoice';
+import { speak, speakOnReady } from '@/lib/maellis-voice';
 
 /* ── Types ── */
 
@@ -154,7 +155,8 @@ function timeAgo(iso: string): string {
 }
 
 /* ── Codes d'erreur STT fatals → bascule immédiate en enregistrement
-   serveur (MediaRecorder). Les autres erreurs tolèrent 2 occurrences. ── */
+   serveur (MediaRecorder). Les autres erreurs (silence « no-speech »
+   inclus) tolèrent 2 occurrences avant bascule. ── */
 const STT_FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'network', 'audio-capture']);
 
 /** Taille max du data URL audio avant envoi (garde-fou payload API). */
@@ -162,6 +164,10 @@ const MAX_AUDIO_DATA_URL_LENGTH = 700_000;
 
 /** Durée max d'un enregistrement serveur (identique au portail QR). */
 const MAX_RECORDING_SECONDS = 15;
+
+/* ── Annonce d'accueil : une seule fois par chargement de page (garde
+   module — évite le double appel au montage en React StrictMode) ── */
+let welcomeAnnounced = false;
 
 /* ── Warm-up permission micro : déclenche la demande navigateur et
    débloque les enregistrements ultérieurs (pattern ScanVoiceAssistant).
@@ -232,7 +238,6 @@ export function MaellisVoiceOverlay({
     isSpeaking,
     startListening,
     stopListening,
-    speak,
     stop,
     clearTranscript,
     clearError,
@@ -330,14 +335,22 @@ export function MaellisVoiceOverlay({
             detail: { ...data, action: 'play_playlist', playlistId: data.playlistId },
           })
         );
+        /* Le portail ouvre automatiquement la modale « Diffuser sur la TV »
+           avec le mode d'emploi pas à pas (QR + étapes). */
+        window.dispatchEvent(
+          new CustomEvent('maellis-tv-cast', {
+            detail: { playlistId: data.playlistId, playlistName: data.playlistName },
+          })
+        );
       }
 
-      /* Maellis parle la réponse (TTS) */
-      if (res.message && capabilities.ttsSupported) speak(res.message);
+      /* Maellis parle la réponse (TTS robuste de la lib partagée : voix
+         chargées, dédoublonnage, MUTE, watchdog — no-op sans synthèse) */
+      if (res.message) void speak(res.message);
 
       void loadHistory();
     },
-    [capabilities.ttsSupported, speak, loadHistory],
+    [speak, loadHistory],
   );
 
   /* Transcription finale STT → envoi automatique (hors cycle de rendu) */
@@ -382,12 +395,17 @@ export function MaellisVoiceOverlay({
       setLastSent('');
       clearTranscript();
       try {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
+        const rawUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onloadend = () => resolve(String(reader.result));
           reader.onerror = reject;
           reader.readAsDataURL(blob);
         });
+        /* Normalisation mime : Chrome émet "audio/webm;codecs=opus" — on
+           ne garde que le type de base (ceinture et bretelles : l'API
+           tolère aussi les paramètres codecs côté serveur) */
+        const cleanMime = (blob.type || 'audio/webm').split(';')[0];
+        const dataUrl = `data:${cleanMime};base64,${rawUrl.slice(rawUrl.indexOf(',') + 1)}`;
         /* Garde-fou taille du payload : on aborte sans envoyer */
         if (dataUrl.length > MAX_AUDIO_DATA_URL_LENGTH) {
           setSendError('Message trop long — réenregistrez une commande plus courte.');
@@ -483,14 +501,16 @@ export function MaellisVoiceOverlay({
     }
   }, [stopListening, stopFallbackRecording, cleanupRecorder]);
 
-  /* ── Échec STT (micro refusé, réseau, capture audio, échecs répétés) →
-     bascule automatique en enregistrement serveur pour la session ── */
+  /* ── Échec STT (micro refusé, réseau, capture audio, silence ou échecs
+     répétés) → bascule automatique en enregistrement serveur pour la
+     session ── */
   const handleSttError = useCallback(
     (code: string) => {
       if (!open || code === 'aborted') return;
       if (!STT_FATAL_ERRORS.has(code)) {
-        /* no-speech = simple silence ; les autres échecs tolèrent 1 essai */
-        if (code === 'no-speech') return;
+        /* « no-speech » inclus : le silence répété (≥ 2 fois) trahit un
+           STT défaillant et doit aussi compter vers la bascule
+           enregistreur, sinon l'écoute boucle sans jamais changer */
         sttFailCountRef.current += 1;
         if (sttFailCountRef.current < 2) return;
       }
@@ -690,6 +710,21 @@ export function MaellisVoiceOverlay({
     setRecorderSupported(
       typeof window !== 'undefined' && typeof window.MediaRecorder === 'function',
     );
+  }, []);
+
+  /* ── Annonce de bienvenue au montage : « Bonjour / Bonsoir ! » selon
+     l'heure, même logique que ScanVoiceIntegration (les portails QR
+     n'avaient aucune annonce vocale à l'arrivée). speakOnReady gère
+     déjà le MUTE et le rejeu au premier geste — pas de duplication. */
+  useEffect(() => {
+    if (welcomeAnnounced) return;
+    welcomeAnnounced = true;
+    const salut = new Date().getHours() >= 18 ? 'Bonsoir' : 'Bonjour';
+    speakOnReady(
+      `${salut} ! Je suis Maellis, votre assistant à la maison. Appuyez sur l'orbe ou écrivez-moi.`,
+    );
+    /* Pas de cleanup volontaire : speakOnReady se nettoie seul (60 s max,
+       tentatives bornées) — un cleanup StrictMode tuerait la relance. */
   }, []);
 
   /* ── Titres de la barre supérieure ── */

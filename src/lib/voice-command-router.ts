@@ -67,7 +67,10 @@ const COMMAND_PATTERNS: CommandPattern[] = [
       /\b(dernière|derniere) (position|activité) de\s+([a-zéèêàâîôûç]+)/i,
     ],
     extractEntities: (text) => {
-      const m = text.match(/\b(?:où est|ou est|où se trouve|dernière (?:position|activité) de)\s+([a-zéèêàâîôûç]+)/i);
+      // Noms multi-mots (« jean pierre ») et « ? » final tolérés
+      const m = text.match(
+        /\b(?:où est|ou est|où se trouve|dernière (?:position|activité) de)\s+([a-zéèêàâîôûç'’-]+(?:\s+[a-zéèêàâîôûç'’-]+)?)\s*\??/i,
+      );
       return m ? { memberName: m[1].trim() } : ({} as Record<string, string>);
     },
   },

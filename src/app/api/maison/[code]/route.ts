@@ -4,6 +4,7 @@ import { parseJson } from "@/core/db";
 import { fetchWeather } from "@/lib/conscious-engine";
 import { resolveCoords } from "@/lib/weather-geocode";
 import { decryptSecret } from "@/lib/aes-crypto";
+import { getFamilyStatus } from "@/lib/family-detection";
 
 /* ═══════════════════════════════════════════════════════
    MAISON PUBLIC API — Hub de navigation par zones
@@ -54,16 +55,6 @@ export async function GET(
             _count: { select: { interactions: true } },
           },
         },
-        familyMembers: {
-          where: { isActive: true },
-          orderBy: { createdAt: "asc" },
-          select: {
-            name: true,
-            avatarColor: true,
-            status: true,
-            role: true,
-          },
-        },
       },
     });
 
@@ -112,6 +103,15 @@ export async function GET(
         }
       : null;
 
+    /* ── Présence unifiée : mêmes statuts que le portail (getFamilyStatus,
+          scans réels) au lieu du champ statique FamilyMember.status ──
+          Répond « Qui est à la maison ? » avec state + statusText + photo. */
+    const presence = await getFamilyStatus(household.id).catch(() => ({
+      members: [],
+      presentCount: 0,
+      absentCount: 0,
+    }));
+
     return NextResponse.json({
       success: true,
       household: {
@@ -126,11 +126,16 @@ export async function GET(
             windSpeed: weather.windSpeed,
           }
         : null,
-      family: household.familyMembers.map((m) => ({
+      family: presence.members.map((m) => ({
+        id: m.id,
         name: m.name,
-        avatarColor: m.avatarColor,
-        status: m.status,
         role: m.role,
+        avatarColor: m.avatarColor,
+        avatarUrl: m.avatarUrl,
+        state: m.state,
+        statusText: m.statusText,
+        lastZoneName: m.lastZoneName,
+        minutesSinceLastScan: m.minutesSinceLastScan,
       })),
       wifi,
       zones: household.zones.map((z) => ({

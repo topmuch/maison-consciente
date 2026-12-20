@@ -499,8 +499,10 @@ function VoiceBubble({ accent, dataUrl }: { accent: string; dataUrl: string }) {
   );
 }
 
-/* ── Bouton enregistreur vocal (max 60 s) → /api/scan/actions ── */
-function VoiceRecordButton({
+/* ── Bouton enregistreur vocal (max 60 s) → /api/scan/actions ──
+   Exporté : réutilisé par l'onglet « Messagerie » du portail invité
+   (QR entrée) pour laisser un message vocal à la famille. */
+export function VoiceRecordButton({
   zoneSlug,
   pinned,
   accent,
@@ -509,7 +511,7 @@ function VoiceRecordButton({
   zoneSlug: string;
   pinned: boolean;
   accent: string;
-  onSent: (dataUrl: string) => void;
+  onSent?: (dataUrl: string) => void;
 }) {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -604,7 +606,7 @@ function VoiceRecordButton({
       });
       if (res.ok) {
         setDone(true);
-        onSent(dataUrl);
+        onSent?.(dataUrl);
         setTimeout(() => setDone(false), 2500);
       } else {
         setError('Envoi impossible — réessayez.');
@@ -2950,6 +2952,8 @@ export interface FamilyStatusMember {
   name: string;
   role: string;
   avatarColor: string;
+  /** Photo réelle du membre (/api/family-members/<id>/avatar) — repli : initiale. */
+  avatarUrl?: string;
   state: 'present' | 'recent' | 'absent' | 'en_route';
   statusText: string;
   minutesSinceLastScan: number | null;
@@ -3015,6 +3019,51 @@ function memberInitial(name: string): string {
   return trimmed.length > 0 ? trimmed.charAt(0).toUpperCase() : '?';
 }
 
+/* ── Avatar membre partagé : photo réelle (MediaItem « membre-avatar-<id> »,
+      servie par /api/family-members/<id>/avatar) avec repli sur l'initiale
+      colorée en cas d'absence de photo ou d'erreur de chargement.
+      Réutilisé par le hub maison (MemberAvatar est exporté). ── */
+export function MemberAvatar({
+  name,
+  avatarColor,
+  avatarUrl,
+  loading,
+  className = 'h-12 w-12 text-base',
+  style,
+}: {
+  name: string;
+  avatarColor: string;
+  avatarUrl?: string | null;
+  /** true → spinner (identification « C'est moi ! » en cours) */
+  loading?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const [failed, setFailed] = useState(false);
+  const showPhoto = !!avatarUrl && !failed && !loading;
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold text-[#07050f] ${className}`}
+      style={{ background: avatarColor, ...style }}
+    >
+      {showPhoto ? (
+        <img
+          src={avatarUrl as string}
+          alt={`Photo de ${name}`}
+          loading="lazy"
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : loading ? (
+        <Loader2 className="h-5 w-5 animate-spin" />
+      ) : (
+        memberInitial(name)
+      )}
+    </span>
+  );
+}
+
 /* ── Icône + teinte selon le type de message contextuel ── */
 const KIND_META: Record<
   MemberScanResultData['kind'],
@@ -3032,10 +3081,13 @@ const KIND_META: Record<
 export function MemberScanBanner({
   result,
   accent,
+  avatarUrl,
   onClose,
 }: {
   result: MemberScanResultData | null;
   accent: string;
+  /** Photo du membre identifié (URL publique) — repli : initiale. */
+  avatarUrl?: string | null;
   onClose?: () => void;
 }) {
   const meta = result ? KIND_META[result.kind] : null;
@@ -3062,18 +3114,17 @@ export function MemberScanBanner({
           }}
         >
           <div className="flex items-start gap-3">
-            {/* Avatar avec anneau de la couleur du membre */}
-            <span
-              aria-hidden="true"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-bold text-[#07050f]"
+            {/* Avatar avec anneau de la couleur du membre (photo réelle si disponible) */}
+            <MemberAvatar
+              name={result.member.name}
+              avatarColor={result.member.avatarColor}
+              avatarUrl={avatarUrl}
+              className="h-12 w-12 text-base"
               style={{
-                background: result.member.avatarColor,
                 border: `2px solid ${result.member.avatarColor}`,
                 boxShadow: `0 0 16px ${result.member.avatarColor}66`,
               }}
-            >
-              {memberInitial(result.member.name)}
-            </span>
+            />
             <div className="min-w-0 flex-1">
               <p
                 className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em]"
@@ -3149,8 +3200,10 @@ export function FamilyPresenceCard({
       });
       const json: unknown = await res.json();
       if (res.ok && isMemberScanResult(json)) {
-        if (onIdentified) onIdentified(json);
-        else setInternalResult(json);
+        // Bannière de confirmation locale + hook live (rafraîchissement
+        // présence côté portail via /api/family/status).
+        setInternalResult(json);
+        onIdentified?.(json);
         return;
       }
       setError(
@@ -3207,14 +3260,17 @@ export function FamilyPresenceCard({
         {absentCount} absent{absentCount > 1 ? 's' : ''}
       </p>
 
-      {/* Bandeau interne quand le parent ne passe pas onIdentified */}
-      {!onIdentified && (
-        <MemberScanBanner
-          result={internalResult}
-          accent={accent}
-          onClose={() => setInternalResult(null)}
-        />
-      )}
+      {/* Bandeau de confirmation « C'est moi ! » (toujours affiché après identification) */}
+      <MemberScanBanner
+        result={internalResult}
+        accent={accent}
+        avatarUrl={
+          internalResult
+            ? (members.find((m) => m.id === internalResult.member.id)?.avatarUrl ?? null)
+            : null
+        }
+        onClose={() => setInternalResult(null)}
+      />
 
       {members.length > 0 ? (
         <>
@@ -3239,21 +3295,17 @@ export function FamilyPresenceCard({
                     aria-label={`C'est moi ! M'identifier comme ${m.name} dans cette pièce`}
                     className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00e5d0]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#161020]"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="flex h-12 w-12 items-center justify-center rounded-full text-base font-bold text-[#07050f]"
+                    <MemberAvatar
+                      name={m.name}
+                      avatarColor={m.avatarColor}
+                      avatarUrl={m.avatarUrl}
+                      loading={busy}
+                      className="h-12 w-12 text-base"
                       style={{
-                        background: m.avatarColor,
                         border: `2px solid ${st.ring}`,
                         boxShadow: st.glow,
                       }}
-                    >
-                      {busy ? (
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                      ) : (
-                        memberInitial(m.name)
-                      )}
-                    </span>
+                    />
                   </button>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-white">{m.name}</p>

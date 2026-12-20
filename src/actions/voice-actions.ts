@@ -146,7 +146,7 @@ async function handlePlaylistLaunch(
     });
     const first = pl.items[0]?.media?.title;
     return {
-      message: `C'est parti pour ${pl.name} !${first ? ` On commence avec ${first}.` : ''} Scannez le QR du Salon pour l'afficher sur grand écran.`,
+      message: `C'est parti pour ${pl.name} !${first ? ` On commence avec ${first}.` : ''} Je vous affiche le mode d'emploi pour la TV : scannez le QR ou suivez les étapes à l'écran.`,
       actionType: 'playlist_launched',
       data: { playlistId: pl.id, name: pl.name },
     };
@@ -318,6 +318,31 @@ async function handleFamilyStatus(householdId: string): Promise<VoiceActionRespo
   }
 }
 
+/* ── Matching vocal des membres : la transcription STT varie (accents,
+   orthographe, surnoms) — on normalise et on tolère les inclusions. ── */
+
+/** Minuscules + sans accents + trim (« Marguerite » ≈ « marguerite »). */
+function normalizeName(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/* Surnoms de rôle prononcés (« maman », « papa », « mamy »…) → première
+   membre dont le rôle correspond (rôles DB : Parent | Child | Elderly |
+   Other, variantes françaises tolérées). */
+const ROLE_NICKNAMES: { alias: RegExp; role: RegExp }[] = [
+  { alias: /^(maman|mere|mom|mother)$/, role: /parent|m[èe]re|mom|maman/i },
+  { alias: /^(papa|pere|dad|father)$/, role: /parent|p[èe]re|dad|papa/i },
+  { alias: /^(enfant|fils|fille|kid|child)$/, role: /child|enfant|kid/i },
+  { alias: /^grand[\s-]?mere$/, role: /grand-?m[èe]re|elderly|a[ïi]eul/i },
+  { alias: /^(mamy|mamie|aieule)$/, role: /grand-?m[èe]re|elderly|a[ïi]eul/i },
+  { alias: /^grand[\s-]?pere$/, role: /grand-?p[èe]re|elderly|a[ïi]eul/i },
+  { alias: /^(papi|aieul)$/, role: /grand-?p[èe]re|elderly|a[ïi]eul/i },
+];
+
 /* ── Famille : "Maellis, où est Léa ?" ── */
 async function handleFamilyWhere(householdId: string, memberName: string): Promise<VoiceActionResponse> {
   if (!memberName) {
@@ -328,9 +353,22 @@ async function handleFamilyWhere(householdId: string, memberName: string): Promi
   }
   try {
     const { members } = await getFamilyStatus(householdId);
-    const found = members.find((m) =>
-      m.name.toLowerCase().startsWith(memberName.toLowerCase())
-    );
+    const q = normalizeName(memberName);
+    /* Inclusion dans les deux sens (« léa » ↔ « léa dupont », noms
+       multi-mots « jean pierre ») — plancher de 3 lettres pour éviter
+       les faux positifs sur les petits mots */
+    const matchesName = (name: string): boolean => {
+      const n = normalizeName(name);
+      return n === q || (q.length >= 3 && (n.includes(q) || q.includes(n)));
+    };
+    /* Ordre de matching : nom (insensible accents/casse) → surnom de
+       rôle (« maman », « mamy »…) → préfixe (comportement historique) */
+    const found =
+      members.find((m) => matchesName(m.name)) ??
+      members.find((m) =>
+        ROLE_NICKNAMES.some(({ alias, role }) => alias.test(q) && role.test(m.role)),
+      ) ??
+      members.find((m) => normalizeName(m.name).startsWith(q));
     if (!found) {
       const names = members.map((m) => m.name).join(', ');
       return {
@@ -493,7 +531,7 @@ async function handleMediaPlay(
 
     const first = match.items[0]?.media?.title;
     return {
-      message: `Je lance la playlist ${match.name} !${first ? ` On commence avec ${first}.` : ''} Scannez le QR du Salon pour l'afficher sur grand écran.`,
+      message: `Je lance la playlist ${match.name} !${first ? ` On commence avec ${first}.` : ''} Je vous affiche le mode d'emploi pour la TV : scannez le QR ou suivez les étapes à l'écran.`,
       actionType: 'media_control',
       data: { action: 'play_playlist', playlistId: match.id, playlistName: match.name },
     };

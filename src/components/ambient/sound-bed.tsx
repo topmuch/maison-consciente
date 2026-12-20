@@ -15,15 +15,16 @@
    • DUCKING : baisse automatiquement quand la voix de Maellis
      annonce (événement maellis-voice-start) et remonte après ;
    • bouton discret pour coupler/réactiver (mémorisé) ;
-   • volume très faible (0.05) pour ne jamais gêner.
+   • volume discret mais audible (0.18) pour rester présent sans gêner.
    ═══════════════════════════════════════════════════════════════ */
 
 import { useEffect, useRef, useState } from 'react';
 import { Music, Music2 } from 'lucide-react';
 
 const STORE_KEY = 'maellis-music-on';
-const BASE_GAIN = 0.05;
-const DUCK_GAIN = 0.012;
+// Volume de croisière relevé à la demande du foyer (0.05 était inaudible)
+const BASE_GAIN = 0.18;
+const DUCK_GAIN = 0.045;
 
 export function SoundBed() {
   const [enabled, setEnabled] = useState(true);

@@ -36,10 +36,19 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Résolution du membre : QR personnel (prioritaire) ou sélection avatar
+    // Le QR encode désormais l'URL /m/<token> — on tolère plusieurs formats :
+    // token brut « MQLS-<uuid> », forme historique « MQLS:<token> », ou UUID seul.
     let resolvedMemberId = memberId ?? null;
     if (scanQrToken) {
-      const token = scanQrToken.replace(/^MQLS:/i, "").trim();
-      const member = await prisma.familyMember.findUnique({ where: { scanQrToken: token } });
+      const raw = scanQrToken.trim();
+      const candidates = Array.from(
+        new Set([raw, raw.replace(/^MQLS:/i, ""), raw.replace(/^MQLS[:-]/i, "")])
+      );
+      let member: Awaited<ReturnType<typeof prisma.familyMember.findUnique>> = null;
+      for (const candidate of candidates) {
+        member = await prisma.familyMember.findUnique({ where: { scanQrToken: candidate } });
+        if (member) break;
+      }
       if (!member || member.householdId !== zone.householdId || !member.isActive) {
         return NextResponse.json(
           { success: false, error: "QR personnel non reconnu pour cette maison" },

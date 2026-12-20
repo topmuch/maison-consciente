@@ -17,14 +17,15 @@ import { generateSuggestion } from "@/core/conscious-engine";
 import { scanSchema } from "@/core/validations/schemas";
 import type { InteractionContext } from "@/core/types";
 import { decryptSecret } from "@/lib/aes-crypto";
-import { getFamilyStatus, getMenuToday } from "@/lib/family-detection";
+import { getFamilyStatus, getMenuToday, getMemberAvatarUrls } from "@/lib/family-detection";
 import { resolveCoords } from "@/lib/weather-geocode";
 import { getCachedHeadlines, DEFAULT_NEWS_SOURCES } from "@/lib/news-service";
 import { youTubeThumb } from "@/lib/youtube-utils";
 import { getDailyHoroscope } from "@/lib/horoscope";
 import { getEphemerides, type EphemerisEvent } from "@/lib/ephemerides";
 import { pantryStatus } from "@/lib/pantry-utils";
-import { findEntranceZoneIds } from "@/lib/scan-entry";
+import { findEntranceZoneIds, ENTRY_ZONE_REGEX } from "@/lib/scan-entry";
+import { DEFAULT_SENEGAL_STATIONS } from "@/lib/radio-defaults";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
@@ -107,7 +108,9 @@ function defaultWidgetsForZone(zoneName: string): string[] {
   if (n.includes("salon") || n.includes("séjour") || n.includes("sejour") || n.includes("living"))
     return ["family", "weather", "news", "messages", "courses", "vault", "ambiance", "media", "medialib", "playlists", "wellness", "sos"];
   if (n.includes("entr") || n.includes("hall") || n.includes("couloir"))
-    return ["family", "vault", "weather", "news", "messages", "courses", "sos"];
+    // Portail invité : WiFi + message vocal + infos + SOS — JAMAIS de
+    // données famille privées (mur, coffre-fort complet, courses).
+    return ["weather", "news", "wifi", "messages", "sos"];
   if (n.includes("bain") || n.includes("bathroom") || n.includes("wc"))
     return ["family", "weather", "ambiance", "wellness", "timers", "sos"];
   if (n.includes("bureau") || n.includes("office"))
@@ -187,6 +190,34 @@ export async function POST(request: NextRequest) {
     }
 
     const householdId = zone.householdId;
+
+    /* ── Zone « entrée » : portail INVITÉ ──
+       Le scan d'une entrée/hall est par définition un scan invité :
+       on filtrera le payload en sortie (pas de mur familial, pas de
+       statuts privés, pas de secrets hors WiFi, pas de courses). */
+    const isEntranceZone = ENTRY_ZONE_REGEX.test(zone.name);
+
+    /* ── Radio : seed automatique idempotent ──
+       Un foyer sans aucune station reçoit les flux Sénégal prévérifiés
+       (RFM, Sud FM, Zik FM…) pour que l'onglet Radio ne soit jamais vide.
+       Jamais bloquant pour la réponse du scan. */
+    try {
+      const radioCount = await db.radioStation.count({ where: { householdId } });
+      if (radioCount === 0) {
+        await db.radioStation.createMany({
+          data: DEFAULT_SENEGAL_STATIONS.map((s, i) => ({
+            householdId,
+            name: s.name,
+            streamUrl: s.streamUrl,
+            genre: s.genre,
+            isActive: true,
+            sortOrder: i,
+          })),
+        });
+      }
+    } catch (seedErr) {
+      console.error("[SCAN] Seed radio automatique :", seedErr);
+    }
 
     /* ── Config par zone (widgets, infos, YouTube) ── */
     const zoneConfig = parseJson<ZoneScanConfig>(zone.config, {});
@@ -663,9 +694,10 @@ export async function POST(request: NextRequest) {
     }
 
     /* ── Famille à la maison : présence + menu du jour (widget "family") ── */
-    const [familyStatus, menuToday] = await Promise.all([
+    const [familyStatus, menuToday, avatarUrls] = await Promise.all([
       getFamilyStatus(householdId).catch(() => ({ members: [], presentCount: 0, absentCount: 0 })),
       getMenuToday(householdId).catch(() => null),
+      getMemberAvatarUrls(householdId),
     ]);
 
     // ── Module YouTube (façon Netflix) : contenus de cette zone ──
@@ -694,7 +726,8 @@ export async function POST(request: NextRequest) {
     }
     // Post-its de la pièce (texte + MESSAGE VOCAL) : disponibles dans
     // toutes les pièces — c'est le support de l'enregistreur du portail
-    if (!finalWidgets.includes("postits")) {
+    // (hors entrée : le portail invité n'expose pas les post-its famille)
+    if (!isEntranceZone && !finalWidgets.includes("postits")) {
       finalWidgets.push("postits");
     }
 
@@ -837,6 +870,15 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    /* ── Défense serveur « portail invité » (zone entrée) ──
+       Même si un ancien réglage du dashboard réinjecte des widgets
+       famille, le payload ne doit JAMAIS exposer les données privées
+       aux invités : secrets hors WiFi, mur familial, post-its,
+       statuts de présence, courses, playlists. */
+    const guestSafeSecrets = isEntranceZone
+      ? publicSecrets.filter((s) => s.type === "wifi")
+      : publicSecrets;
+
     return NextResponse.json({
       success: true,
       interaction: {
@@ -851,6 +893,8 @@ export async function POST(request: NextRequest) {
         householdName: zone.household.name,
         interactionCount: zone._count.interactions,
       },
+      // Portail invité (entrée) : true → onglets restreints côté client
+      isEntrance: isEntranceZone,
       // Config par zone
       displayInfo,
       widgets: finalWidgets,
@@ -871,29 +915,38 @@ export async function POST(request: NextRequest) {
       suggestion: contextSuggestion,
       // Suggestion complète avec greeting + recipe + soundscape
       fullSuggestion,
-      // ── Contenu famille ──
-      familyMessages,
-      zonePostIts,
-      shoppingList: activeList,
-      publicSecrets,
+      // ── Contenu famille (filtré sur l'entrée : portail invité) ──
+      familyMessages: isEntranceZone ? [] : familyMessages,
+      zonePostIts: isEntranceZone ? [] : zonePostIts,
+      shoppingList: isEntranceZone ? null : activeList,
+      publicSecrets: guestSafeSecrets,
       recipes,
       // Menu de la semaine (module maison → QR Cuisine)
       menu,
       soundscapes,
       emergencyContacts,
-      playlists,
-      // Famille à la maison + menu du jour (détection QR)
-      familyStatus,
+      playlists: isEntranceZone ? [] : playlists,
+      // Famille à la maison + menu du jour (détection QR) — masqués aux invités
+      familyStatus: isEntranceZone
+        ? { members: [], presentCount: 0, absentCount: 0 }
+        : familyStatus,
       menuToday,
       // Membres de la famille (identification pour votes / playlists)
-      familyMembers: await db.familyMember
-        .findMany({
-          where: { householdId, isActive: true },
-          orderBy: { createdAt: "asc" },
-          take: 10,
-          select: { id: true, name: true, role: true, avatarColor: true },
-        })
-        .catch(() => []),
+      familyMembers: (
+        await db.familyMember
+          .findMany({
+            where: { householdId, isActive: true },
+            orderBy: { createdAt: "asc" },
+            take: 10,
+            select: { id: true, name: true, role: true, avatarColor: true },
+          })
+          .catch(() => [])
+      ).map((m) => ({
+        ...m,
+        // Photo réelle du membre — URL publique /api/media?id= versionnée si la
+        // photo existe ; null sinon (initiale en repli, pas de requête condamnée)
+        avatarUrl: avatarUrls.get(m.id) ?? null,
+      })),
       // Flux RSS du foyer (widget News)
       news,
       // Bibliothèque multimédia (widget Medialib) — URL inline PUBLIC pour le cast TV
@@ -916,8 +969,8 @@ export async function POST(request: NextRequest) {
       entryUnread: entryUnreadCount ?? 0,
       // Météo temps réel
       weather,
-      // Famille à la maison (statuts de présence réels)
-      family: familyPresence ?? [],
+      // Famille à la maison (statuts de présence réels) — masqués aux invités
+      family: isEntranceZone ? [] : (familyPresence ?? []),
       // Code maître du foyer (retour au hub « Contrôle de la Maison »)
       householdMaisonCode: zone.household.maisonCode,
       // Contexte de l'interaction

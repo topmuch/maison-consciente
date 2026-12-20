@@ -37,6 +37,8 @@ export interface FamilyStatusMember {
   name: string;
   role: string;
   avatarColor: string;
+  /** Photo réelle du membre (MediaItem « membre-avatar-<id> ») — null = initiale en repli. */
+  avatarUrl: string | null;
   state: PresenceState;
   statusText: string;
   minutesSinceLastScan: number | null;
@@ -49,6 +51,46 @@ export interface MenuSlot {
   mealTime: string;
   isReady: boolean;
   notes: string | null;
+}
+
+/* ── Photos des membres sur les QR (FIX 8) ──
+   La photo d'un membre est stockée dans MediaItem sous le nom réservé
+   « membre-avatar-<memberId> ». L'endpoint /api/family-members/<id>/avatar
+   la sert MAIS il est bloqué par le middleware pour les sessions
+   anonymes (portails QR) — on préfère donc l'URL publique
+   /api/media?id=<mediaItemId> (GET inline public, même contenu)
+   dès que la photo existe ; sinon on garde l'endpoint membre
+   (utile en session connectée) et l'UI replie sur l'initiale. */
+export const MEMBER_AVATAR_PREFIX = 'membre-avatar-';
+
+/**
+ * memberId → URL d'avatar (photo publique si disponible).
+ * Une seule requête pour tout le foyer — réutilisée par /api/scan.
+ */
+export async function getMemberAvatarUrls(
+  householdId: string,
+): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+  try {
+    const items = await prisma.mediaItem.findMany({
+      where: { householdId, name: { startsWith: MEMBER_AVATAR_PREFIX } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, name: true, createdAt: true },
+    });
+    for (const item of items) {
+      const memberId = item.name.slice(MEMBER_AVATAR_PREFIX.length);
+      // Premier hit = plus récent (orderBy desc) — on écrase jamais
+      if (memberId && !urls.has(memberId)) {
+        // ?v=<createdAt> : casse le cache HTTP (immutable 24 h de /api/media)
+        // sinon un avatar modifié reste l'ancienne image côté navigateur.
+        // (l'upload delete+create → le createdAt du MediaItem change à chaque photo)
+        urls.set(memberId, `/api/media?id=${item.id}&v=${item.createdAt.getTime()}`);
+      }
+    }
+  } catch {
+    // pas de photos — repli : initiale côté UI
+  }
+  return urls;
 }
 
 export interface MenuToday {
@@ -379,6 +421,7 @@ export async function getFamilyStatus(householdId: string, now: Date = new Date(
   });
 
   const geoFences = await prisma.geoFence.findMany({ where: { householdId } });
+  const avatarUrls = await getMemberAvatarUrls(householdId);
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
 
@@ -430,6 +473,7 @@ export async function getFamilyStatus(householdId: string, now: Date = new Date(
       name: m.name,
       role: m.role,
       avatarColor: m.avatarColor || '#d4a853',
+      avatarUrl: avatarUrls.get(m.id) ?? null,
       state,
       statusText,
       minutesSinceLastScan: minutes,

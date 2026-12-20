@@ -213,12 +213,17 @@ export function ScanVoiceAssistant({
     setSending(true);
     setReply(null);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
+      const rawUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onloadend = () => resolve(String(reader.result));
         reader.onerror = reject;
         reader.readAsDataURL(blob);
       });
+      /* Normalisation mime : Chrome émet "audio/webm;codecs=opus" — on
+         ne garde que le type de base (l'API tolère aussi les codecs
+         côté serveur, ceinture et bretelles) */
+      const cleanMime = (blob.type || 'audio/webm').split(';')[0];
+      const dataUrl = `data:${cleanMime};base64,${rawUrl.slice(rawUrl.indexOf(',') + 1)}`;
       const res = await fetch('/api/scan-voice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

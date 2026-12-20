@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { ScanVoiceAssistant } from '@/components/voice/scan-voice-assistant';
 import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
-import { WifiCard, type WifiSecret } from '@/components/scan/family-widgets';
+import { WifiCard, MemberAvatar, type WifiSecret } from '@/components/scan/family-widgets';
 import { SoundBed } from '@/components/ambient/sound-bed';
 
 /* ═══════════════════════════════════════════════════════════════
@@ -137,15 +137,18 @@ function roomOrderRank(name: string): number {
   return 9;
 }
 
-/* ── Statuts de présence réels (FamilyMember.status) ── */
-const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  home: { label: 'À la maison', color: '#34d399' },
-  work: { label: 'Au travail', color: '#fbbf24' },
-  school: { label: "À l'école", color: '#38bdf8' },
-  en_route: { label: 'En route', color: '#22e3c0' },
-  away: { label: 'Dehors', color: '#a78bfa' },
-  offline: { label: 'Hors ligne', color: '#64748b' },
+/* ── Présence unifiée : couleur du point par état de scan réel
+      (même source que FamilyPresenceCard du portail) ── */
+const STATE_COLORS: Record<string, string> = {
+  present: '#34d399',   // vert — scan < 2 h
+  en_route: '#22e3c0',  // teal — GPS en route
+  recent: '#fbbf24',    // ambre — vu il y a 2-4 h
+  absent: '#64748b',    // gris — absent
 };
+
+function stateColor(state: string): string {
+  return STATE_COLORS[state] || STATE_COLORS.absent;
+}
 
 interface MaisonZone {
   id: string;
@@ -166,9 +169,14 @@ interface HubWeather {
 }
 
 interface HubFamilyMember {
+  id: string;
   name: string;
   avatarColor: string;
-  status: string;
+  avatarUrl?: string;
+  /** État de présence réel (scans) : présent · en_route · récent · absent */
+  state: 'present' | 'recent' | 'absent' | 'en_route';
+  /** Texte lisible (« Salon », « Vu il y a 2 h 30 », « En route »…) */
+  statusText: string;
   role: string;
 }
 
@@ -284,7 +292,11 @@ export function MaisonHubView({ code }: { code: string }) {
   const weather = state.status === 'success' ? state.weather : null;
   const family = state.status === 'success' ? state.family : [];
   const wifi = state.status === 'success' ? state.wifi : null;
-  const homeCount = family.filter((f) => f.status === 'home' || f.status === 'en_route').length;
+  // Présence unifiée : comptage par état de scan réel (pas de « hors ligne »
+  // ET « en ligne » mélangés — même logique que le portail)
+  const homeCount = family.filter(
+    (f) => f.state === 'present' || f.state === 'en_route',
+  ).length;
 
   /* ── Onglets zones triés (Entrée → Salon → Chambre → Cuisine → Bain…) ── */
   const sortedZones = useMemo(
@@ -508,7 +520,7 @@ export function MaisonHubView({ code }: { code: string }) {
                 {/* WiFi de la maison — mot de passe révélé au clic, copiable */}
                 {wifi && <WifiCard accent={TEAL} wifi={wifi} delay={0.08} />}
 
-                {/* Carte « Famille à la maison » (statuts de présence réels) */}
+                {/* Carte « Famille maintenant » (présence unifiée — scans réels) */}
                 {family.length > 0 && (
                   <motion.div
                     initial={{ opacity: 0, y: 12 }}
@@ -519,7 +531,7 @@ export function MaisonHubView({ code }: { code: string }) {
                     <div className="mb-4 flex items-center gap-2">
                       <Users className="h-6 w-6" style={{ color: TEAL }} />
                       <p className="text-[16px] font-semibold text-white/85">
-                        Famille à la maison
+                        Famille maintenant
                       </p>
                       {homeCount > 0 && (
                         <span
@@ -532,29 +544,31 @@ export function MaisonHubView({ code }: { code: string }) {
                     </div>
                     <div className="flex flex-wrap gap-5">
                       {family.map((m) => {
-                        const st = STATUS_LABELS[m.status] || STATUS_LABELS.offline;
+                        const dot = stateColor(m.state);
                         return (
-                          <div key={m.name} className="flex flex-col items-center gap-1">
+                          <div key={m.id} className="flex flex-col items-center gap-1">
                             <div className="relative">
-                              <div
-                                className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-bold text-white"
+                              {/* Photo réelle du membre (repli : initiale colorée) */}
+                              <MemberAvatar
+                                name={m.name}
+                                avatarColor={m.avatarColor}
+                                avatarUrl={m.avatarUrl}
+                                className="h-14 w-14 text-lg"
                                 style={{
                                   background: `linear-gradient(140deg, ${m.avatarColor}, ${m.avatarColor}88)`,
                                   boxShadow: `0 0 14px ${m.avatarColor}55`,
                                 }}
-                              >
-                                {m.name.trim().charAt(0).toUpperCase() || '?'}
-                              </div>
+                              />
                               <span
                                 className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full border-2"
-                                style={{ background: st.color, borderColor: '#0a0712' }}
+                                style={{ background: dot, borderColor: '#0a0712' }}
                               />
                             </div>
                             <p className="mt-0.5 max-w-[86px] truncate text-[14px] font-medium text-white/90">
                               {m.name}
                             </p>
-                            <p className="text-[12px]" style={{ color: st.color }}>
-                              {st.label}
+                            <p className="text-[12px]" style={{ color: dot }}>
+                              {m.statusText}
                             </p>
                           </div>
                         );
@@ -779,7 +793,7 @@ export function MaisonHubView({ code }: { code: string }) {
                       {/* WiFi de la maison — mot de passe révélé au clic */}
                       <div>{wifi && <WifiCard accent={TEAL} wifi={wifi} delay={0.14} />}</div>
 
-                      {/* Famille à la maison (statuts de présence réels) */}
+                      {/* Famille maintenant (présence unifiée — scans réels) */}
                       {family.length > 0 && (
                         <motion.div
                           initial={{ opacity: 0, y: 12 }}
@@ -790,7 +804,7 @@ export function MaisonHubView({ code }: { code: string }) {
                           <div className="mb-4 flex items-center gap-2">
                             <Users className="h-6 w-6" style={{ color: TEAL }} />
                             <p className="text-[16px] font-semibold text-white/85">
-                              Famille à la maison
+                              Famille maintenant
                             </p>
                             {homeCount > 0 && (
                               <span
@@ -803,29 +817,31 @@ export function MaisonHubView({ code }: { code: string }) {
                           </div>
                           <div className="flex flex-wrap gap-5">
                             {family.map((m) => {
-                              const st = STATUS_LABELS[m.status] || STATUS_LABELS.offline;
+                              const dot = stateColor(m.state);
                               return (
-                                <div key={m.name} className="flex flex-col items-center gap-1">
+                                <div key={m.id} className="flex flex-col items-center gap-1">
                                   <div className="relative">
-                                    <div
-                                      className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-bold text-white"
+                                    {/* Photo réelle du membre (repli : initiale colorée) */}
+                                    <MemberAvatar
+                                      name={m.name}
+                                      avatarColor={m.avatarColor}
+                                      avatarUrl={m.avatarUrl}
+                                      className="h-14 w-14 text-lg"
                                       style={{
                                         background: `linear-gradient(140deg, ${m.avatarColor}, ${m.avatarColor}88)`,
                                         boxShadow: `0 0 14px ${m.avatarColor}55`,
                                       }}
-                                    >
-                                      {m.name.trim().charAt(0).toUpperCase() || '?'}
-                                    </div>
+                                    />
                                     <span
                                       className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full border-2"
-                                      style={{ background: st.color, borderColor: '#0a0712' }}
+                                      style={{ background: dot, borderColor: '#0a0712' }}
                                     />
                                   </div>
                                   <p className="mt-0.5 max-w-[86px] truncate text-[14px] font-medium text-white/90">
                                     {m.name}
                                   </p>
-                                  <p className="text-[12px]" style={{ color: st.color }}>
-                                    {st.label}
+                                  <p className="text-[12px]" style={{ color: dot }}>
+                                    {m.statusText}
                                   </p>
                                 </div>
                               );

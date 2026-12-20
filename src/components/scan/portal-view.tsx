@@ -39,6 +39,8 @@ import {
   Play,
   X,
   MessagesSquare,
+  Wifi,
+  MessageSquareHeart,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -61,6 +63,7 @@ import {
   FamilyPresenceCard,
   MenuTodayCard,
   PortalMessagesCard,
+  VoiceRecordButton,
   type HouseholdMenu,
   type FamilyMessage,
   type ShoppingListData,
@@ -109,10 +112,11 @@ import { SoundBed } from '@/components/ambient/sound-bed';
    recettes, ambiances, actualités, photos de la famille, SOS.
 
    ONGLETS PAR ZONE (chaque pièce ne montre que ce qui a du sens) :
-   • Salon / défaut  → Accueil · Divert. · Infos · Agenda · Courses · Famille · Photos
-   • Cuisine         → Accueil · RECETTES · Infos · Agenda · Courses · Famille
+   • Salon / défaut  → Accueil · Divert. · Infos · Agenda · Courses · Famille · Photos · Messages
+   • Cuisine         → Accueil · RECETTES · Divert. · Infos · Agenda · Courses · Famille
    • Chambre         → Accueil · Divert. · Infos · Agenda · Famille · Photos
-   • Entrée/hall     → Accueil · Infos · Agenda · Famille (WiFi + message vocal, PAS de courses)
+   • Entrée/hall     → Accueil · Infos · WiFi · Message (portail INVITÉ —
+     aucune donnée famille privée, filtrage serveur /api/scan)
    • Bain / WC       → Accueil · Infos · Famille
    • Bureau          → Accueil · Divert. · Infos · Agenda · Famille
    • Extérieur       → Accueil · Infos · Agenda · Famille
@@ -162,7 +166,18 @@ function roomPhoto(name: string): string | null {
 }
 
 /* ── Onglets disponibles selon le type de pièce ── */
-type TabKey = 'accueil' | 'divert' | 'recettes' | 'infos' | 'agenda' | 'shop' | 'famille' | 'photos' | 'messages';
+type TabKey =
+  | 'accueil'
+  | 'divert'
+  | 'recettes'
+  | 'infos'
+  | 'agenda'
+  | 'shop'
+  | 'famille'
+  | 'photos'
+  | 'messages'
+  | 'wifi'
+  | 'messagerie';
 
 const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   accueil: { label: 'Accueil', icon: Home },
@@ -174,6 +189,8 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   famille: { label: 'Famille', icon: UsersRound },
   photos: { label: 'Photos', icon: Images },
   messages: { label: 'Messages', icon: MessagesSquare },
+  wifi: { label: 'WiFi', icon: Wifi },
+  messagerie: { label: 'Message', icon: MessageSquareHeart },
 };
 
 function zoneTabs(zoneName: string): TabKey[] {
@@ -184,9 +201,10 @@ function zoneTabs(zoneName: string): TabKey[] {
     return ['accueil', 'recettes', 'divert', 'infos', 'agenda', 'shop', 'famille'];
   if (n.includes('bain') || n.includes('bathroom') || n.includes('wc') || n.includes('toilette'))
     return ['accueil', 'infos', 'famille'];
-  // Entrée : accueil des invités (message vocal, WiFi) — PAS d'onglet Courses
+  // Entrée : portail INVITÉ — accueil (WiFi) + infos + messagerie vocale.
+  // Aucune donnée famille privée (mur, post-its, statuts, courses).
   if (n.includes('entr') || n.includes('hall') || n.includes('couloir'))
-    return ['accueil', 'infos', 'agenda', 'famille'];
+    return ['accueil', 'infos', 'wifi', 'messagerie'];
   if (n.includes('chambre') || n.includes('bedroom'))
     return ['accueil', 'divert', 'infos', 'agenda', 'famille', 'photos'];
   if (n.includes('bureau') || n.includes('office'))
@@ -197,16 +215,6 @@ function zoneTabs(zoneName: string): TabKey[] {
   // messages texte/vocaux laissés par les invités sur le QR de l'entrée.
   return ['accueil', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages'];
 }
-
-/* ── Statuts de présence réels (FamilyMember.status) ── */
-const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  home: { label: 'À la maison', color: '#34d399' },
-  work: { label: 'Au travail', color: '#fbbf24' },
-  school: { label: "À l'école", color: '#38bdf8' },
-  en_route: { label: 'En route', color: '#00e5d0' },
-  away: { label: 'Dehors', color: '#a78bfa' },
-  offline: { label: 'Hors ligne', color: '#64748b' },
-};
 
 interface ScanFamilyMember {
   name: string;
@@ -258,6 +266,8 @@ interface ScanResult {
   /** Messages non lus laissés sur le QR de l'entrée (badge Onglet Messages). */
   entryUnread?: number;
   family?: ScanFamilyMember[];
+  /** Portail invité : true pour les zones entrée/hall (payload filtré côté serveur). */
+  isEntrance?: boolean;
   householdMaisonCode?: string | null;
   /* ── Widgets famille Maellis (sessions HEAD) ── */
   playlists?: PlaylistData[];
@@ -353,6 +363,9 @@ export function ScanPortalView({
   const [entryMsgsLoading, setEntryMsgsLoading] = useState(false);
   // Badge non-lus : null → valeur du payload /api/scan, sinon valeur live (SSE)
   const [entryUnreadState, setEntryUnreadState] = useState<number | null>(null);
+  // ── Présence unifiée (FIX) : tenue dans l'état du composant pour se
+  // rafraîchir immédiatement après « C'est moi ! » (voir refreshFamilyStatus).
+  const [familyStatus, setFamilyStatus] = useState<ScanResult['familyStatus'] | null>(null);
 
   const zoneSlug = decodeURIComponent(slug);
 
@@ -509,8 +522,29 @@ export function ScanPortalView({
   useEffect(() => {
     if (state.status === 'success') {
       setEntryUnreadState(state.data.entryUnread ?? 0);
+      // Présence unifiée : réinitialisée à chaque scan de zone
+      setFamilyStatus(state.data.familyStatus ?? null);
     }
   }, [state]);
+
+  /* ── Présence en direct : rafraîchit les membres juste après une
+        identification « C'est moi ! » (l'API publique renvoie les
+        statuts de scan réels — même source que le payload). ── */
+  const refreshFamilyStatus = async () => {
+    try {
+      const res = await fetch(`/api/family/status?zoneSlug=${encodeURIComponent(zoneSlug)}`);
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.members)) {
+        setFamilyStatus({
+          members: data.members,
+          presentCount: typeof data.presentCount === 'number' ? data.presentCount : 0,
+          absentCount: typeof data.absentCount === 'number' ? data.absentCount : 0,
+        });
+      }
+    } catch {
+      /* silencieux — l'affichage reste sur les dernières données */
+    }
+  };
 
   // Réf. de l'onglet courant pour les écouteurs SSE (sans re-souscrire)
   const tabRef = useRef(tab);
@@ -538,6 +572,14 @@ export function ScanPortalView({
     });
     return () => es.close();
   }, [portalLive, zoneSlug]);
+
+  /* ── « Lance la playlist X » (voix) → ouvre la modale Diffuser sur TV
+     avec le mode d'emploi pas à pas (événement émis par l'orbe vocal) ── */
+  useEffect(() => {
+    const onTvCast = () => setTvModal(true);
+    window.addEventListener('maellis-tv-cast', onTvCast);
+    return () => window.removeEventListener('maellis-tv-cast', onTvCast);
+  }, []);
 
   /* ── Recettes découverte TheMealDB : chargées pour la cuisine uniquement ── */
   const isKitchenZone =
@@ -693,10 +735,11 @@ export function ScanPortalView({
           <FamilyPresenceCard
             key={key}
             accent={accent}
-            members={d.familyStatus?.members ?? []}
-            presentCount={d.familyStatus?.presentCount ?? 0}
-            absentCount={d.familyStatus?.absentCount ?? 0}
+            members={familyStatus?.members ?? []}
+            presentCount={familyStatus?.presentCount ?? 0}
+            absentCount={familyStatus?.absentCount ?? 0}
             zoneSlug={zoneSlug}
+            onIdentified={() => void refreshFamilyStatus()}
             delay={0.12 + i * 0.05}
           />
         );
@@ -725,9 +768,6 @@ export function ScanPortalView({
     return pool[Math.floor(Math.random() * pool.length)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.status]);
-
-  const tabs: TabKey[] =
-    state.status === 'success' ? zoneTabs(state.data.zone.name) : ['accueil'];
 
   return (
     <div
@@ -883,8 +923,6 @@ export function ScanPortalView({
             const d = state.data;
             const portal = d.portal;
             const tabsCfg = zoneTabs(d.zone.name);
-            const family = d.family ?? [];
-            const homeCount = family.filter((f) => f.status === 'home' || f.status === 'en_route').length;
             const photos = (d.mediaLibrary ?? []).filter((m) => m?.mimeType?.startsWith('image/'));
             const isEntrance = /entr[ée]|hall|couloir/i.test(d.zone.name);
             const isKitchen = /cuisine|kitchen/i.test(d.zone.name);
@@ -957,11 +995,14 @@ export function ScanPortalView({
                         <span className="hidden text-white/55 sm:inline">{d.weather.condition}</span>
                       </span>
                     )}
-                    {/* Famille à la maison — statuts réels */}
-                    {family.length > 0 && (
+                    {/* Famille à la maison — présence unifiée (statuts réels,
+                        cachée sur le portail invité de l'entrée) */}
+                    {!isEntrance && (familyStatus?.members.length ?? 0) > 0 && (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.07] px-3 py-2 text-xs font-semibold text-white backdrop-blur-xl min-[1400px]:px-4 min-[1400px]:text-sm">
                         <UsersRound className="h-3.5 w-3.5" style={{ color: '#34d399' }} />
-                        {homeCount > 0 ? `${homeCount} à la maison` : `${family.length} membres`}
+                        {(familyStatus?.presentCount ?? 0) > 0
+                          ? `${familyStatus?.presentCount} à la maison`
+                          : `${familyStatus?.members.length} membres`}
                       </span>
                     )}
                     {/* Plein écran */}
@@ -1083,38 +1124,24 @@ export function ScanPortalView({
                               </p>
                               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                                 <button
-                                  onClick={() => setTab('famille')}
+                                  onClick={() => setTab('messagerie')}
                                   className="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold"
                                   style={{ background: `${accent}dd`, color: '#0a0712' }}
                                 >
-                                  🎙️ Laisser un message vocal
+                                  <MessageSquareHeart className="h-3.5 w-3.5" />
+                                  Laisser un message vocal
                                 </button>
                                 {wifiSecret && (
-                                  <a
-                                    href="#wifi-maison"
+                                  <button
+                                    onClick={() => setTab('wifi')}
                                     className="flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-4 text-xs font-bold text-white"
                                   >
-                                    📶 Se connecter au WiFi
-                                  </a>
+                                    <Wifi className="h-3.5 w-3.5" />
+                                    Se connecter au WiFi
+                                  </button>
                                 )}
                               </div>
                             </motion.section>
-                          )}
-
-                          {/* ═══ WiFi de la maison (Entrée) — mot de passe révélé au clic ═══ */}
-                          {isEntrance && wifiSecret && (
-                            <div id="wifi-maison">
-                              <WifiCard
-                                accent={accent}
-                                wifi={{
-                                  id: wifiSecret.id,
-                                  ssid: wifiSecret.title,
-                                  note: wifiSecret.username,
-                                  password: wifiSecret.password,
-                                }}
-                                delay={0.1}
-                              />
-                            </div>
                           )}
 
                           {/* ═══ Menu du jour (Cuisine) — module maison ═══ */}
@@ -1169,10 +1196,16 @@ export function ScanPortalView({
                           {/* Multimédia configuré pour la zone (URL YouTube du dashboard) */}
                           {(d.widgets || []).includes('media') && !hasYouTube && renderWidget('media', 0)}
 
-                          {/* Module YouTube façon Netflix */}
+                          {/* Module YouTube façon Netflix (+ radio : onglet présent dès
+                              que le foyer a des stations, sinon ligne discrète) */}
                           {hasYouTube && d.youtube && (
                             <div className="mb-4">
-                              <YouTubeShowcaseCard accent={accent} data={d.youtube} delay={0.12} />
+                              <YouTubeShowcaseCard
+                                accent={accent}
+                                data={d.youtube}
+                                delay={0.12}
+                                radio={d.radio ?? []}
+                              />
                             </div>
                           )}
 
@@ -1221,6 +1254,87 @@ export function ScanPortalView({
 
                           {/* Météo détaillée + suggestion Maellis */}
                           {(d.widgets || []).includes('weather') && renderWidget('weather', 1)}
+                        </motion.div>
+                      )}
+
+                      {/* ═════ WIFI (portail invité entrée) — mot de passe révélé au clic ═════ */}
+                      {tab === 'wifi' && (
+                        <motion.div
+                          key="wifi"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          {wifiSecret ? (
+                            <WifiCard
+                              accent={accent}
+                              wifi={{
+                                id: wifiSecret.id,
+                                ssid: wifiSecret.title,
+                                note: wifiSecret.username,
+                                password: wifiSecret.password,
+                              }}
+                              delay={0.1}
+                            />
+                          ) : (
+                            <motion.section
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.1, duration: 0.45 }}
+                              className="mb-4 rounded-3xl border border-white/10 bg-white/[0.06] p-6 text-center backdrop-blur-xl"
+                            >
+                              <Wifi className="mx-auto mb-3 h-8 w-8" style={{ color: accent }} />
+                              <p className="text-sm font-semibold text-white">WiFi non configuré</p>
+                              <p className="mt-1 text-xs leading-relaxed text-white/50">
+                                Demandez le mot de passe à vos hôtes — la famille pourra
+                                l&apos;ajouter depuis son tableau de bord.
+                              </p>
+                            </motion.section>
+                          )}
+                        </motion.div>
+                      )}
+
+                      {/* ═════ MESSAGERIE (portail invité entrée) — message vocal
+                          transmis à la famille. AUCUNE liste de messages ni
+                          mur familial : l'invité ne lit jamais la vie privée. ═════ */}
+                      {tab === 'messagerie' && (
+                        <motion.div
+                          key="messagerie"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <motion.section
+                            initial={{ opacity: 0, y: 14 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.08, duration: 0.45 }}
+                            className="mb-4 rounded-3xl border p-5 backdrop-blur-xl"
+                            style={{ borderColor: `${accent}44`, background: 'rgba(14,11,24,0.74)' }}
+                          >
+                            <p
+                              className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em]"
+                              style={{ color: accent }}
+                            >
+                              <MessageSquareHeart className="h-3.5 w-3.5" />
+                              Laisser un message
+                            </p>
+                            <p className="mt-2 text-sm leading-relaxed text-white/70">
+                              Parlez, Maellis transmettra votre message à la famille.
+                            </p>
+                            <div className="mt-4">
+                              <VoiceRecordButton
+                                zoneSlug={zoneSlug}
+                                pinned={true}
+                                accent={accent}
+                              />
+                            </div>
+                            <p className="mt-4 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+                              Votre message est épinglé à l&apos;entrée et signalé à la
+                              famille — elle le retrouve dès son retour.
+                            </p>
+                          </motion.section>
                         </motion.div>
                       )}
 
@@ -1495,6 +1609,10 @@ export function ScanPortalView({
                           )}
                           {renderWidget('weather', 0)}
                           {renderWidget('news', 1)}
+                          {/* Radio en direct : infos/radio/météo réunies pour les
+                              invités (l'onglet divert n'existe pas partout) —
+                              RadioCard ne s'affiche que si des stations existent. */}
+                          <RadioCard accent={accent} stations={d.radio ?? []} delay={0.14} />
                           {/* Recettes du foyer (si la zone les propose via ses widgets, hors cuisine qui a son onglet) */}
                           {(d.widgets || []).includes('recipes') && !tabsCfg.includes('recettes') && renderWidget('recipes', 2)}
                           {portal?.horoscope && (
