@@ -94,6 +94,7 @@ import { AppsGrid } from '@/components/scan/apps-grid';
 import type { AppShortcut } from '@/lib/apps-shortcuts';
 import { TimeBriefingBand } from '@/components/scan/time-briefing';
 import { FamilyTasksCard, type FamilyTaskItem } from '@/components/scan/family-tasks-card';
+import { AppliancesCard, type ApplianceItem } from '@/components/scan/appliances-card';
 import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
 import {
   RadioCard,
@@ -306,6 +307,8 @@ interface ScanResult {
     tasks: RoomTaskData[];
     favorites: ShoppingFavData[];
     expiring: ExpiringProductData[];
+    /** Appareils & garanties (Vie pratique — alerte fin de garantie) */
+    appliances?: ApplianceItem[];
   } | null;
   weather: WeatherData;
   context: { hour: number; weekday: string };
@@ -1881,6 +1884,16 @@ export function ScanPortalView({
                           transition={{ duration: 0.35 }}
                         >
                           <RepairTipsCard accent={accent} tips={d.life?.tips ?? []} delay={0.1} />
+                          <div className="mt-4">
+                            <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">
+                              Appareils &amp; garanties
+                            </p>
+                            <AppliancesCard
+                              appliances={d.life?.appliances ?? []}
+                              accent={accent}
+                              delay={0.18}
+                            />
+                          </div>
                         </motion.div>
                       )}
 

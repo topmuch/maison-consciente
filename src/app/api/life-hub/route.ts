@@ -128,6 +128,18 @@ const favoriteSchema = z.object({
   category: z.string().trim().max(40).default("alimentaire"),
 });
 
+const applianceSchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(80),
+  brand: z.string().trim().max(60).nullable().optional(),
+  purchaseDate: z.string().nullable().optional(), // ISO ou vide
+  serialNumber: z.string().trim().max(80).nullable().optional(),
+  savName: z.string().trim().max(60).nullable().optional(),
+  savPhone: z.string().trim().max(30).nullable().optional(),
+  warrantyEnd: z.string().nullable().optional(), // ISO ou vide
+  notes: z.string().trim().max(400).nullable().optional(),
+});
+
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("save-place"), data: placeSchema }),
   z.object({ action: z.literal("delete-place"), id: z.string().min(1) }),
@@ -142,6 +154,8 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("save-favorite"), data: favoriteSchema }),
   z.object({ action: z.literal("delete-favorite"), id: z.string().min(1) }),
   z.object({ action: z.literal("reset-favorites") }),
+  z.object({ action: z.literal("save-appliance"), data: applianceSchema }),
+  z.object({ action: z.literal("delete-appliance"), id: z.string().min(1) }),
 ]);
 
 /* ── GET : tout le contenu Vie pratique ── */
@@ -149,15 +163,16 @@ export async function GET() {
   try {
     const { householdId } = await requireRole("owner", "superadmin", "adult", "child");
     await seedIfEmpty(householdId);
-    const [places, contacts, tips, tasks, favorites, zones] = await Promise.all([
+    const [places, contacts, tips, tasks, favorites, zones, appliances] = await Promise.all([
       db.proximityPlace.findMany({ where: { householdId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
       db.emergencyContact.findMany({ where: { householdId }, orderBy: { createdAt: "asc" } }),
       db.troubleshootingTip.findMany({ where: { householdId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
       db.roomTask.findMany({ where: { householdId }, orderBy: [{ zoneName: "asc" }, { sortOrder: "asc" }] }),
       db.shoppingFavorite.findMany({ where: { householdId }, orderBy: { sortOrder: "asc" } }),
       db.zone.findMany({ where: { householdId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      db.householdAppliance.findMany({ where: { householdId }, orderBy: { createdAt: "asc" } }),
     ]);
-    return NextResponse.json({ success: true, places, contacts, tips, tasks, favorites, zones });
+    return NextResponse.json({ success: true, places, contacts, tips, tasks, favorites, zones, appliances });
   } catch (error) {
     const authRes = authErrorResponse(error);
     if (authRes) return authRes;
@@ -284,6 +299,34 @@ export async function POST(request: NextRequest) {
       await db.shoppingFavorite.createMany({
         data: DEFAULT_FAVORITES.map((f, i) => ({ ...f, householdId, sortOrder: i })),
       });
+      return NextResponse.json({ success: true });
+    }
+
+    /* ── Appareils & garanties ── */
+    if (body.action === "save-appliance") {
+      const d = body.data;
+      const parse = (raw?: string | null) => {
+        if (!raw) return null;
+        const date = new Date(raw);
+        return isNaN(date.getTime()) ? null : date;
+      };
+      const data = {
+        name: d.name,
+        brand: d.brand || null,
+        purchaseDate: parse(d.purchaseDate),
+        serialNumber: d.serialNumber || null,
+        savName: d.savName || null,
+        savPhone: d.savPhone || null,
+        warrantyEnd: parse(d.warrantyEnd),
+        notes: d.notes || null,
+      };
+      const appliance = d.id
+        ? await db.householdAppliance.update({ where: { id: d.id, householdId }, data })
+        : await db.householdAppliance.create({ data: { ...data, householdId } });
+      return NextResponse.json({ success: true, appliance });
+    }
+    if (body.action === "delete-appliance") {
+      await db.householdAppliance.deleteMany({ where: { id: body.id, householdId } });
       return NextResponse.json({ success: true });
     }
 

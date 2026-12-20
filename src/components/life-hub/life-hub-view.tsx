@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
+import { AppliancesTab, type ApplianceRow } from '@/components/life-hub/appliances-tab';
 import {
   Check,
   ChevronDown,
@@ -24,6 +25,7 @@ import {
   Phone,
   Plus,
   RotateCcw,
+  ShieldCheck,
   ShoppingCart,
   Sparkles,
   Trash2,
@@ -72,7 +74,7 @@ interface ZoneLite {
   name: string;
 }
 
-type TabKey = 'adresses' | 'urgence' | 'depannage' | 'taches' | 'favoris';
+type TabKey = 'adresses' | 'urgence' | 'depannage' | 'taches' | 'favoris' | 'garanties';
 
 const TABS: Array<{ key: TabKey; label: string; icon: React.ElementType }> = [
   { key: 'adresses', label: 'Adresses', icon: MapPin },
@@ -80,6 +82,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: React.ElementType }> = [
   { key: 'depannage', label: 'Dépannage', icon: Wrench },
   { key: 'taches', label: 'Checklists', icon: Sparkles },
   { key: 'favoris', label: 'Favoris', icon: ShoppingCart },
+  { key: 'garanties', label: 'Garanties', icon: ShieldCheck },
 ];
 
 const PLACE_CATS = ['restaurant', 'pharmacie', 'livraison', 'taxi', 'supermarché', 'autre'];
@@ -136,6 +139,7 @@ export function LifeHubView() {
   const [tips, setTips] = useState<TroubTip[]>([]);
   const [tasks, setTasks] = useState<RoomTaskItem[]>([]);
   const [favorites, setFavorites] = useState<ShoppingFav[]>([]);
+  const [appliances, setAppliances] = useState<ApplianceRow[]>([]);
   const [zones, setZones] = useState<ZoneLite[]>([]);
 
   const load = useCallback(async () => {
@@ -149,6 +153,7 @@ export function LifeHubView() {
         setTips(data.tips ?? []);
         setTasks(data.tasks ?? []);
         setFavorites(data.favorites ?? []);
+        setAppliances(data.appliances ?? []);
         setZones(data.zones ?? []);
       }
     } catch {
@@ -234,6 +239,7 @@ export function LifeHubView() {
             {tab === 'depannage' && <DepannageTab tips={tips} post={post} />}
             {tab === 'taches' && <TachesTab tasks={tasks} zones={zones} post={post} />}
             {tab === 'favoris' && <FavorisTab favorites={favorites} post={post} />}
+            {tab === 'garanties' && <AppliancesTab appliances={appliances} post={post} />}
           </motion.div>
         </AnimatePresence>
       )}

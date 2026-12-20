@@ -679,13 +679,19 @@ export async function POST(request: NextRequest) {
           orderBy: { expiresAt: "asc" },
           take: 20,
         }),
+        // Appareils & garanties (QR salon — Vie pratique, alerte fin de garantie)
+        db.householdAppliance.findMany({
+          where: { householdId },
+          orderBy: { createdAt: "asc" },
+        }),
       ])
-        .then(([places, tips, tasks, favorites, expiring]) => ({
+        .then(([places, tips, tasks, favorites, expiring, appliances]) => ({
           places,
           tips,
           tasks,
           favorites,
           expiring,
+          appliances,
         }))
         .catch(() => null),
     ]);

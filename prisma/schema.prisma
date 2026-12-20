@@ -158,6 +158,10 @@ model Household {
    * ═══ TÂCHES FAMILIALES — « Je prends » / « Fait » (QR cuisine) ═══
    */
   familyTasks        FamilyTask[]
+  /**
+   * ═══ APPAREILS & GARANTIES — Vie pratique (QR salon) ═══
+   */
+  appliances         HouseholdAppliance[]
 }
 
 /**
@@ -1389,4 +1393,27 @@ model FamilyTask {
   household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId, createdAt(sort: Desc)])
+}
+
+/**
+ * ═══ APPAREIL & GARANTIE — fiches vie pratique du QR salon ═══
+ * Date d'achat, numéro de série, contact SAV direct et fin de garantie
+ * avec alerte (badge orange < 30 jours, rouge expirée) sur le QR salon.
+ */
+model HouseholdAppliance {
+  id            String    @id @default(uuid())
+  householdId   String
+  name          String
+  brand         String?
+  purchaseDate  DateTime?
+  serialNumber  String?
+  savName       String?
+  savPhone      String?
+  warrantyEnd   DateTime?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
 }
