@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/core/db";
 import { z } from "zod";
 import { recommendForHousehold } from "@/lib/playlist-recommend";
+import { broadcastNewMessage } from "@/lib/sse";
+import { ENTRY_ZONE_REGEX, findEntranceZoneIds } from "@/lib/scan-entry";
 
 /* ═══════════════════════════════════════════════════════
    SCAN ACTIONS — Actions famille depuis une page de scan
@@ -29,6 +31,7 @@ const actionsSchema = z.object({
   action: z.enum([
     "post-message",
     "post-voice-message",
+    "mark-entry-messages-read",
     "toggle-list-item",
     "add-list-item",
     "playlist-play",
@@ -135,6 +138,18 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Notification temps réel (SSE) — uniquement pour un message laissé
+      // sur le QR de l'entrée : il alimente le badge de l'onglet Messages
+      // du portail salon (Feature 3).
+      if (ENTRY_ZONE_REGEX.test(zone.name)) {
+        broadcastNewMessage(zone.householdId, {
+          id: message.id,
+          type: "note",
+          zoneId: message.zoneId,
+          createdAt: message.createdAt,
+        });
+      }
+
       return NextResponse.json({ success: true, message }, { status: 201 });
     }
 
@@ -175,7 +190,54 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Notification temps réel (SSE) — badge Onglet Messages du salon
+      if (ENTRY_ZONE_REGEX.test(zone.name)) {
+        broadcastNewMessage(zone.householdId, {
+          id: message.id,
+          type: "voice",
+          zoneId: message.zoneId,
+          createdAt: message.createdAt,
+        });
+      }
+
       return NextResponse.json({ success: true, message }, { status: 201 });
+    }
+
+    /* ── Marquer tous les messages de l'entrée comme lus ──
+       Appelé par l'onglet Messages du portail salon quand l'utilisateur
+       ouvre la liste : le badge visuel repasse à zéro. */
+    if (action === "mark-entry-messages-read") {
+      if (!zoneSlug) {
+        return NextResponse.json(
+          { success: false, error: "Zone requise" },
+          { status: 400 }
+        );
+      }
+
+      const zone = await resolveZone(zoneSlug);
+      if (!zone) {
+        return NextResponse.json(
+          { success: false, error: "Zone inconnue" },
+          { status: 404 }
+        );
+      }
+
+      const entranceIds = await findEntranceZoneIds(zone.householdId);
+      if (!entranceIds.length) {
+        return NextResponse.json({ success: true, updated: 0 });
+      }
+
+      const updated = await db.message.updateMany({
+        where: {
+          householdId: zone.householdId,
+          zoneId: { in: entranceIds },
+          type: { in: ["note", "voice"] },
+          isRead: false,
+        },
+        data: { isRead: true },
+      });
+
+      return NextResponse.json({ success: true, updated: updated.count });
     }
 
     /* ── Cocher / décocher un article de la liste de courses ── */

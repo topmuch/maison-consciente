@@ -53,6 +53,9 @@ export function useMaellisVoice(
   options: {
     lang?: string;
     onTranscript?: (text: string, isFinal: boolean) => void;
+    /** Code d'erreur SpeechRecognition (not-allowed, network, no-speech…) —
+        permet au composant de basculer sur un moteur de secours. */
+    onError?: (code: string) => void;
     autoRestart?: boolean;
     maxSilenceMs?: number;
     voiceProfile?: VoiceProfile;
@@ -61,6 +64,7 @@ export function useMaellisVoice(
   const {
     lang = "fr-FR",
     onTranscript,
+    onError,
     autoRestart = true,
     voiceProfile = 'default',
   } = options;
@@ -212,26 +216,29 @@ export function useMaellisVoice(
 
     // Gestion des erreurs
     recognition.onerror = (event) => {
+      const code = event.error;
       // "no-speech" et "aborted" ne sont pas des erreurs critiques
-      if (event.error === "no-speech" || event.error === "aborted") {
+      if (code === "no-speech" || code === "aborted") {
         setVoiceState("idle");
+        onError?.(code);
         return;
       }
 
-      if (event.error === "not-allowed") {
+      if (code === "not-allowed") {
         setError("Micro non autorisé. Veuillez autoriser l'accès au micro.");
         setVoiceState("error");
-      } else if (event.error === "network") {
+      } else if (code === "network") {
         setError("Erreur réseau. Vérifiez votre connexion internet.");
         setVoiceState("error");
       } else {
-        console.warn("[MaellisVoice] STT Error:", event.error);
+        console.warn("[MaellisVoice] STT Error:", code);
         setVoiceState("idle");
       }
+      onError?.(code);
     };
 
     return recognition;
-  }, [lang, autoRestart, onTranscript]);
+  }, [lang, autoRestart, onTranscript, onError]);
 
   /* ── Démarrer l'écoute ── */
   const startListening = useCallback(() => {

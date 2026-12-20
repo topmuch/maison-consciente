@@ -61,7 +61,9 @@ function securityHeaders(): Record<string, string> {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "camera=(), microphone=(self), geolocation=(self)",
+    // camera=(self) : le scanner code-barres du dashboard a besoin de la
+    // caméra same-origin — les origines tierces restent bloquées.
+    "Permissions-Policy": "camera=(self), microphone=(self), geolocation=(self)",
     "X-XSS-Protection": "1; mode=block",
     // Content-Security-Policy — strict baseline with sensible defaults
     // Blocks inline scripts, restricts sources to same-origin + known CDNs

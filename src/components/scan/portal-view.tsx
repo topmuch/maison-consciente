@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -38,6 +38,7 @@ import {
   Minimize2,
   Play,
   X,
+  MessagesSquare,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -59,6 +60,7 @@ import {
   PlaylistsCard,
   FamilyPresenceCard,
   MenuTodayCard,
+  PortalMessagesCard,
   type HouseholdMenu,
   type FamilyMessage,
   type ShoppingListData,
@@ -74,6 +76,7 @@ import {
   type FamilyMemberData,
   type FamilyStatusMember,
   type MenuTodayData,
+  type EntryMessageData,
 } from '@/components/scan/family-widgets';
 import { MaellisVoiceOverlay } from '@/components/voice/maellis-voice-overlay';
 import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
@@ -159,7 +162,7 @@ function roomPhoto(name: string): string | null {
 }
 
 /* ── Onglets disponibles selon le type de pièce ── */
-type TabKey = 'accueil' | 'divert' | 'recettes' | 'infos' | 'agenda' | 'shop' | 'famille' | 'photos';
+type TabKey = 'accueil' | 'divert' | 'recettes' | 'infos' | 'agenda' | 'shop' | 'famille' | 'photos' | 'messages';
 
 const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   accueil: { label: 'Accueil', icon: Home },
@@ -170,6 +173,7 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   shop: { label: 'Courses', icon: ShoppingCart },
   famille: { label: 'Famille', icon: UsersRound },
   photos: { label: 'Photos', icon: Images },
+  messages: { label: 'Messages', icon: MessagesSquare },
 };
 
 function zoneTabs(zoneName: string): TabKey[] {
@@ -189,7 +193,9 @@ function zoneTabs(zoneName: string): TabKey[] {
     return ['accueil', 'divert', 'infos', 'agenda', 'famille'];
   if (n.includes('jardin') || n.includes('garage') || n.includes('terrasse') || n.includes('ext'))
     return ['accueil', 'infos', 'agenda', 'famille'];
-  return ['accueil', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos'];
+  // Salon (pièces de vie) : onglet Messages sous Photos — agrège les
+  // messages texte/vocaux laissés par les invités sur le QR de l'entrée.
+  return ['accueil', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages'];
 }
 
 /* ── Statuts de présence réels (FamilyMember.status) ── */
@@ -247,6 +253,10 @@ interface ScanResult {
   context: { hour: number; weekday: string };
   news?: NewsItem[];
   mediaLibrary?: MediaLibraryItem[];
+  /** Vidéos du foyer (Mode TV) — séparées des photos (fix covers). */
+  mediaVideos?: MediaLibraryItem[];
+  /** Messages non lus laissés sur le QR de l'entrée (badge Onglet Messages). */
+  entryUnread?: number;
   family?: ScanFamilyMember[];
   householdMaisonCode?: string | null;
   /* ── Widgets famille Maellis (sessions HEAD) ── */
@@ -338,6 +348,11 @@ export function ScanPortalView({
   // Recettes « découverte » TheMealDB (cuisine — même source que le dashboard)
   const [discovery, setDiscovery] = useState<DiscoveryMeal[]>([]);
   const [discoMeal, setDiscoMeal] = useState<DiscoveryMeal | null>(null);
+  // ── Onglet Messages (Feature 3) : messages laissés sur le QR entrée ──
+  const [entryMsgs, setEntryMsgs] = useState<EntryMessageData[] | null>(null);
+  const [entryMsgsLoading, setEntryMsgsLoading] = useState(false);
+  // Badge non-lus : null → valeur du payload /api/scan, sinon valeur live (SSE)
+  const [entryUnreadState, setEntryUnreadState] = useState<number | null>(null);
 
   const zoneSlug = decodeURIComponent(slug);
 
@@ -451,6 +466,78 @@ export function ScanPortalView({
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  /* ── Onglet Messages : liste des messages laissés sur le QR entrée ── */
+  const fetchEntryMessages = async () => {
+    setEntryMsgsLoading(true);
+    try {
+      const res = await fetch(`/api/scan/entry-messages?slug=${encodeURIComponent(zoneSlug)}`);
+      const data = await res.json();
+      if (data?.success) {
+        setEntryMsgs(data.messages as EntryMessageData[]);
+        setEntryUnreadState(data.unread ?? 0);
+      }
+    } catch {
+      /* silencieux — la liste précédente reste affichée */
+    } finally {
+      setEntryMsgsLoading(false);
+    }
+  };
+
+  // Ouverture de l'onglet : charge la liste puis marque tout comme lu
+  // (le badge visuel repasse à zéro, les non-lus gardent leur chip « Nouveau »)
+  const openMessagesTab = () => {
+    void fetchEntryMessages().then(() => {
+      fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mark-entry-messages-read', zoneSlug }),
+      })
+        .then(() => setEntryUnreadState(0))
+        .catch(() => {
+          /* le badge restera tel quel — non bloquant */
+        });
+    });
+  };
+
+  const handleTabClick = (t: TabKey) => {
+    setTab(t);
+    if (t === 'messages') openMessagesTab();
+  };
+
+  // Sync du badge avec chaque nouvelle charge du payload /api/scan
+  useEffect(() => {
+    if (state.status === 'success') {
+      setEntryUnreadState(state.data.entryUnread ?? 0);
+    }
+  }, [state]);
+
+  // Réf. de l'onglet courant pour les écouteurs SSE (sans re-souscrire)
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+
+  /* ── Temps réel (SSE) : un message laissé sur l'QR entrée met à jour
+     le badge de l'onglet Messages — et rafraîchit la liste si elle est ouverte ── */
+  const portalLive = state.status === 'success';
+  useEffect(() => {
+    if (!portalLive) return;
+    const es = new EventSource(`/api/scan-sse?slug=${encodeURIComponent(zoneSlug)}`);
+    es.addEventListener('new-message', () => {
+      if (tabRef.current === 'messages') {
+        void fetchEntryMessages();
+        fetch('/api/scan/actions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'mark-entry-messages-read', zoneSlug }),
+        })
+          .then(() => setEntryUnreadState(0))
+          .catch(() => {});
+      } else {
+        setEntryUnreadState((prev) => (prev ?? 0) + 1);
+      }
+    });
+    return () => es.close();
+  }, [portalLive, zoneSlug]);
 
   /* ── Recettes découverte TheMealDB : chargées pour la cuisine uniquement ── */
   const isKitchenZone =
@@ -586,6 +673,9 @@ export function ScanPortalView({
           <WellnessCard key={key} accent={accent} zoneSlug={zoneSlug} delay={0.12 + i * 0.05} />
         );
       case 'timers':
+        // Minuteur réservé à la cuisine (demande du foyer) — filet de
+        // sécurité si un ancien payload en cache contient encore « timers »
+        if (!isKitchenZone) return null;
         return <TimerCard key={key} accent={accent} delay={0.12 + i * 0.05} />;
       case 'playlists':
         return (
@@ -800,7 +890,8 @@ export function ScanPortalView({
             const isKitchen = /cuisine|kitchen/i.test(d.zone.name);
             const wifiSecret = (d.publicSecrets ?? []).find((s) => s.type === 'wifi');
             // Vidéos du foyer (bibliothèque) jouables par le Mode TV (fichier inline public)
-            const tvMediaVideos = (d.mediaLibrary ?? [])
+            // — source dédiée mediaVideos depuis le fix « covers dans l'onglet Photo »
+            const tvMediaVideos = (d.mediaVideos ?? [])
               .filter((m) => m?.mimeType?.startsWith('video/'))
               .map((m) => ({
                 id: `media-${m.id}`,
@@ -814,13 +905,15 @@ export function ScanPortalView({
             const agendaCount = (portal?.agenda.length ?? 0) + (portal?.birthdays.length ?? 0);
             const missingCount = portal?.pantry.filter((p) => p.status === 'missing').length ?? 0;
             const familleWidgets = (d.widgets || []).filter(
-              (w) => !['weather', 'news', 'courses', 'media', 'medialib', 'recipes'].includes(w)
+              (w) => !['weather', 'news', 'courses', 'media', 'medialib', 'recipes', 'timers'].includes(w)
             );
+            const entryUnread = entryUnreadState ?? d.entryUnread ?? 0;
             const badgeFor: Partial<Record<TabKey, number>> = {
               divert: radioCount,
               agenda: agendaCount,
               shop: missingCount,
               photos: photos.length,
+              messages: entryUnread,
             };
             const hubHref = d.householdMaisonCode ? `/maison/${d.householdMaisonCode}` : '/';
 
@@ -928,7 +1021,7 @@ export function ScanPortalView({
                       return (
                         <button
                           key={t}
-                          onClick={() => setTab(t)}
+                          onClick={() => handleTabClick(t)}
                           className="group relative flex h-[54px] w-[54px] flex-col items-center justify-center rounded-2xl transition-all duration-300 min-[1400px]:h-16 min-[1400px]:w-16"
                           style={active ? { background: `${accent}26`, boxShadow: `0 0 18px ${accent}44` } : undefined}
                           aria-current={active ? 'page' : undefined}
@@ -1167,7 +1260,12 @@ export function ScanPortalView({
                           )}
                           {hasYouTube && d.youtube && !isKitchenZone && (
                             <div className="mb-4">
-                              <YouTubeShowcaseCard accent={accent} data={d.youtube} delay={0.1} />
+                              <YouTubeShowcaseCard
+                                accent={accent}
+                                data={d.youtube}
+                                delay={0.1}
+                                radio={d.radio ?? []}
+                              />
                             </div>
                           )}
                           {(d.youtube?.video?.length ?? 0) > 0 && (
@@ -1181,7 +1279,11 @@ export function ScanPortalView({
                               <Tv2 className="h-4 w-4" style={{ color: accent }} />
                               Diffuser sur TV                            </motion.button>
                           )}
-                          <RadioCard accent={accent} stations={d.radio ?? []} delay={0.16} />
+                          {/* Radio : onglet dédié dans le module Divertissement (salon) ;
+                              reste en rubrique repliée en cuisine et sans module YouTube */}
+                          {(!hasYouTube || isKitchenZone) && (
+                            <RadioCard accent={accent} stations={d.radio ?? []} delay={0.16} />
+                          )}
                           {(d.widgets || []).includes('playlists') && renderWidget('playlists', 4)}
                           {(d.widgets || []).includes('media') && !hasYouTube && renderWidget('media', 1)}
                           {(d.widgets || []).includes('ambiance') && renderWidget('ambiance', 2)}
@@ -1501,6 +1603,23 @@ export function ScanPortalView({
                           transition={{ duration: 0.35 }}
                         >
                           <PhotosCard accent={accent} items={d.mediaLibrary ?? []} delay={0.1} />
+                        </motion.div>
+                      )}
+
+                      {/* ═════ MESSAGES — textes + vocaux laissés sur le QR entrée ═════ */}
+                      {tab === 'messages' && (
+                        <motion.div
+                          key="messages"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <PortalMessagesCard
+                            accent={accent}
+                            messages={entryMsgs ?? []}
+                            loading={entryMsgsLoading}
+                          />
                         </motion.div>
                       )}
                     </AnimatePresence>

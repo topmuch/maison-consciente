@@ -22,17 +22,23 @@ export function FloatingMaellisAssistant() {
   if (!householdId) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
+    <div
+      className="fixed right-5 z-40 flex flex-col items-end gap-3"
+      style={{ bottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
+    >
       <AnimatePresence>
         {open && (
+          // Pas de `scale` : animer scale sur un élément glass-strong (backdrop-filter)
+          // déforme le panneau dans Chrome/Safari. Opacité + y uniquement.
+          // overflow-hidden + max-h bornent la hauteur, le contenu scrolle.
           <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.96 }}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="w-[min(92vw,380px)] glass-strong rounded-3xl border border-white/[0.08] shadow-2xl p-5"
+            className="flex max-h-[85dvh] w-[min(92vw,380px)] origin-bottom-right flex-col overflow-hidden glass-strong rounded-3xl border border-white/[0.08] shadow-2xl p-5"
           >
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex shrink-0 items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-primary)]/15">
                   <Mic className="h-4 w-4 text-[var(--accent-primary)]" />
@@ -54,7 +60,10 @@ export function FloatingMaellisAssistant() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <HybridVoiceControl householdId={householdId} rate={1.0} volume={0.9} />
+            {/* Contenu scrollable si le panneau atteint max-h (petits écrans) */}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <HybridVoiceControl householdId={householdId} rate={1.0} volume={0.9} />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

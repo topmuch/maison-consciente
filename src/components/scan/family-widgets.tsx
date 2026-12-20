@@ -3349,3 +3349,104 @@ export function MenuTodayCard({
     </Shell>
   );
 }
+
+/* ═════════ Onglet Messages du portail salon (Feature 3) ═════════
+   Agrège tous les messages texte + vocaux laissés par les invités
+   sur le QR de l'entrée (zones « entrée » du foyer). Le badge visuel
+   (nombre de non-lus) est géré par portal-view via /api/scan + SSE. */
+export interface EntryMessageData {
+  id: string;
+  type: 'voice' | 'note';
+  text: string | null;
+  audio: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+function formatMsgDate(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const time = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === today.toDateString()) return `Aujourd'hui à ${time}`;
+  const yesterday = new Date(today.getTime() - 86400000);
+  if (d.toDateString() === yesterday.toDateString()) return `Hier à ${time}`;
+  return `${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })} à ${time}`;
+}
+
+export function PortalMessagesCard({
+  accent,
+  messages,
+  loading,
+}: {
+  accent: string;
+  messages: EntryMessageData[];
+  loading?: boolean;
+}) {
+  return (
+    <Shell label="Messages de l'entrée" icon={MessageSquare} accent={accent} delay={0.1}>
+      <p className="mb-4 text-xs text-white/50">
+        Tous les messages écrits ou vocaux laissés par les invités sur le QR de l&apos;entrée.
+      </p>
+      {loading ? (
+        <div className="flex items-center justify-center py-8">
+          <Loader2 className="h-6 w-6 animate-spin" style={{ color: accent }} />
+        </div>
+      ) : messages.length === 0 ? (
+        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-8 text-center">
+          <Mic className="mx-auto mb-3 h-8 w-8 text-white/20" />
+          <p className="text-sm text-white/60">Aucun message pour le moment</p>
+          <p className="mt-1 text-xs text-white/35">
+            Les messages laissés sur le QR de l&apos;entrée apparaîtront ici.
+          </p>
+        </div>
+      ) : (
+        <div className="flex max-h-[420px] flex-col gap-3 overflow-y-auto pr-1">
+          {messages.map((m) => (
+            <div
+              key={m.id}
+              className="rounded-2xl border p-3.5"
+              style={{
+                borderColor: m.isRead ? 'rgba(255,255,255,0.08)' : `${accent}55`,
+                background: m.isRead ? 'rgba(255,255,255,0.03)' : `${accent}0f`,
+              }}
+            >
+              <div className="mb-2 flex items-center gap-2">
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                  style={{ background: `${accent}1f` }}
+                >
+                  {m.type === 'voice' ? (
+                    <Mic className="h-3.5 w-3.5" style={{ color: accent }} />
+                  ) : (
+                    <MessageSquare className="h-3.5 w-3.5" style={{ color: accent }} />
+                  )}
+                </span>
+                <p className="min-w-0 flex-1 truncate text-[11px] text-white/45">
+                  {formatMsgDate(m.createdAt)}
+                </p>
+                {!m.isRead && (
+                  <span
+                    className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                    style={{ background: accent, color: '#0a0712' }}
+                  >
+                    Nouveau
+                  </span>
+                )}
+              </div>
+              {m.type === 'voice' && m.audio ? (
+                <div>
+                  <audio controls preload="none" src={m.audio} className="h-10 w-full max-w-[320px]" />
+                  <p className="mt-1 flex items-center gap-1 text-[10px]" style={{ color: accent }}>
+                    <Mic className="h-3 w-3" /> Message vocal
+                  </p>
+                </div>
+              ) : (
+                <p className="whitespace-pre-line text-sm leading-relaxed text-white/85">{m.text}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Shell>
+  );
+}

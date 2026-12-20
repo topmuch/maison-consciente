@@ -39,6 +39,34 @@ export function useBarcodeScanner(
     setError(null);
 
     try {
+      // ── Pré-vérifications (avant html5-qrcode) pour des erreurs lisibles ──
+      // 1. Contexte sécurisé : getUserMedia n'existe que sur HTTPS / localhost.
+      //    Sur du HTTP simple, navigator.mediaDevices est undefined et
+      //    html5-qrcode échoue avec une erreur générique.
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        throw new Error(
+          window.isSecureContext
+            ? "La caméra n'est pas disponible dans ce navigateur."
+            : "La caméra nécessite une connexion sécurisée (HTTPS ou localhost)."
+        );
+      }
+      // 2. Permission caméra : distingue un refus définitif d'un problème
+      //    matériel, avant même de monter le scanner.
+      if (navigator.permissions?.query) {
+        try {
+          const status = await navigator.permissions.query({ name: "camera" as PermissionName });
+          if (status.state === "denied") {
+            throw new Error(
+              "Caméra refusée — autorisez-la dans les réglages du navigateur puis réessayez."
+            );
+          }
+        } catch (permErr) {
+          // Safari / navigateurs sans query('camera') : on continue, getUserMedia
+          // déclenchera la demande de permission naturelle.
+          if (permErr instanceof Error && permErr.message.includes("refusée")) throw permErr;
+        }
+      }
+
       // Dynamic import to avoid SSR issues
       const { Html5Qrcode } = await import("html5-qrcode");
 
@@ -110,10 +138,33 @@ export function useBarcodeScanner(
       );
     } catch (err) {
       console.error("Barcode scanner error:", err);
-      setError(
-        err instanceof Error ? err.message : "Impossible d'accéder à la caméra"
-      );
+      // html5-qrcode lève beaucoup d'erreurs « string » brutes — on les mappe
+      // vers des messages compréhensibles, avec la cause réelle quand possible.
+      const raw =
+        err instanceof DOMException || err instanceof Error
+          ? err.message
+          : typeof err === "string"
+            ? err
+            : "";
+      const lower = raw.toLowerCase();
+      let message: string;
+      if (lower.includes("notallowed") || lower.includes("permission") || lower.includes("denied")) {
+        message =
+          "Accès caméra refusé — autorisez la caméra pour ce site dans les réglages du navigateur.";
+      } else if (lower.includes("notfound") || lower.includes("no camera") || lower.includes("device")) {
+        message = "Aucune caméra détectée sur cet appareil.";
+      } else if (lower.includes("notreadable") || lower.includes("track")) {
+        message = "La caméra est déjà utilisée par une autre application.";
+      } else if (raw) {
+        message = raw;
+      } else {
+        message = "Impossible d'accéder à la caméra. Vérifiez les permissions de la caméra.";
+      }
+      setError(message);
       setIsScanning(false);
+      // Libère toute instance partiellement démarrée pour que « Réessayer »
+      // recrée un scanner propre (sinon double instance sur le même élément).
+      scannerRef.current = null;
     }
   }, [fps, qrbox]);
 

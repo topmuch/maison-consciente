@@ -24,6 +24,7 @@ import { youTubeThumb } from "@/lib/youtube-utils";
 import { getDailyHoroscope } from "@/lib/horoscope";
 import { getEphemerides, type EphemerisEvent } from "@/lib/ephemerides";
 import { pantryStatus } from "@/lib/pantry-utils";
+import { findEntranceZoneIds } from "@/lib/scan-entry";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
@@ -284,6 +285,23 @@ export async function POST(request: NextRequest) {
       week: menuWeek,
     };
 
+    /* ── Bug 5 : pochettes/covers exclus de l'onglet Photos ──
+       Les images des rubriques YouTube (module divertissement) sont
+       stockées dans la même bibliothèque MediaItem que les photos de
+       famille ; on exclut celles référencées comme imageUrl d'une
+       rubrique pour que l'onglet Photos ne montre que les vraies
+       photos (le filtre mimeType image/ écarte déjà vidéos/audios/PDF). */
+    const ytCategoryImages = await db.youTubeCategory
+      .findMany({ where: { householdId }, select: { imageUrl: true } })
+      .catch(() => [] as Array<{ imageUrl: string | null }>);
+    const coverMediaIds = Array.from(
+      new Set(
+        (ytCategoryImages ?? [])
+          .map((c) => c.imageUrl?.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] ?? null)
+          .filter((id): id is string => !!id),
+      ),
+    );
+
     /* ── Contenu famille (portail familial, pas invité) ── */
     const [
       contextSuggestion,
@@ -298,6 +316,8 @@ export async function POST(request: NextRequest) {
       emergencyContacts,
       news,
       mediaLibrary,
+      tvVideos,
+      entryUnreadCount,
       youtubeCats,
       radioStations,
       agendaEvents,
@@ -460,13 +480,16 @@ export async function POST(request: NextRequest) {
           ?.activeSources ?? DEFAULT_NEWS_SOURCES,
         6,
       ).catch(() => []),
-      // Bibliothèque multimédia du foyer (12 derniers — Phase 2)
-      // On écarte les pochettes/couverture (musique, films) : elles ne
-      // doivent pas se mélanger aux vraies photos de la famille.
+      // Bibliothèque multimédia du foyer — PHOTOS UNIQUEMENT (Bug 5)
+      // 1. mimeType image/ : les vidéos/audios/PDF ne mangent plus les slots
+      //    (ils partent dans mediaVideos pour le Mode TV) ;
+      // 2. pochettes/covers nommées écartées (pochette, cover, affiche…) ;
+      // 3. images de rubriques YouTube exclues via leur référence /api/media?id=.
       db.mediaItem
         .findMany({
           where: {
             householdId,
+            mimeType: { startsWith: "image/" },
             AND: [
               { name: { not: { contains: "pochette" } } },
               { name: { not: { contains: "cover" } } },
@@ -476,6 +499,7 @@ export async function POST(request: NextRequest) {
               { name: { not: { contains: "artwork" } } },
               { name: { not: { contains: "thumbnail" } } },
               { name: { not: { contains: "membre-avatar" } } },
+              ...(coverMediaIds.length ? [{ id: { notIn: coverMediaIds } }] : []),
             ],
           },
           orderBy: { createdAt: "desc" },
@@ -483,6 +507,27 @@ export async function POST(request: NextRequest) {
           select: { id: true, name: true, mimeType: true, createdAt: true },
         })
         .catch(() => []),
+      // Vidéos du foyer (Mode TV — cast depuis le portail) — séparées des
+      // photos depuis le fix « covers dans l'onglet Photo »
+      db.mediaItem
+        .findMany({
+          where: { householdId, mimeType: { startsWith: "video/" } },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: { id: true, name: true, mimeType: true, createdAt: true },
+        })
+        .catch(() => []),
+      // Messages laissés sur le QR de l'entrée encore non lus
+      // (badge visuel de l'onglet Messages du portail salon)
+      findEntranceZoneIds(householdId)
+        .then((ids) =>
+          ids.length
+            ? db.message.count({
+                where: { householdId, zoneId: { in: ids }, isRead: false },
+              })
+            : 0,
+        )
+        .catch(() => 0),
       // Module YouTube : rubriques + contenus associés à cette zone (façon Netflix)
       db.youTubeCategory
         .findMany({
@@ -639,6 +684,11 @@ export async function POST(request: NextRequest) {
     const zoneNameLower = zone.name.toLowerCase();
     const isKitchen =
       zoneNameLower.includes("cuisine") || zoneNameLower.includes("kitchen");
+    // Minuteur réservé à la cuisine (demande du foyer) : retiré des autres
+    // pièces même si un toggle global du module Widgets l'avait ajouté partout.
+    if (!isKitchen) {
+      finalWidgets = finalWidgets.filter((w) => w !== "timers");
+    }
     if (isKitchen && !finalWidgets.includes("recipes")) {
       finalWidgets.push("recipes");
     }
@@ -854,6 +904,16 @@ export async function POST(request: NextRequest) {
         createdAt: m.createdAt,
         url: `/api/media?id=${m.id}`,
       })),
+      // Vidéos du foyer (Mode TV) — séparées des photos (Bug 5)
+      mediaVideos: (tvVideos ?? []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        mimeType: m.mimeType,
+        createdAt: m.createdAt,
+        url: `/api/media?id=${m.id}`,
+      })),
+      // Badge de l'onglet Messages (messages non lus laissés sur le QR entrée)
+      entryUnread: entryUnreadCount ?? 0,
       // Météo temps réel
       weather,
       // Famille à la maison (statuts de présence réels)

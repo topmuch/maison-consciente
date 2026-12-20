@@ -13,7 +13,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Film, Music, Play, Star, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Film, Music, Play, Radio as RadioIcon, Star, X } from 'lucide-react';
+import { RadioStationGrid, type RadioStationData } from '@/components/scan/portal-widgets';
 
 export interface ScanYouTubeItem {
   id: string;
@@ -212,6 +213,7 @@ export function YouTubeShowcaseCard({
   delay,
   scope,
   sectionTitle,
+  radio,
 }: {
   accent: string;
   data: ScanYouTubeData;
@@ -220,8 +222,14 @@ export function YouTubeShowcaseCard({
   scope?: 'video' | 'music';
   /** Titre de la section (ex: « Films & Vidéos », « Musique »). */
   sectionTitle?: string;
+  /** Stations radio du foyer — ajoute l'onglet Radio à côté de Vidéos/Musique. */
+  radio?: RadioStationData[];
 }) {
-  const [tab, setTab] = useState<'video' | 'music'>(scope ?? (data.video.length > 0 ? 'video' : 'music'));
+  type ShowcaseTab = 'video' | 'music' | 'radio';
+  const hasRadio = !!radio && radio.length > 0;
+  const [tab, setTab] = useState<ShowcaseTab>(
+    scope ?? (data.video.length > 0 ? 'video' : data.music.length > 0 ? 'music' : hasRadio ? 'radio' : 'video')
+  );
   const [openCategoryId, setOpenCategoryId] = useState<string | null>(null);
   // Lecteur : contenu en cours + file d'attente (playlist en lecture auto)
   const [playing, setPlaying] = useState<{ item: ScanYouTubeItem; queue: string[] } | null>(null);
@@ -248,7 +256,8 @@ export function YouTubeShowcaseCard({
     });
   };
 
-  const categories = data[tab];
+  const categories =
+    tab === 'video' ? data.video : tab === 'music' ? data.music : [];
   const openCategory = useMemo(
     () => categories.find((c) => c.id === openCategoryId) || null,
     [categories, openCategoryId],
@@ -300,14 +309,21 @@ export function YouTubeShowcaseCard({
     return () => window.removeEventListener('keydown', onKey);
   }, [playing, openCategory]);
 
-  const switchTab = (next: 'video' | 'music') => {
+  const switchTab = (next: ShowcaseTab) => {
     setTab(next);
     setOpenCategoryId(null);
   };
 
-  const otherTab: 'video' | 'music' | null = tab === 'video' ? (data.music.length ? 'music' : null) : data.video.length ? 'video' : null;
+  /* Onglets disponibles : Vidéos, Musique (+ Radio si des stations existent).
+     En mode « scopé » (cuisine : sections séparées), le sélecteur est masqué. */
+  const TAB_ITEMS: Array<{ key: ShowcaseTab; label: string; icon: React.ElementType }> = [
+    ...(data.video.length ? [{ key: 'video' as const, label: 'Vidéos', icon: Film }] : []),
+    ...(data.music.length ? [{ key: 'music' as const, label: 'Musique', icon: Music }] : []),
+    ...(hasRadio ? [{ key: 'radio' as const, label: 'Radio', icon: RadioIcon }] : []),
+  ];
   const kindLabel = tab === 'video' ? 'Vidéos' : 'Musiques';
-  const emptyOther = tab === 'video' ? data.music.length === 0 : data.video.length === 0;
+
+  const HeaderIcon = tab === 'radio' ? RadioIcon : tab === 'video' ? Film : Music;
 
   return (
     <motion.section
@@ -319,45 +335,36 @@ export function YouTubeShowcaseCard({
       {/* En-tête + onglets (wrappés — ne doivent jamais déborder du portail) */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          {tab === 'video' ? (
-            <Film className="h-4 w-4 shrink-0" style={{ color: accent }} />
-          ) : (
-            <Music className="h-4 w-4 shrink-0" style={{ color: accent }} />
-          )}
+          <HeaderIcon className="h-4 w-4 shrink-0" style={{ color: accent }} />
           <p className="truncate text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
             {sectionTitle ?? 'Divertissement'}
           </p>
         </div>
-        {/* Sélecteur Vidéos / Musique : masqué en mode section scopée */}
-        {!scope && !emptyOther && otherTab && (
+        {/* Sélecteur Vidéos / Musique / Radio : masqué en mode section scopée */}
+        {!scope && TAB_ITEMS.length > 1 && (
           <div className="flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-black/30 p-1">
-            <button
-              type="button"
-              onClick={() => switchTab('video')}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-                tab === 'video' ? 'text-black' : 'text-white/60 hover:text-white'
-              }`}
-              style={tab === 'video' ? { background: accent } : undefined}
-            >
-              <Film className="h-3 w-3" />
-              Vidéos
-            </button>
-            <button
-              type="button"
-              onClick={() => switchTab('music')}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-                tab === 'music' ? 'text-black' : 'text-white/60 hover:text-white'
-              }`}
-              style={tab === 'music' ? { background: accent } : undefined}
-            >
-              <Music className="h-3 w-3" />
-              Musique
-            </button>
+            {TAB_ITEMS.map(({ key, label, icon: TabIcon }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => switchTab(key)}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                  tab === key ? 'text-black' : 'text-white/60 hover:text-white'
+                }`}
+                style={tab === key ? { background: accent } : undefined}
+              >
+                <TabIcon className="h-3 w-3" />
+                {label}
+              </button>
+            ))}
           </div>
         )}
       </div>
 
-      {openCategory ? (
+      {tab === 'radio' && radio && radio.length > 0 ? (
+        /* ── Onglet RADIO : stations en direct du foyer ── */
+        <RadioStationGrid stations={radio} accent={accent} />
+      ) : openCategory ? (
         /* ── Vue rubrique : toutes les affiches de l'univers ── */
         <div>
           <div className="mb-3 flex items-center justify-between gap-2">

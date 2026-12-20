@@ -58,7 +58,9 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(self), geolocation=(self)",
+            // camera=(self) : autorise la caméra same-origin (scanner code-barres
+            // du dashboard) tout en la bloquant pour les tiers embarqués.
+            value: "camera=(self), microphone=(self), geolocation=(self)",
           },
           {
             key: "X-XSS-Protection",

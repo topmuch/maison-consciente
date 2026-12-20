@@ -6,8 +6,11 @@
 
    - Orbe flottant bas-droit : pulse lent (idle) → rapide + teal
      (écoute) → rotation lente + violet (traitement) → flash vert
-     (réponse). Clic → ouvre l'overlay et démarre l'écoute STT.
-     Sans STT : fallback clavier (saisie texte).
+     (réponse). Clic → ouvre l'overlay : warm-up permission micro puis
+     écoute STT. Sans SpeechRecognition (Firefox, Safari, webviews) ou
+     en cas d'échec STT : fallback enregistreur MediaRecorder → base64
+     → POST /api/scan-voice (transcription ASR serveur). La saisie
+     clavier reste toujours disponible.
    - Overlay : transcription temps réel (interim en italique),
      carte de réponse glassmorphism + badge moteur (regex / IA /
      local), chips de suggestions, historique (5 dernières),
@@ -17,7 +20,7 @@
      window 'maellis-media-control' { detail: data } — consommé par
      PlaylistsCard / AmbianceCard du portail.
 
-   Hook : useMaellisVoice (Web Speech API STT + TTS, barge-in).
+   Hook : useMaellisVoice (Web Speech API STT + TTS, barge-in, onError).
    ═══════════════════════════════════════════════════════════════ */
 
 import {
@@ -150,6 +153,36 @@ function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 }
 
+/* ── Codes d'erreur STT fatals → bascule immédiate en enregistrement
+   serveur (MediaRecorder). Les autres erreurs tolèrent 2 occurrences. ── */
+const STT_FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'network', 'audio-capture']);
+
+/** Taille max du data URL audio avant envoi (garde-fou payload API). */
+const MAX_AUDIO_DATA_URL_LENGTH = 700_000;
+
+/** Durée max d'un enregistrement serveur (identique au portail QR). */
+const MAX_RECORDING_SECONDS = 15;
+
+/* ── Warm-up permission micro : déclenche la demande navigateur et
+   débloque les enregistrements ultérieurs (pattern ScanVoiceAssistant).
+   Retourne le flux obtenu (l'appelant stoppe les pistes). ── */
+async function ensureMicPermission(): Promise<MediaStream | null> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    return stream;
+  } catch {
+    return null;
+  }
+}
+
+/* ── mimeType MediaRecorder supporté : webm/opus → webm → mp4 → défaut. ── */
+function pickRecorderMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined') return undefined;
+  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type));
+}
+
 /* Barres égaliseur animées (écoute en cours) */
 function VoiceBars({ color }: { color: string }) {
   return (
@@ -178,6 +211,17 @@ export function MaellisVoiceOverlay({
   zoneSlug: string;
   accent?: string;
 }) {
+  /* ── Ponts vers les derniers callbacks STT (définis plus bas dans le
+     corps du composant ; le hook est instancié avant eux) ── */
+  const onTranscriptRef = useRef<(text: string, isFinal: boolean) => void>(() => {});
+  const onSttErrorRef = useRef<(code: string) => void>(() => {});
+  const bridgeTranscript = useCallback((text: string, isFinal: boolean) => {
+    onTranscriptRef.current(text, isFinal);
+  }, []);
+  const bridgeSttError = useCallback((code: string) => {
+    onSttErrorRef.current(code);
+  }, []);
+
   /* ── Hook vocal réel (STT Web Speech + TTS speechSynthesis) ── */
   const {
     transcript,
@@ -192,7 +236,12 @@ export function MaellisVoiceOverlay({
     stop,
     clearTranscript,
     clearError,
-  } = useMaellisVoice({ lang: 'fr-FR', voiceProfile: 'particulier' });
+  } = useMaellisVoice({
+    lang: 'fr-FR',
+    voiceProfile: 'particulier',
+    onTranscript: bridgeTranscript,
+    onError: bridgeSttError,
+  });
 
   /* ── État UI ── */
   const [open, setOpen] = useState(false);
@@ -211,18 +260,36 @@ export function MaellisVoiceOverlay({
   const lastAutoRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
   const sendRef = useRef<(text: string) => void>(() => {});
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const openRef = useRef(false);
+
+  /* ── Enregistreur serveur — fallback universel quand SpeechRecognition
+     est absent (Firefox, Safari, webviews) ou défaillant :
+     MediaRecorder → audio base64 → POST /api/scan-voice ── */
+  const [fallbackRecording, setFallbackRecording] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [recorderSupported, setRecorderSupported] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recChunksRef = useRef<Blob[]>([]);
+  const recStreamRef = useRef<MediaStream | null>(null);
+  const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recSecondsRef = useRef(0);
+  /* STT défaillant pour la session → prochaines captures en enregistreur */
+  const sttBrokenRef = useRef(false);
+  const sttFailCountRef = useRef(0);
 
   /* ── Machine à états visuelle ── */
   const phase: Phase = useMemo(() => {
     if (busy) return 'processing';
     if (isSpeaking) return 'speaking';
-    if (isListening) return 'listening';
+    if (isListening || fallbackRecording) return 'listening';
     if (response) return 'response';
     return 'idle';
-  }, [busy, isSpeaking, isListening, response]);
+  }, [busy, isSpeaking, isListening, fallbackRecording, response]);
 
   const theme = PHASE_THEME[phase];
   const sttSupported = capabilities.sttSupported;
+  const micAvailable = sttSupported || recorderSupported;
+  const capturing = isListening || fallbackRecording;
 
   /* ── Historique : GET /api/voice/history?zoneSlug=…&take=5 ── */
   const loadHistory = useCallback(async () => {
@@ -273,6 +340,203 @@ export function MaellisVoiceOverlay({
     [capabilities.ttsSupported, speak, loadHistory],
   );
 
+  /* Transcription finale STT → envoi automatique (hors cycle de rendu) */
+  const handleTranscript = useCallback((text: string, isFinal: boolean) => {
+    if (!isFinal) return;
+    const clean = text.trim();
+    if (!clean) return;
+    /* Transcription reçue = STT opérationnel : remet le compteur d'échecs à zéro */
+    sttFailCountRef.current = 0;
+    const now = Date.now();
+    if (lastAutoRef.current.text === clean && now - lastAutoRef.current.at < 2000) return;
+    lastAutoRef.current = { text: clean, at: now };
+    setTimeout(() => sendRef.current(clean), 0);
+  }, []);
+
+  /* ── Enregistreur serveur — FALLBACK UNIVERSEL (navigateurs sans
+     SpeechRecognition : Firefox, Safari, webviews). Même contrat que
+     ScanVoiceAssistant : MediaRecorder → audio base64 → POST
+     /api/scan-voice (transcription ASR serveur + intentions invité). ── */
+
+  /* Libère piste audio / timers / état de l'enregistreur (sans envoi) */
+  const cleanupRecorder = useCallback(() => {
+    if (recTimerRef.current) {
+      clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+    try { recStreamRef.current?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+    recStreamRef.current = null;
+    recorderRef.current = null;
+    recChunksRef.current = [];
+    setFallbackRecording(false);
+    setRecSeconds(0);
+  }, []);
+
+  /* Envoi de l'audio : même pipeline de réponse que les résultats STT */
+  const sendAudioToMaellis = useCallback(
+    async (blob: Blob) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setBusy(true);
+      setSendError(null);
+      setLastSent('');
+      clearTranscript();
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(String(reader.result));
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        /* Garde-fou taille du payload : on aborte sans envoyer */
+        if (dataUrl.length > MAX_AUDIO_DATA_URL_LENGTH) {
+          setSendError('Message trop long — réenregistrez une commande plus courte.');
+          return;
+        }
+        const res = await fetch('/api/scan-voice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug: zoneSlug, audio: dataUrl }),
+        });
+        const json = (await res.json()) as VoiceCommandResponse;
+        if (!res.ok || !json.success) {
+          setSendError(json?.error || "La maison n'a pas pu traiter cette commande.");
+          return;
+        }
+        /* Réponse routée comme un résultat STT : carte + TTS + lecteur */
+        applyResponse(json, json.transcript?.trim() || 'Commande vocale');
+      } catch {
+        setSendError('Connexion impossible. Vérifiez votre réseau.');
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    },
+    [zoneSlug, applyResponse, clearTranscript],
+  );
+
+  /* Arrête l'enregistreur (send=true → construit le blob et l'envoie) */
+  const stopFallbackRecording = useCallback(
+    (send: boolean) => {
+      const rec = recorderRef.current;
+      if (!rec) return;
+      if (recTimerRef.current) {
+        clearInterval(recTimerRef.current);
+        recTimerRef.current = null;
+      }
+      if (rec.state === 'inactive') {
+        cleanupRecorder();
+        return;
+      }
+      rec.onstop = () => {
+        const chunks = recChunksRef.current;
+        const mimeType = rec.mimeType || 'audio/webm';
+        cleanupRecorder();
+        if (!send) return;
+        const blob = new Blob(chunks, { type: mimeType });
+        if (blob.size <= 2000) {
+          setSendError("L'enregistrement était vide — réessayez.");
+          return;
+        }
+        void sendAudioToMaellis(blob);
+      };
+      try { rec.stop(); } catch { cleanupRecorder(); }
+    },
+    [cleanupRecorder, sendAudioToMaellis],
+  );
+
+  /* Démarre l'enregistrement micro (max 15 s puis envoi automatique) */
+  const startFallbackRecording = useCallback(async () => {
+    if (typeof window === 'undefined' || typeof MediaRecorder === 'undefined') {
+      setSendError("L'enregistrement audio n'est pas disponible sur ce navigateur — écrivez votre commande.");
+      return;
+    }
+    if (recorderRef.current) return;
+    /* Arrête une écoute STT éventuelle (bascule vers l'enregistreur) */
+    stopListening();
+    const stream = await ensureMicPermission();
+    if (!stream) {
+      setSendError('Micro non autorisé — autorisez l’accès au micro ou écrivez votre commande.');
+      return;
+    }
+    recStreamRef.current = stream;
+    recChunksRef.current = [];
+    try {
+      const mimeType = pickRecorderMimeType();
+      const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) recChunksRef.current.push(e.data);
+      };
+      rec.start();
+      recorderRef.current = rec;
+      recSecondsRef.current = 0;
+      setRecSeconds(0);
+      setFallbackRecording(true);
+      recTimerRef.current = setInterval(() => {
+        recSecondsRef.current += 1;
+        setRecSeconds(recSecondsRef.current);
+        if (recSecondsRef.current >= MAX_RECORDING_SECONDS) stopFallbackRecording(true);
+      }, 1000);
+    } catch {
+      cleanupRecorder();
+      setSendError("L'enregistrement audio a échoué sur ce navigateur — écrivez votre commande.");
+    }
+  }, [stopListening, stopFallbackRecording, cleanupRecorder]);
+
+  /* ── Échec STT (micro refusé, réseau, capture audio, échecs répétés) →
+     bascule automatique en enregistrement serveur pour la session ── */
+  const handleSttError = useCallback(
+    (code: string) => {
+      if (!open || code === 'aborted') return;
+      if (!STT_FATAL_ERRORS.has(code)) {
+        /* no-speech = simple silence ; les autres échecs tolèrent 1 essai */
+        if (code === 'no-speech') return;
+        sttFailCountRef.current += 1;
+        if (sttFailCountRef.current < 2) return;
+      }
+      sttBrokenRef.current = true;
+      sttFailCountRef.current = 0;
+      clearError();
+      void startFallbackRecording();
+    },
+    [open, startFallbackRecording, clearError],
+  );
+
+  /* ── Démarrage unifié : warm-up permission micro (déclenche la demande
+     navigateur, pattern ScanVoiceAssistant) puis écoute STT si
+     disponible — sinon enregistrement serveur MediaRecorder ── */
+  const startVoiceCapture = useCallback(async () => {
+    if (busyRef.current) return;
+    const stream = await ensureMicPermission();
+    if (!stream) {
+      setSendError('Micro non autorisé — autorisez l’accès au micro ou écrivez votre commande.');
+      return;
+    }
+    /* Warm-up terminé : la piste est rendue immédiatement */
+    stream.getTracks().forEach((t) => t.stop());
+    if (!openRef.current) return;
+    const SpeechRecognitionAPI =
+      typeof window !== 'undefined'
+        ? window.SpeechRecognition || window.webkitSpeechRecognition
+        : undefined;
+    if (SpeechRecognitionAPI && !sttBrokenRef.current) {
+      sttFailCountRef.current = 0;
+      startListening();
+      return;
+    }
+    await startFallbackRecording();
+  }, [startListening, startFallbackRecording]);
+
+  /* Ponts vers les derniers callbacks STT (hook instancié plus haut) */
+  useEffect(() => {
+    onTranscriptRef.current = handleTranscript;
+    onSttErrorRef.current = handleSttError;
+  }, [handleTranscript, handleSttError]);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
   /* ── Envoi d'une commande : POST /api/voice/command ── */
   const sendCommand = useCallback(
     async (rawText: string) => {
@@ -283,6 +547,7 @@ export function MaellisVoiceOverlay({
       setSendError(null);
       setLastSent(text);
       stopListening();
+      stopFallbackRecording(false);
       clearTranscript();
       try {
         const res = await fetch('/api/voice/command', {
@@ -303,19 +568,8 @@ export function MaellisVoiceOverlay({
         setBusy(false);
       }
     },
-    [zoneSlug, stopListening, clearTranscript, applyResponse],
+    [zoneSlug, stopListening, stopFallbackRecording, clearTranscript, applyResponse],
   );
-
-  /* Transcription finale STT → envoi automatique (hors cycle de rendu) */
-  const handleTranscript = useCallback((text: string, isFinal: boolean) => {
-    if (!isFinal) return;
-    const clean = text.trim();
-    if (!clean) return;
-    const now = Date.now();
-    if (lastAutoRef.current.text === clean && now - lastAutoRef.current.at < 2000) return;
-    lastAutoRef.current = { text: clean, at: now };
-    setTimeout(() => sendRef.current(clean), 0);
-  }, []);
 
   useEffect(() => {
     sendRef.current = (text: string) => {
@@ -330,6 +584,7 @@ export function MaellisVoiceOverlay({
     busyRef.current = true;
     setBusy(true);
     setSendError(null);
+    stopFallbackRecording(false);
     try {
       const res = await fetch('/api/voice/feedback', {
         method: 'POST',
@@ -348,28 +603,62 @@ export function MaellisVoiceOverlay({
       busyRef.current = false;
       setBusy(false);
     }
-  }, [correction, lastCommand, zoneSlug, applyResponse]);
+  }, [correction, lastCommand, zoneSlug, stopFallbackRecording, applyResponse]);
 
   /* ── Ouverture / fermeture ── */
   const closeOverlay = useCallback(() => {
     stopListening();
+    stopFallbackRecording(false);
     stop();
+    openRef.current = false;
     setOpen(false);
-  }, [stopListening, stop]);
+  }, [stopListening, stopFallbackRecording, stop]);
 
   const handleOrbClick = useCallback(() => {
+    if (busyRef.current) return;
     if (open) {
-      /* Toggle écoute si l'overlay est déjà actif */
-      if (isListening) stopListening();
-      else if (sttSupported) startListening();
+      /* Toggle écoute / enregistrement si l'overlay est déjà actif */
+      if (fallbackRecording) {
+        stopFallbackRecording(true);
+        return;
+      }
+      if (isListening) {
+        stopListening();
+        return;
+      }
+      void startVoiceCapture();
       return;
     }
+    openRef.current = true;
     setOpen(true);
     clearError();
     setSendError(null);
-    /* Sans STT : l'overlay s'ouvre en mode saisie texte (fallback clavier) */
-    if (sttSupported) startListening();
-  }, [open, isListening, sttSupported, startListening, stopListening, clearError]);
+    /* Warm-up micro puis écoute STT — ou enregistrement serveur sans STT */
+    void startVoiceCapture();
+  }, [
+    open,
+    isListening,
+    fallbackRecording,
+    startVoiceCapture,
+    stopListening,
+    stopFallbackRecording,
+    clearError,
+  ]);
+
+  /* ── Nettoyage complet au démontage : pistes audio + timers ── */
+  useEffect(() => {
+    return () => {
+      if (recTimerRef.current) {
+        clearInterval(recTimerRef.current);
+        recTimerRef.current = null;
+      }
+      try { recorderRef.current?.stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      try { recStreamRef.current?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      recorderRef.current = null;
+      recStreamRef.current = null;
+      recChunksRef.current = [];
+    };
+  }, []);
 
   /* Escape → fermer ; focus initial sur le bouton fermer ; MAJ historique */
   useEffect(() => {
@@ -396,10 +685,19 @@ export function MaellisVoiceOverlay({
     };
   }, [open]);
 
+  /* Support MediaRecorder (déterminé côté client — évite un mismatch SSR) */
+  useEffect(() => {
+    setRecorderSupported(
+      typeof window !== 'undefined' && typeof window.MediaRecorder === 'function',
+    );
+  }, []);
+
   /* ── Titres de la barre supérieure ── */
   const title =
     phase === 'listening'
-      ? 'Maellis écoute…'
+      ? fallbackRecording
+        ? 'Maellis enregistre…'
+        : 'Maellis écoute…'
       : phase === 'processing'
         ? 'Maellis réfléchit…'
         : phase === 'speaking' || phase === 'response'
@@ -408,7 +706,7 @@ export function MaellisVoiceOverlay({
 
   const rootStyle = { '--mvx-accent': accent } as CSSProperties;
   const ActionIcon = ACTION_ICONS[response?.actionType ?? ''] ?? Sparkles;
-  const OrbIcon = sttSupported ? Mic : Keyboard;
+  const OrbIcon = micAvailable ? Mic : Keyboard;
 
   return (
     <div style={rootStyle}>
@@ -445,7 +743,7 @@ export function MaellisVoiceOverlay({
             type="button"
             onClick={handleOrbClick}
             aria-label="Maellis, assistant vocal"
-            aria-pressed={isListening}
+            aria-pressed={capturing}
             className="mvx-focus absolute inset-0 flex h-16 w-16 items-center justify-center rounded-full text-white"
             animate={{
               scale:
@@ -534,18 +832,31 @@ export function MaellisVoiceOverlay({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  {sttSupported && (
+                  {micAvailable && (
                     <button
                       type="button"
-                      onClick={() => (isListening ? stopListening() : startListening())}
-                      aria-label={isListening ? 'Arrêter l’écoute' : 'Démarrer l’écoute'}
+                      onClick={() => {
+                        if (capturing) {
+                          if (fallbackRecording) stopFallbackRecording(true);
+                          else stopListening();
+                          return;
+                        }
+                        void startVoiceCapture();
+                      }}
+                      aria-label={
+                        fallbackRecording
+                          ? 'Terminer et envoyer l’enregistrement'
+                          : isListening
+                            ? 'Arrêter l’écoute'
+                            : 'Démarrer l’écoute'
+                      }
                       className="mvx-focus flex h-10 w-10 items-center justify-center rounded-full transition-colors"
                       style={{
-                        background: isListening ? `${accent}26` : 'rgba(255,255,255,0.06)',
-                        color: isListening ? accent : 'rgba(255,255,255,0.7)',
+                        background: capturing ? `${accent}26` : 'rgba(255,255,255,0.06)',
+                        color: capturing ? accent : 'rgba(255,255,255,0.7)',
                       }}
                     >
-                      {isListening ? (
+                      {capturing ? (
                         <MicOff className="h-4 w-4" aria-hidden="true" />
                       ) : (
                         <Mic className="h-4 w-4" aria-hidden="true" />
@@ -617,7 +928,11 @@ export function MaellisVoiceOverlay({
                     ) : transcript ? (
                       <p className="max-w-full text-xl font-medium leading-snug text-white">{transcript}</p>
                     ) : (
-                      <p className="text-sm text-white/50">Parlez… je vous écoute</p>
+                      <p className="text-sm text-white/50">
+                        {fallbackRecording
+                          ? `Enregistrement… ${recSeconds} s — appuyez sur l’orbe pour envoyer`
+                          : 'Parlez… je vous écoute'}
+                      </p>
                     )}
                   </>
                 )}
@@ -634,7 +949,7 @@ export function MaellisVoiceOverlay({
                   <div className="flex flex-col items-center gap-3">
                     <VoiceBars color={`${accent}88`} />
                     <p className="text-sm text-white/50">
-                      {sttSupported
+                      {micAvailable
                         ? 'Appuyez sur le micro et parlez, ou choisissez une suggestion'
                         : 'Écrivez votre commande ou choisissez une suggestion'}
                     </p>
@@ -646,7 +961,9 @@ export function MaellisVoiceOverlay({
                   <div className="w-full">
                     <p className="mb-2.5 flex items-center justify-center gap-1.5 text-xs text-white/45">
                       <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
-                      Micro non disponible — utilisez la saisie texte
+                      {recorderSupported
+                        ? 'Ou écrivez votre commande ci-dessous'
+                        : 'Micro non disponible — utilisez la saisie texte'}
                     </p>
                     <div className="flex items-end gap-2">
                       <input

@@ -144,21 +144,19 @@ export interface PortalData {
 
 const fmtMoney = (cents: number) => `${Math.round(cents / 100).toLocaleString('fr-FR')} F CFA`;
 
-/* ═════════ RADIO — rubrique repliable + lecteur intégré ═════════ */
-export function RadioCard({
-  accent,
+/* ═════════ RADIO — grille de stations (lecteur partagé) ═════════
+   Réutilisée par RadioCard (rubrique repliable du portail) et par
+   l'onglet Radio du module Divertissement (youtube-showcase). */
+export function RadioStationGrid({
   stations,
-  delay,
+  accent,
 }: {
-  accent: string;
   stations: RadioStationData[];
-  delay?: number;
+  accent: string;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [errorId, setErrorId] = useState<string | null>(null);
-  // Rubrique repliée par défaut : la radio n'occupe pas tout l'écran d'accueil
-  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -177,7 +175,7 @@ export function RadioCard({
     try {
       if (!audioRef.current) {
         audioRef.current = new Audio();
-        audioRef.current.addEventListener('error', () => {
+        audioRef.current.addEventListener("error", () => {
           setErrorId(playingId);
           setPlayingId(null);
         });
@@ -185,15 +183,70 @@ export function RadioCard({
       audioRef.current.pause();
       audioRef.current.src = station.streamUrl;
       audioRef.current.load();
-      void audioRef.current.play().then(() => setPlayingId(station.id)).catch(() => {
-        setErrorId(station.id);
-        setPlayingId(null);
-      });
+      void audioRef.current
+        .play()
+        .then(() => setPlayingId(station.id))
+        .catch(() => {
+          setErrorId(station.id);
+          setPlayingId(null);
+        });
     } catch {
       setErrorId(station.id);
       setPlayingId(null);
     }
   };
+
+  return (
+    <div className="grid grid-cols-2 gap-2.5">
+      {stations.map((s) => {
+        const playing = playingId === s.id;
+        return (
+          <button
+            key={s.id}
+            onClick={() => toggle(s)}
+            className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition-colors ${
+              playing
+                ? "border-transparent"
+                : "border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]"
+            }`}
+            style={playing ? { background: `${accent}1f`, borderColor: `${accent}66` } : undefined}
+          >
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+              style={{ background: playing ? `${accent}2e` : "rgba(255,255,255,0.06)" }}
+            >
+              {playing ? (
+                <Pause className="h-4 w-4" style={{ color: accent }} />
+              ) : (
+                <Play className="h-4 w-4 text-white/80" />
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-white">{s.name}</span>
+              <span className="block truncate text-[11px] text-white/45">
+                {errorId === s.id ? "Flux indisponible" : playing ? "En lecture…" : s.genre || "Direct"}
+              </span>
+            </span>
+            {playing && <Volume2 className="h-4 w-4 animate-pulse" style={{ color: accent }} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ═════════ RADIO — rubrique repliable + lecteur intégré ═════════ */
+export function RadioCard({
+  accent,
+  stations,
+  delay,
+}: {
+  accent: string;
+  stations: RadioStationData[];
+  delay?: number;
+}) {
+  // Rubrique repliée par défaut : la radio n'occupe pas tout l'écran d'accueil
+  const [expanded, setExpanded] = useState(false);
 
   if (!stations.length) return null;
 
@@ -222,43 +275,7 @@ export function RadioCard({
           className={`h-4 w-4 shrink-0 text-white/40 transition-transform ${expanded ? 'rotate-180' : ''}`}
         />
       </button>
-      {expanded && (
-        <div className="grid grid-cols-2 gap-2.5">
-          {stations.map((s) => {
-            const playing = playingId === s.id;
-            return (
-              <button
-                key={s.id}
-                onClick={() => toggle(s)}
-                className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition-colors ${
-                  playing
-                    ? 'border-transparent'
-                    : 'border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]'
-                }`}
-                style={playing ? { background: `${accent}1f`, borderColor: `${accent}66` } : undefined}
-              >
-                <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                  style={{ background: playing ? `${accent}2e` : 'rgba(255,255,255,0.06)' }}
-                >
-                  {playing ? (
-                    <Pause className="h-4 w-4" style={{ color: accent }} />
-                  ) : (
-                    <Play className="h-4 w-4 text-white/80" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-white">{s.name}</span>
-                  <span className="block truncate text-[11px] text-white/45">
-                    {errorId === s.id ? 'Flux indisponible' : playing ? 'En lecture…' : s.genre || 'Direct'}
-                  </span>
-                </span>
-                {playing && <Volume2 className="h-4 w-4 animate-pulse" style={{ color: accent }} />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {expanded && <RadioStationGrid stations={stations} accent={accent} />}
     </Shell>
   );
 }

@@ -71,7 +71,9 @@ const idleGlow: Variants = {
 const pulseRing1: Variants = {
   initial: { scale: 1, opacity: 0.6 },
   animate: {
-    scale: [1, 1.6, 1],
+    // Cibles réduites (~1.35) : les anneaux partent de la taille de l'orbe
+    // (inset-0) et restent contenus dans le panneau vitré.
+    scale: [1, 1.35, 1],
     opacity: [0.6, 0, 0.6],
     transition: { duration: 1.8, repeat: Infinity, ease: 'easeInOut' },
   },
@@ -81,7 +83,7 @@ const pulseRing1: Variants = {
 const pulseRing2: Variants = {
   initial: { scale: 1, opacity: 0.3 },
   animate: {
-    scale: [1, 2.0, 1],
+    scale: [1, 1.5, 1],
     opacity: [0.3, 0, 0.3],
     transition: { duration: 2.2, repeat: Infinity, ease: 'easeInOut', delay: 0.4 },
   },
@@ -222,9 +224,9 @@ export function HybridVoiceControl({
     }
   }, [voice]);
 
-  // Orb size
-  const orbSize = compact ? 'w-16 h-16' : 'w-24 h-24';
-  const iconSize = compact ? 'w-6 h-6' : 'w-8 h-8';
+  // Orb size (responsive en mode normal, fixe en mode compact)
+  const orbSize = compact ? 'w-16 h-16' : 'w-20 h-20 sm:w-24 sm:h-24';
+  const iconSize = compact ? 'w-6 h-6' : 'w-7 h-7 sm:w-8 sm:h-8';
 
   // State-based styling
   const getOrbClasses = (state: VoiceState) => {
@@ -344,7 +346,8 @@ export function HybridVoiceControl({
         )}
       </AnimatePresence>
 
-      {/* Orb container with ripple rings */}
+      {/* Orb container with ripple rings — les anneaux sont ancrés à la boîte de
+          l'orbe (absolute inset-0) et suivent automatiquement sa taille. */}
       <div className="relative flex items-center justify-center">
         {/* Listening ripple rings */}
         <AnimatePresence>
@@ -356,11 +359,8 @@ export function HybridVoiceControl({
                 initial="initial"
                 animate="animate"
                 exit="exit"
-                className={cn(
-                  'absolute rounded-full',
-                  'border-2 border-cyan-400/40',
-                  compact ? 'w-20 h-20' : 'w-32 h-32',
-                )}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full border-2 border-cyan-400/40"
               />
               <motion.span
                 key="ring-2"
@@ -368,11 +368,8 @@ export function HybridVoiceControl({
                 initial="initial"
                 animate="animate"
                 exit="exit"
-                className={cn(
-                  'absolute rounded-full',
-                  'border border-cyan-400/20',
-                  compact ? 'w-24 h-24' : 'w-40 h-40',
-                )}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full border border-cyan-400/20"
               />
             </>
           )}
@@ -418,13 +415,14 @@ export function HybridVoiceControl({
                   : 'Cliquez pour arrêter'
           }
         >
-          {/* Inner glow overlay */}
+          {/* Inner glow overlay — bg-gradient-radial n'existe pas en Tailwind v4,
+              on utilise la syntaxe arbitraire radial-gradient. */}
           <div
             className={cn(
               'absolute inset-0 rounded-full',
               voice.state === 'listening'
-                ? 'bg-gradient-radial from-cyan-300/20 to-transparent'
-                : 'bg-gradient-radial from-cyan-400/10 to-transparent',
+                ? 'bg-[radial-gradient(circle,rgba(34,211,238,0.18),transparent_70%)]'
+                : 'bg-[radial-gradient(circle,rgba(34,211,238,0.10),transparent_70%)]',
             )}
           />
 
@@ -483,7 +481,7 @@ export function HybridVoiceControl({
             )}
           >
             <p className="text-xs text-cyan-200/70 mb-0.5">Vous avez dit :</p>
-            <p className="text-sm text-cyan-100 font-medium leading-snug">
+            <p className="text-sm break-words text-cyan-100 font-medium leading-snug">
               &quot;{voice.transcript}&quot;
             </p>
           </motion.div>
@@ -508,7 +506,7 @@ export function HybridVoiceControl({
               <Volume2 className="w-3 h-3" />
               {activeWakeWord}
             </p>
-            <p className="text-sm text-foreground font-medium leading-snug">
+            <p className="text-sm break-words text-foreground font-medium leading-snug">
               {voice.lastResponse}
             </p>
           </motion.div>
