@@ -77,7 +77,13 @@ export function ScanVoiceAssistant({
   /* Nettoyage enregistreur à la fermeture */
   useEffect(() => {
     if (!open && recording) stopRecording(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
+  }, [open]);
+
+  /* Chef d'orchestre audio : assistant ouvert (écoute, voix,
+     enregistrement) → la musique de fond s'arrête ; fermé → reprise. */
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(open ? 'maellis-audio-pause' : 'maellis-audio-resume'));
   }, [open]);
 
   const stopRecorderOnly = () => {

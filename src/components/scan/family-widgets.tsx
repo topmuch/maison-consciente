@@ -535,6 +535,8 @@ export function VoiceRecordButton({
     recorderRef.current = null;
     setRecording(false);
     setSeconds(0);
+    // Enregistrement terminé → la musique de fond peut reprendre
+    window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
   };
 
   const stop = (doSend: boolean) => {
@@ -571,6 +573,8 @@ export function VoiceRecordButton({
       recorderRef.current = rec;
       setRecording(true);
       setSeconds(0);
+      // Micro ouvert → la musique de fond se coupe pendant l'enregistrement
+      window.dispatchEvent(new CustomEvent('maellis-audio-pause'));
       timerRef.current = setInterval(() => {
         setSeconds((s) => {
           if (s >= 59) {
@@ -1170,7 +1174,15 @@ export function AmbianceCard({
   const play = (s: SoundscapeData) => {
     // Ambiance YouTube → lecteur iframe (autoplay), sinon lecture audio locale
     if (isYouTubeUrl(s.url)) {
-      setPlayingId(playingId === s.id ? null : s.id);
+      if (playingId === s.id) {
+        setPlayingId(null);
+        // Ambiance stoppée → la musique de fond reprend
+        window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
+      } else {
+        setPlayingId(s.id);
+        // Ambiance lancée → la musique de fond s'arrête
+        window.dispatchEvent(new CustomEvent('maellis-audio-pause'));
+      }
       return;
     }
     const audio = getAudio();
@@ -1178,12 +1190,18 @@ export function AmbianceCard({
     if (playingId === s.id) {
       audio.pause();
       setPlayingId(null);
+      // Ambiance stoppée → la musique de fond reprend
+      window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
       return;
     }
     audio.pause();
     audio.src = s.url;
     audio.play()
-      .then(() => setPlayingId(s.id))
+      .then(() => {
+        setPlayingId(s.id);
+        // Ambiance lancée → la musique de fond s'arrête
+        window.dispatchEvent(new CustomEvent('maellis-audio-pause'));
+      })
       .catch(() => setPlayingId(null));
   };
 
@@ -1200,6 +1218,8 @@ export function AmbianceCard({
       } else if ((detail.action === 'stop' || detail.action === 'pause') && playingId) {
         audioRef.current?.pause();
         setPlayingId(null);
+        // Ambiance stoppée (voix) → la musique de fond reprend
+        window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
       }
     };
     window.addEventListener('maellis-media-control', handler);
@@ -1358,7 +1378,7 @@ export function PhotosCard({
                 className="group relative aspect-square overflow-hidden rounded-2xl border border-white/[0.08]"
                 aria-label={`Agrandir ${m.name}`}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+                { }
                 <img
                   src={`/api/media?id=${m.id}`}
                   alt={m.name}
@@ -1520,7 +1540,7 @@ export function MediaLibraryCard({
               className="block aspect-square rounded-xl overflow-hidden border border-white/[0.08] bg-black/30"
               title={m.name}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+              { }
               <img
                 src={`/api/media?id=${m.id}`}
                 alt={m.name}

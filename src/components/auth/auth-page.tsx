@@ -70,6 +70,16 @@ function AmberSpinner() {
   );
 }
 
+/* Destination après connexion : ?next=/… (QR SmartShop, liens profonds).
+   Seuls les chemins internes absolus sont acceptés — jamais un domaine externe. */
+function safeNextUrl(sessionId: string): string {
+  if (typeof window === 'undefined') return `/dashboard?s=${sessionId}`;
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (!next || !next.startsWith('/') || next.startsWith('//')) return `/dashboard?s=${sessionId}`;
+  // /dashboard consomme ?s= ; les autres pages (ex. /shop) s'en servent via le cookie
+  return next.startsWith('/dashboard') ? `${next}${next.includes('?') ? '&' : '?'}s=${sessionId}` : next;
+}
+
 /* ─── Main Auth Page ─── */
 export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: () => void; prefillType?: 'home' | null; onRegisterSuccess?: (householdType: string) => void } = {}) {
   const [activeTab, setActiveTab] = useState<'login' | 'register' | null>(prefillType ? 'register' : null);
@@ -186,7 +196,7 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
       toast.success('Bienvenue !');
       // Redirect with session in URL as fallback — middleware will set the cookie
       setTimeout(() => {
-        window.location.href = `/dashboard?s=${data.sessionId}`;
+        window.location.href = safeNextUrl(data.sessionId);
       }, 300);
       return;
     } catch (err) {
@@ -230,7 +240,7 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
 
       toast.success('Compte créé avec succès !');
       setTimeout(() => {
-        window.location.href = `/dashboard?s=${data.sessionId}`;
+        window.location.href = safeNextUrl(data.sessionId);
       }, 300);
       return;
     } catch (err) {

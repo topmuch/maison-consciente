@@ -14,6 +14,9 @@ interface CustomQRProps {
   showExport?: boolean;
   /** Image personnalisée au centre du QR (data URL du fichier choisi par le foyer) */
   logoUrl?: string | null;
+  /** URL cible personnalisée (ex. /shop pour le QR SmartShop) —
+      par défaut : /scan/<qrCode> */
+  customUrl?: string;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -48,15 +51,15 @@ function drawMcLogo(
   ctx.fillText('MC', x, y + 1);
 }
 
-export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', showExport = true, logoUrl }: CustomQRProps) {
+export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', showExport = true, logoUrl, customUrl }: CustomQRProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const qrRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
   const { speak } = useVoiceResponse();
 
-  const scanUrl = typeof window !== 'undefined'
+  const scanUrl = customUrl ?? (typeof window !== 'undefined'
     ? `${window.location.origin}/scan/${qrCode}`
-    : `/scan/${qrCode}`;
+    : `/scan/${qrCode}`);
 
   const exportPNG = useCallback(async () => {
     setExporting(true);
@@ -175,7 +178,7 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', show
           style={{ padding: '28px' }}
         >
           {logoUrl ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
+             
             <img
               src={logoUrl}
               alt={`Logo ${zoneName}`}

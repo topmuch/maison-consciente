@@ -88,6 +88,10 @@ interface ScanSessionProps {
     storeName?: string | null;
   } | null;
   onListChanged?: () => void;
+  /** Page autonome /shop (QR SmartShop) : pas de bouton fermer du dashboard */
+  standalone?: boolean;
+  /** Code-barres pré-scanné via /shop?ean=… (appareil photo natif du téléphone) */
+  initialEan?: string | null;
 }
 
 const CART_KEY = 'maellis-shop-cart-v1';
@@ -113,7 +117,7 @@ function parsePriceInput(raw: string): number | null {
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 /* ═══════════════════════ Composant ═══════════════════════ */
-export function ScanSession({ open, onClose, activeList, onListChanged }: ScanSessionProps) {
+export function ScanSession({ open, onClose, activeList, onListChanged, standalone = false, initialEan }: ScanSessionProps) {
   const [cart, setCart] = useState<SessionItem[]>([]);
   const [currency, setCurrency] = useState<Currency>('XOF');
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -297,6 +301,14 @@ export function ScanSession({ open, onClose, activeList, onListChanged }: ScanSe
     },
     [],
   );
+
+  /* Code-barres arrivé via l'URL (/shop?ean=…) → fiche produit directe */
+  const initialEanDoneRef = useRef(false);
+  useEffect(() => {
+    if (!open || !initialEan || initialEanDoneRef.current) return;
+    initialEanDoneRef.current = true;
+    void handleScanResult(initialEan);
+  }, [open, initialEan, handleScanResult]);
 
   /* ── FICHE → panier ── */
   const addToCart = useCallback(async () => {
@@ -533,13 +545,15 @@ export function ScanSession({ open, onClose, activeList, onListChanged }: ScanSe
                 <WifiOff className="h-3 w-3" /> hors-ligne
               </span>
             )}
-            <button
-              onClick={onClose}
-              aria-label="Fermer le mode courses"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-white/60 transition-colors hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            {!standalone && (
+              <button
+                onClick={onClose}
+                aria-label="Fermer le mode courses"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-white/60 transition-colors hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </header>
 
@@ -674,7 +688,7 @@ export function ScanSession({ open, onClose, activeList, onListChanged }: ScanSe
               <div className="rounded-3xl border border-white/10 bg-white/[0.05] p-5">
                 <div className="flex items-start gap-4">
                   {sheet.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
+                     
                     <img
                       src={sheet.imageUrl}
                       alt={sheet.found ? sheet.name : 'Produit'}

@@ -110,7 +110,7 @@ function ItemPoster({
     >
       <div className="relative aspect-video w-full">
         {item.thumbnail ? (
-          // eslint-disable-next-line @next/next/no-img-element
+           
           <img
             src={item.thumbnail}
             alt={item.title}
@@ -181,7 +181,7 @@ function CategoryPoster({
     >
       <div className="relative aspect-video w-full">
         {image ? (
-          // eslint-disable-next-line @next/next/no-img-element
+           
           <img
             src={image}
             alt={category.title}
@@ -309,6 +309,12 @@ export function YouTubeShowcaseCard({
     return () => window.removeEventListener('keydown', onKey);
   }, [playing, openCategory]);
 
+  /* Chef d'orchestre audio : YouTube joue → la musique de fond
+     s'arrête ; lecteur fermé → elle reprend. */
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(playing ? 'maellis-audio-pause' : 'maellis-audio-resume'));
+  }, [playing]);
+
   const switchTab = (next: ShowcaseTab) => {
     setTab(next);
     setOpenCategoryId(null);
@@ -402,7 +408,7 @@ export function YouTubeShowcaseCard({
           <div className="relative mb-4 overflow-hidden rounded-2xl border border-white/10">
             <div className="relative aspect-[2.4/1] w-full">
               {openCategory.imageUrl || openCategory.fallbackThumbnail ? (
-                // eslint-disable-next-line @next/next/no-img-element
+                 
                 <img
                   src={(openCategory.imageUrl || openCategory.fallbackThumbnail) as string}
                   alt={openCategory.title}

@@ -1175,7 +1175,7 @@ export function ZoneManager() {
               {/* Aperçu du logo actuel */}
               <div className="flex items-center justify-center w-14 h-14 rounded-xl bg-white shrink-0 overflow-hidden border border-white/10">
                 {qrLogo ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
+                   
                   <img src={qrLogo} alt="Logo actuel" className="w-full h-full object-cover" />
                 ) : (
                   <span className="text-xs font-bold text-[#04201c]">MC</span>
@@ -1273,6 +1273,40 @@ export function ZoneManager() {
               <p className="text-sm text-[#64748b]">Créez d'abord des zones pour générer des QR codes personnalisés.</p>
             </div>
           )}
+
+          {/* ── QR SmartShop — mode courses (cible /shop, protégé par session) ── */}
+          <div className="glass rounded-2xl inner-glow border-white/[0.06] p-5 mt-8">
+            <div className="grid grid-cols-1 items-center gap-5 sm:grid-cols-[220px_1fr]">
+              <CustomQR
+                zoneName="SmartShop"
+                qrCode="smartshop"
+                customUrl={typeof window !== 'undefined' ? `${window.location.origin}/shop` : '/shop'}
+                color="#22c55e"
+                size={200}
+                logoUrl={qrLogo}
+              />
+              <div className="min-w-0">
+                <h3 className="font-serif text-base font-semibold text-[#e2e8f0] flex items-center gap-2">
+                  QR SmartShop — courses
+                  <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                    Supermarché
+                  </span>
+                </h3>
+                <p className="text-xs text-[#64748b] mt-1 leading-relaxed">
+                  Collez-le sur le frigo ou gardez-le dans le portefeuille : un scan ouvre le
+                  scanner de courses en plein écran sur le téléphone (panier hors-ligne, total
+                  en direct, clôture → ticket + stock). La première fois, le téléphone demande
+                  la connexion du foyer, ensuite il reste connecté.
+                </p>
+                <a
+                  href="/dashboard?view=smart-shop&scan=1"
+                  className="mt-3 inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/20"
+                >
+                  Ouvrir le scanner maintenant
+                </a>
+              </div>
+            </div>
+          </div>
         </motion.div>
       )}
 

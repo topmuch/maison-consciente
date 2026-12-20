@@ -160,9 +160,12 @@ export function RadioStationGrid({
 
   useEffect(() => {
     return () => {
+      // Démontage pendant une lecture → la musique de fond peut revenir
+      if (playingId) window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
       audioRef.current?.pause();
       audioRef.current = null;
     };
+     
   }, []);
 
   const toggle = (station: RadioStationData) => {
@@ -170,6 +173,8 @@ export function RadioStationGrid({
     if (playingId === station.id) {
       audioRef.current?.pause();
       setPlayingId(null);
+      // Radio stoppée → la musique de fond reprend
+      window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
       return;
     }
     try {
@@ -178,6 +183,7 @@ export function RadioStationGrid({
         audioRef.current.addEventListener("error", () => {
           setErrorId(playingId);
           setPlayingId(null);
+          window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
         });
       }
       audioRef.current.pause();
@@ -185,7 +191,11 @@ export function RadioStationGrid({
       audioRef.current.load();
       void audioRef.current
         .play()
-        .then(() => setPlayingId(station.id))
+        .then(() => {
+          setPlayingId(station.id);
+          // Radio lancée → la musique de fond s'arrête
+          window.dispatchEvent(new CustomEvent('maellis-audio-pause'));
+        })
         .catch(() => {
           setErrorId(station.id);
           setPlayingId(null);

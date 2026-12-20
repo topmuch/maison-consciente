@@ -695,6 +695,12 @@ export function MaellisVoiceOverlay({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, loadHistory, closeOverlay]);
 
+  /* Chef d'orchestre audio : assistant ouvert (écoute, voix,
+     enregistrement) → la musique de fond s'arrête ; fermé → reprise. */
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(open ? 'maellis-audio-pause' : 'maellis-audio-resume'));
+  }, [open]);
+
   /* Verrouille le scroll de page quand l'overlay est ouvert */
   useEffect(() => {
     if (!open) return;

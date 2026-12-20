@@ -2044,6 +2044,18 @@ export function SmartShop() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   // Mode courses plein écran (fusion Scanner × Smart Shop)
   const [showScanSession, setShowScanSession] = useState(false);
+
+  /* QR SmartShop cliqué dans Zones & QR (…?view=smart-shop&scan=1)
+     → le scanner s'ouvre directement. */
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('scan') !== '1') return;
+    setShowScanSession(true);
+    params.delete('scan');
+    const qs = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+  }, []);
   const [stats, setStats] = useState<MonthlyStats | null>(null);
   const [selectedItem, setSelectedItem] = useState<ShoppingListItem | null>(null);
   const [editingItem, setEditingItem] = useState<ShoppingListItem | null>(null);
@@ -2723,10 +2735,11 @@ export function SmartShop() {
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => setShowRecipeModal(true)}
-                    className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20 transition-colors"
+                    className="flex h-10 items-center gap-1.5 rounded-xl bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-400 hover:bg-cyan-500/20 transition-colors"
                     title="Matcher une recette"
                   >
                     <ChefHat className="w-4 h-4" />
+                    <span className="hidden md:inline">Recette</span>
                   </motion.button>
                   {stockAlerts.length > 0 && (
                     <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-[9px] text-white flex items-center justify-center font-bold pointer-events-none">
@@ -2740,10 +2753,11 @@ export function SmartShop() {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={() => setShowPromos(!showPromos)}
-                  className={`p-2 rounded-lg transition-colors ${showPromos ? 'bg-rose-500/20 text-rose-400' : 'bg-white/[0.04] text-[#94a3b8] hover:text-rose-400'}`}
+                  className={`flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${showPromos ? 'bg-rose-500/20 text-rose-400' : 'bg-white/[0.04] text-[#94a3b8] hover:text-rose-400'}`}
                   title="Promotions"
                 >
                   <Tag className="w-4 h-4" />
+                  <span className="hidden md:inline">Promos</span>
                 </motion.button>
 
                 {/* Checkout button */}
@@ -2751,10 +2765,11 @@ export function SmartShop() {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={() => setShowCheckout(true)}
-                  className={`p-2 rounded-lg transition-colors bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20`}
+                  className={`flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20`}
                   title="Commander"
                 >
                   <Truck className="w-4 h-4" />
+                  <span className="hidden md:inline">Commander</span>
                 </motion.button>
 
                 {/* Phase 3 — Push notification toggle */}
@@ -2763,37 +2778,41 @@ export function SmartShop() {
                   whileTap={{ scale: 0.95 }}
                   onClick={handleTogglePush}
                   disabled={pushLoading}
-                  className={`p-2 rounded-lg transition-colors ${pushEnabled ? 'bg-purple-500/20 text-purple-400' : 'bg-white/[0.04] text-[#94a3b8] hover:text-purple-400'}`}
+                  className={`flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${pushEnabled ? 'bg-purple-500/20 text-purple-400' : 'bg-white/[0.04] text-[#94a3b8] hover:text-purple-400'}`}
                   title={pushEnabled ? 'Notifications activées' : 'Activer les notifications'}
                 >
                   {pushLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : pushEnabled ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
+                  <span className="hidden md:inline">Alertes</span>
                 </motion.button>
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={handleArchiveList}
-                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400 transition-colors"
+                  className="flex h-10 items-center gap-1.5 rounded-xl bg-white/[0.04] px-3 text-xs font-semibold text-[#94a3b8] hover:text-cyan-400 transition-colors"
                   title="Archiver"
                 >
                   <Archive className="w-4 h-4" />
+                  <span className="hidden md:inline">Archiver</span>
                 </motion.button>
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={handleExportCSV}
-                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400 transition-colors"
+                  className="flex h-10 items-center gap-1.5 rounded-xl bg-white/[0.04] px-3 text-xs font-semibold text-[#94a3b8] hover:text-cyan-400 transition-colors"
                   title="Exporter CSV"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
+                  <span className="hidden md:inline">CSV</span>
                 </motion.button>
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={handleExportTXT}
-                  className="p-2 rounded-lg bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400 transition-colors"
+                  className="flex h-10 items-center gap-1.5 rounded-xl bg-white/[0.04] px-3 text-xs font-semibold text-[#94a3b8] hover:text-cyan-400 transition-colors"
                   title="Exporter TXT"
                 >
                   <FileText className="w-4 h-4" />
+                  <span className="hidden md:inline">TXT</span>
                 </motion.button>
                 {activeList.status === 'active' && (
                   <motion.button
