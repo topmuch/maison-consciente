@@ -40,6 +40,7 @@ import {
   X,
   MessagesSquare,
   Wifi,
+  Radio,
   MessageSquareHeart,
 } from 'lucide-react';
 import {
@@ -177,7 +178,8 @@ type TabKey =
   | 'photos'
   | 'messages'
   | 'wifi'
-  | 'messagerie';
+  | 'messagerie'
+  | 'radio';
 
 const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   accueil: { label: 'Accueil', icon: Home },
@@ -190,7 +192,8 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   photos: { label: 'Photos', icon: Images },
   messages: { label: 'Messages', icon: MessagesSquare },
   wifi: { label: 'WiFi', icon: Wifi },
-  messagerie: { label: 'Message', icon: MessageSquareHeart },
+  messagerie: { label: 'Laisser un message', icon: MessageSquareHeart },
+  radio: { label: 'Radio', icon: Radio },
 };
 
 function zoneTabs(zoneName: string): TabKey[] {
@@ -201,10 +204,11 @@ function zoneTabs(zoneName: string): TabKey[] {
     return ['accueil', 'recettes', 'divert', 'infos', 'agenda', 'shop', 'famille'];
   if (n.includes('bain') || n.includes('bathroom') || n.includes('wc') || n.includes('toilette'))
     return ['accueil', 'infos', 'famille'];
-  // Entrée : portail INVITÉ — accueil (WiFi) + infos + messagerie vocale.
+  // Entrée : portail INVITÉ — accueil (WiFi) + infos + messagerie vocale
+  // (« Laisser un message ») + Radio juste en dessous.
   // Aucune donnée famille privée (mur, post-its, statuts, courses).
   if (n.includes('entr') || n.includes('hall') || n.includes('couloir'))
-    return ['accueil', 'infos', 'wifi', 'messagerie'];
+    return ['accueil', 'infos', 'wifi', 'messagerie', 'radio'];
   if (n.includes('chambre') || n.includes('bedroom'))
     return ['accueil', 'divert', 'infos', 'agenda', 'famille', 'photos'];
   if (n.includes('bureau') || n.includes('office'))
@@ -1063,7 +1067,7 @@ export function ScanPortalView({
                         <button
                           key={t}
                           onClick={() => handleTabClick(t)}
-                          className="group relative flex h-[54px] w-[54px] flex-col items-center justify-center rounded-2xl transition-all duration-300 min-[1400px]:h-16 min-[1400px]:w-16"
+                          className="group relative flex min-h-[54px] w-[54px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 transition-all duration-300 min-[1400px]:min-h-16 min-[1400px]:w-16"
                           style={active ? { background: `${accent}26`, boxShadow: `0 0 18px ${accent}44` } : undefined}
                           aria-current={active ? 'page' : undefined}
                           title={meta.label}
@@ -1073,7 +1077,7 @@ export function ScanPortalView({
                             style={{ color: active ? accent : 'rgba(255,255,255,0.55)' }}
                           />
                           <span
-                            className="mt-1 text-[10px] font-bold leading-none min-[1400px]:text-[11px]"
+                            className="mt-1 text-center text-[9.5px] font-bold leading-tight min-[1400px]:text-[10.5px]"
                             style={{ color: active ? accent : 'rgba(255,255,255,0.45)' }}
                           >
                             {meta.label}
@@ -1335,6 +1339,43 @@ export function ScanPortalView({
                               famille — elle le retrouve dès son retour.
                             </p>
                           </motion.section>
+                        </motion.div>
+                      )}
+
+                      {/* ═════ RADIO (Entrée) : onglet dédié juste sous « Laisser un message » ═════ */}
+                      {tab === 'radio' && (
+                        <motion.div
+                          key="radio"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <motion.section
+                            initial={{ opacity: 0, y: 14 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.08, duration: 0.45 }}
+                            className="mb-4 rounded-3xl border p-5 backdrop-blur-xl"
+                            style={{ borderColor: `${accent}44`, background: 'rgba(14,11,24,0.74)' }}
+                          >
+                            <p
+                              className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em]"
+                              style={{ color: accent }}
+                            >
+                              <Radio className="h-3.5 w-3.5" />
+                              Radio du foyer
+                            </p>
+                            <p className="mt-2 text-sm leading-relaxed text-white/70">
+                              Les stations préférées de la maison, en un tap 📻
+                            </p>
+                          </motion.section>
+                          <RadioCard accent={accent} stations={d.radio ?? []} delay={0.14} />
+                          {(d.radio ?? []).length === 0 && (
+                            <p className="rounded-3xl border border-white/10 bg-white/[0.06] p-6 text-center text-sm text-white/50 backdrop-blur-xl">
+                              Aucune station pour le moment — le foyer peut en ajouter dans le
+                              module Radio du dashboard.
+                            </p>
+                          )}
                         </motion.div>
                       )}
 

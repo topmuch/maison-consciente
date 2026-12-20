@@ -19,6 +19,26 @@ import { randomUUID } from "crypto";
 
 export const dynamic = "force-dynamic";
 
+/* Origine PUBLIQUE : derrière un proxy (Coolify/Traefik), req.nextUrl.origin
+   vaut l'adresse interne du conteneur (ex: 0.0.0.0:3000) → les QR imprimés
+   pointeraient vers une adresse morte. On reconstruit depuis les en-têtes
+   forwarded du proxy, puis NEXT_PUBLIC_APP_URL, puis l'origine de la requête. */
+function publicOrigin(req: NextRequest): string {
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  if (
+    host &&
+    !host.startsWith("0.0.0.0") &&
+    !host.startsWith("localhost") &&
+    !host.startsWith("127.")
+  ) {
+    const proto = req.headers.get("x-forwarded-proto") ?? "https";
+    return `${proto}://${host}`;
+  }
+  const envUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;
+  if (envUrl) return envUrl.replace(/\/+$/, "");
+  return req.nextUrl.origin;
+}
+
 async function getMemberWithToken(householdId: string, memberId: string, forceNew: boolean) {
   const member = await prisma.familyMember.findFirst({ where: { id: memberId, householdId } });
   if (!member) return null;
@@ -51,7 +71,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Token QR indisponible" }, { status: 500 });
     }
 
-    const qrUrl = `${req.nextUrl.origin}/m/${token}`;
+    const qrUrl = `${publicOrigin(req)}/m/${token}`;
     const svg = await QRCode.toString(qrUrl, {
       type: "svg",
       width: 512,
@@ -96,7 +116,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Token QR indisponible" }, { status: 500 });
     }
 
-    const qrUrl = `${req.nextUrl.origin}/m/${token}`;
+    const qrUrl = `${publicOrigin(req)}/m/${token}`;
     const svg = await QRCode.toString(qrUrl, {
       type: "svg",
       width: 512,

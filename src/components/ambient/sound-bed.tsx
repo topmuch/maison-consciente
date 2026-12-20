@@ -1,27 +1,29 @@
 'use client';
 
 /* ═══════════════════════════════════════════════════════════════
-   SOUND BED — musique de fond douce pendant la navigation
+   SOUND BED — musique de fond pendant la navigation
 
-   Nappe ambiante GÉNÉRÉE en WebAudio (aucun fichier audio) :
-   • 2 sinus graves légèrement désaccordés (La2 + Mi3) filtrés
-   • LFO lent sur le filtre → respiration
-   • Notes « cloche » pentatoniques discrètes toutes les 6-10 s
+   Musique du FOYER (fichier joint par le propriétaire) :
+   /audio/ambiance/pastorale-of-white-roses.mp3
+   jouée en boucle via HTMLAudioElement (remplace l'ancienne nappe
+   WebAudio synthétisée).
 
-   Comportements demandés par le foyer :
+   Comportements conservés :
    • tourne EN ARRIÈRE-PLAN pendant toute la navigation (monté
      une seule fois dans la vue — les changements de rubrique ne
      l'interrompent pas) ;
    • DUCKING : baisse automatiquement quand la voix de Maellis
      annonce (événement maellis-voice-start) et remonte après ;
    • bouton discret pour coupler/réactiver (mémorisé) ;
-   • volume discret mais audible (0.18) pour rester présent sans gêner.
+   • volume discret mais audible (0.18) pour rester présent sans gêner ;
+   • démarrage au premier geste du visiteur (autoplay policy).
    ═══════════════════════════════════════════════════════════════ */
 
 import { useEffect, useRef, useState } from 'react';
 import { Music, Music2 } from 'lucide-react';
 
 const STORE_KEY = 'maellis-music-on';
+const TRACK_SRC = '/audio/ambiance/pastorale-of-white-roses.mp3';
 // Volume de croisière relevé à la demande du foyer (0.05 était inaudible)
 const BASE_GAIN = 0.18;
 const DUCK_GAIN = 0.045;
@@ -29,10 +31,28 @@ const DUCK_GAIN = 0.045;
 export function SoundBed() {
   const [enabled, setEnabled] = useState(true);
   const [playing, setPlaying] = useState(false);
-  const ctxRef = useRef<AudioContext | null>(null);
-  const masterRef = useRef<GainNode | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const tweenRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stoppedRef = useRef(false);
-  const bellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /* Rampe de volume (HTMLAudioElement n'a pas de scheduling : tween manuel) */
+  const rampVolume = (audio: HTMLAudioElement, target: number, duration = 350) => {
+    if (tweenRef.current) clearInterval(tweenRef.current);
+    const from = audio.volume;
+    const t0 = performance.now();
+    tweenRef.current = setInterval(() => {
+      const p = Math.min(1, (performance.now() - t0) / duration);
+      try {
+        audio.volume = from + (target - from) * p;
+      } catch {
+        /* ignore */
+      }
+      if (p >= 1 && tweenRef.current) {
+        clearInterval(tweenRef.current);
+        tweenRef.current = null;
+      }
+    }, 40);
+  };
 
   useEffect(() => {
     try {
@@ -42,99 +62,32 @@ export function SoundBed() {
     }
     return () => {
       stoppedRef.current = true;
-      if (bellTimerRef.current) clearTimeout(bellTimerRef.current);
+      if (tweenRef.current) clearInterval(tweenRef.current);
       try {
-        void ctxRef.current?.close();
+        audioRef.current?.pause();
       } catch {
-        /* déjà fermé */
+        /* déjà arrêté */
       }
+      audioRef.current = null;
     };
   }, []);
 
-  const scheduleBell = (ctx: AudioContext, out: GainNode) => {
-    if (stoppedRef.current) return;
-    const delay = 6000 + Math.random() * 4000;
-    bellTimerRef.current = setTimeout(() => {
-      try {
-        // Notes pentatoniques douces (La mineur)
-        const notes = [220, 261.63, 293.66, 329.63, 392];
-        const freq = notes[Math.floor(Math.random() * notes.length)];
-        const t = ctx.currentTime + 0.05;
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        g.gain.setValueAtTime(0, t);
-        g.gain.linearRampToValueAtTime(0.35, t + 0.04);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
-        osc.connect(g);
-        g.connect(out);
-        osc.start(t);
-        osc.stop(t + 2.4);
-      } catch {
-        /* ignore */
-      }
-      scheduleBell(ctx, out);
-    }, delay);
-  };
-
   const startBed = async () => {
-    if (stoppedRef.current || ctxRef.current) return;
+    if (stoppedRef.current) return;
     try {
-      const Ctor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctor) return;
-      const ctx = new Ctor();
-      if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
-      ctxRef.current = ctx;
-
-      const master = ctx.createGain();
-      master.gain.value = 0; // rampe d'entrée douce
-      master.connect(ctx.destination);
-      masterRef.current = master;
-
-      // Filtre passe-bas respirant
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 420;
-      filter.Q.value = 0.7;
-      filter.connect(master);
-
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
-      lfo.frequency.value = 0.06; // ~16 s de cycle
-      lfoGain.gain.value = 140;
-      lfo.connect(lfoGain);
-      lfoGain.connect(filter.frequency);
-      lfo.start();
-
-      // Nappe : 2 sinus graves légèrement désaccordés
-      const padVoices = [
-        { freq: 110, type: 'sine' as OscillatorType, gain: 0.5 },
-        { freq: 164.81, type: 'sine' as OscillatorType, gain: 0.32 },
-        { freq: 110.6, type: 'triangle' as OscillatorType, gain: 0.1 },
-      ];
-      for (const v of padVoices) {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = v.type;
-        osc.frequency.value = v.freq;
-        g.gain.value = v.gain;
-        osc.connect(g);
-        g.connect(filter);
-        osc.start();
+      let audio = audioRef.current;
+      if (!audio) {
+        audio = new Audio(TRACK_SRC);
+        audio.loop = true;
+        audio.preload = 'auto';
+        audio.volume = 0; // rampe d'entrée douce
+        audioRef.current = audio;
       }
-
-      // Rampe d'entrée puis volume de croisière
-      const t = ctx.currentTime;
-      master.gain.setValueAtTime(0, t);
-      master.gain.linearRampToValueAtTime(BASE_GAIN, t + 3);
-
-      scheduleBell(ctx, master);
+      if (audio.paused) await audio.play().catch(() => {});
+      rampVolume(audio, BASE_GAIN, 2500);
       setPlaying(true);
     } catch {
-      // AudioContext refusé — le bouton permettra de retenter
+      // Lecture refusée — le bouton permettra de retenter
     }
   };
 
@@ -158,16 +111,9 @@ export function SoundBed() {
   /* Ducking : la voix annonce → la musique baisse puis remonte */
   useEffect(() => {
     const duck = (level: number) => {
-      const ctx = ctxRef.current;
-      const master = masterRef.current;
-      if (!ctx || !master) return;
-      try {
-        master.gain.cancelScheduledValues(ctx.currentTime);
-        master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
-        master.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.35);
-      } catch {
-        /* ignore */
-      }
+      const audio = audioRef.current;
+      if (!audio) return;
+      rampVolume(audio, level, 350);
     };
     const onStart = () => duck(DUCK_GAIN);
     const onEnd = () => duck(BASE_GAIN);
@@ -177,6 +123,7 @@ export function SoundBed() {
       window.removeEventListener('maellis-voice-start', onStart);
       window.removeEventListener('maellis-voice-end', onEnd);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggle = () => {
@@ -187,18 +134,20 @@ export function SoundBed() {
     } catch {
       /* ignore */
     }
+    const audio = audioRef.current;
     if (!next) {
-      // Couper immédiatement
+      // Couper immédiatement (fondu de sortie puis pause)
       stoppedRef.current = true;
-      if (bellTimerRef.current) clearTimeout(bellTimerRef.current);
-      try {
-        masterRef.current?.gain.linearRampToValueAtTime(0, ctxRef.current?.currentTime || 0);
-        setTimeout(() => void ctxRef.current?.close().catch(() => {}), 600);
-      } catch {
-        /* ignore */
+      if (audio) {
+        rampVolume(audio, 0, 600);
+        setTimeout(() => {
+          try {
+            audio.pause();
+          } catch {
+            /* ignore */
+          }
+        }, 650);
       }
-      ctxRef.current = null;
-      masterRef.current = null;
       setPlaying(false);
     } else {
       stoppedRef.current = false;
