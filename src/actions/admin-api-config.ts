@@ -15,51 +15,10 @@ import { getAuthUser } from '@/lib/server-auth';
 import { cookies } from 'next/headers';
 import { auth } from '@/core/auth/lucia';
 
-/* ── Zod Schemas ── */
+/* ── Zod Schemas — liste des services partagée avec le client ── */
 
-const SUPPORTED_SERVICES = [
-  // ── 📍 Localisation ──
-  'FOURSQUARE',
-  'GOOGLE_PLACES',
-  // ── 🌤️ Météo ──
-  'OPENWEATHER',
-  'OPEN_METEO',
-  // ── 🎵 Audio & Radio ──
-  'ICECAST',
-  'RADIO_BROWSER',
-  // ── 📰 Actualités ──
-  'NEWS_API',
-  'GNEWS',
-  'WIKIPEDIA',
-  // ── ⚽ Sport ──
-  'SPORTS',
-  'THESPORTSDB',
-  // ── ✈️ Transport ──
-  'TRANSIT',
-  'OPENSKY',
-  'NAVITIA',
-  // ── 🍽️ Alimentation ──
-  'YELP',
-  'OPENFOODFACTS',
-  // ── 🎬 Divertissement ──
-  'TMDB',
-  'NASA',
-  'OFFICIAL_JOKE',
-  // ── 🧠 Culture ──
-  'QUOTEGARDEN',
-  // ── 🛠️ Utilitaires ──
-  'DEEPL',
-  'STRIPE',
-  'RESEND',
-  'HOLIDAYS',
-  'DICTIONARY',
-  'TIMEZONEDB',
-  // ── 🤖 Intelligence Artificielle ──
-  'GEMINI',
-  'RETELL_AI',
-] as const;
-
-type ServiceKey = (typeof SUPPORTED_SERVICES)[number];
+import { SUPPORTED_SERVICES, type ServiceKey } from './admin-api-config-types';
+import type { ApiConfigPublic, TestResult } from './admin-api-config-types';
 
 const serviceSchema = z.enum(SUPPORTED_SERVICES);
 
@@ -74,25 +33,8 @@ const testConnectionSchema = z.object({
   serviceKey: serviceSchema,
 });
 
-/* ── Types ── */
+/* ── Types — partagés avec le client via admin-api-config-types.ts ── */
 
-interface ApiConfigPublic {
-  id: string;
-  serviceKey: string;
-  maskedKey: string;
-  baseUrl: string | null;
-  isActive: boolean;
-  status: string;
-  lastTested: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface TestResult {
-  success: boolean;
-  message: string;
-  latencyMs: number;
-}
 
 /* ── Helper: Extract superadmin ID from session ── */
 
@@ -767,6 +709,6 @@ async function testServiceEndpoint(
   }
 }
 
-/* ── Client-safe type exports ── */
-
-export type { ApiConfigPublic, TestResult, ServiceKey };
+/* Les types client-safe (ApiConfigPublic, TestResult) sont exportés
+   depuis ./admin-api-config-types.ts — un module 'use server' ne peut
+   exporter que des fonctions async. */

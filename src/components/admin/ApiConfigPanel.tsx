@@ -49,10 +49,8 @@ import {
   getApiConfigs,
   updateApiConfig,
   testApiConnection,
-  type ApiConfigPublic,
-  type TestResult,
-  type ServiceKey,
 } from '@/actions/admin-api-config';
+import type { ApiConfigPublic, TestResult, ServiceKey } from '@/actions/admin-api-config-types';
 
 /* ═══════════════════════════════════════════════════════
    SERVICE METADATA

@@ -6,9 +6,7 @@ import {
   Settings,
   Home,
   Volume2,
-  HeartPulse,
   BookOpen,
-  MapPin,
   Palette,
   Bell,
   ChevronRight,
@@ -59,26 +57,15 @@ const SETTINGS_LINKS: SettingsLink[] = [
   },
 
   {
-    href: '/dashboard/settings/health',
-    label: 'Santé',
-    description: 'Rappels médicaments, bien-être, urgence',
-    icon: <HeartPulse className="w-5 h-5" />,
-    color: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
-  },
-  {
     href: '/dashboard/settings/knowledge',
     label: 'Connaissances',
     description: 'FAQ, informations logement, base de connaissances',
     icon: <BookOpen className="w-5 h-5" />,
     color: 'text-sky-400 bg-sky-500/10 border-sky-500/20',
   },
-  {
-    href: '/dashboard/settings/activities',
-    label: 'Activités',
-    description: 'Sorties, partenaires, recommandations locales',
-    icon: <MapPin className="w-5 h-5" />,
-    color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-  },
+  /* ── Santé & Activités : déplacés dans le Module maison
+     (/dashboard?view=maison — onglets Santé et Activités,
+     également visibles dans le QR Salon sous « Messages »). ── */
 ];
 
 const fadeUp = {

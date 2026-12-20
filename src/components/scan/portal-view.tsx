@@ -44,6 +44,8 @@ import {
   Wifi,
   Radio,
   MessageSquareHeart,
+  HeartPulse,
+  Compass,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -193,6 +195,8 @@ type TabKey =
   | 'famille'
   | 'photos'
   | 'messages'
+  | 'sante'
+  | 'activites'
   | 'wifi'
   | 'messagerie'
   | 'radio';
@@ -210,6 +214,8 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   famille: { label: 'Famille', icon: UsersRound },
   photos: { label: 'Photos', icon: Images },
   messages: { label: 'Messages', icon: MessagesSquare },
+  sante: { label: 'Santé', icon: HeartPulse },
+  activites: { label: 'Activités', icon: Compass },
   wifi: { label: 'WiFi', icon: Wifi },
   messagerie: { label: 'Laisser un message', icon: MessageSquareHeart },
   radio: { label: 'Radio', icon: Radio },
@@ -234,11 +240,10 @@ function zoneTabs(zoneName: string): TabKey[] {
     return ['accueil', 'divert', 'infos', 'agenda', 'famille'];
   if (n.includes('jardin') || n.includes('garage') || n.includes('terrasse') || n.includes('ext'))
     return ['accueil', 'infos', 'agenda', 'famille'];
-  // Salon (pièces de vie) : onglet Messages sous Photos — agrège les
-  // messages texte/vocaux laissés par les invités sur le QR de l'entrée.
   // Salon (pièces de vie) : Vie pratique en tête (adresses + dépannage
-  // express remplis dans le dashboard), onglet Messages sous Photos.
-  return ['accueil', 'adresses', 'depannage', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages'];
+  // express remplis dans le dashboard), onglet Messages sous Photos,
+  // puis Santé et Activités juste en dessous (déplacés du dashboard).
+  return ['accueil', 'adresses', 'depannage', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages', 'sante', 'activites'];
 }
 
 interface ScanFamilyMember {
@@ -298,6 +303,10 @@ interface ScanResult {
   mediaVideos?: MediaLibraryItem[];
   /** Messages non lus laissés sur le QR de l'entrée (badge Onglet Messages). */
   entryUnread?: number;
+  /** QR Salon — onglet Santé (rappels du foyer : médicaments, RDV…) */
+  health?: ScanHealthItem[];
+  /** QR Salon — onglet Activités (sorties & partenaires de la conciergerie) */
+  activities?: ScanActivityItem[];
   family?: ScanFamilyMember[];
   /** Portail invité : true pour les zones entrée/hall (payload filtré côté serveur). */
   isEntrance?: boolean;
@@ -311,6 +320,32 @@ interface ScanResult {
     absentCount: number;
   };
   menuToday?: MenuTodayData | null;
+}
+
+/* ── QR Salon : rappels santé (onglet Santé) ── */
+interface ScanHealthItem {
+  id: string;
+  text: string;
+  triggerAt: string;
+  type: string;
+  isRecurring: boolean;
+  notified: boolean;
+}
+
+/* ── QR Salon : activités & sorties (onglet Activités) ── */
+interface ScanActivityItem {
+  id: string;
+  title: string;
+  category: string;
+  description?: string | null;
+  distance?: string | null;
+  link?: string | null;
+  isPartner: boolean;
+  whatsappNumber?: string | null;
+  image?: string | null;
+  priceHint?: string | null;
+  hoursHint?: string | null;
+  address?: string | null;
 }
 
 type ScanState =
@@ -1863,6 +1898,154 @@ export function ScanPortalView({
                             loading={entryMsgsLoading}
                           />
                         </motion.div>
+                      )}
+
+                      {/* ═════ SANTÉ — rappels du foyer (QR salon, sous Messages) ═════ */}
+                      {tab === 'sante' && (
+                        <motion.section
+                          key="sante"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                          className="mb-4 rounded-3xl border border-rose-500/25 bg-rose-500/[0.07] p-5"
+                        >
+                          <p className="mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-rose-300">
+                            <HeartPulse className="h-3.5 w-3.5" />
+                            Santé du foyer — rappels du jour
+                          </p>
+                          {(d.health ?? []).length === 0 ? (
+                            <p className="py-4 text-sm text-white/55">
+                              Aucun rappel santé configuré. Les rappels se gèrent dans le
+                              <span className="text-white/80"> Module maison</span> du dashboard
+                              (section Santé) et apparaissent ici automatiquement.
+                            </p>
+                          ) : (
+                            <ul className="mt-2.5 space-y-2">
+                              {(d.health ?? []).map((r) => {
+                                const time = new Date(r.triggerAt).toLocaleTimeString('fr-FR', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                });
+                                const dayLabel = new Date(r.triggerAt).toLocaleDateString('fr-FR', {
+                                  weekday: 'long',
+                                  day: 'numeric',
+                                  month: 'short',
+                                });
+                                const isMed = r.type === 'medication';
+                                const isAppt = r.type === 'appointment';
+                                return (
+                                  <li
+                                    key={r.id}
+                                    className="flex items-start gap-3 rounded-2xl border border-white/10 bg-black/30 px-3.5 py-3"
+                                  >
+                                    <span className="text-xl leading-none">{isMed ? '💊' : isAppt ? '📅' : r.type === 'birthday' ? '❤️' : '⏰'}</span>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-sm font-semibold text-white/90">{r.text}</p>
+                                      <p className="mt-0.5 text-[11px] text-white/50">
+                                        {time} · {dayLabel}
+                                        {r.isRecurring ? ' · quotidien' : ''}
+                                      </p>
+                                    </div>
+                                    {isMed && (
+                                      <span className="shrink-0 rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                                        Médicament
+                                      </span>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </motion.section>
+                      )}
+
+                      {/* ═════ ACTIVITÉS — sorties & partenaires (QR salon) ═════ */}
+                      {tab === 'activites' && (
+                        <motion.section
+                          key="activites"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                          className="mb-4 rounded-3xl border border-emerald-500/25 bg-emerald-500/[0.06] p-5"
+                        >
+                          <p className="mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">
+                            <Compass className="h-3.5 w-3.5" />
+                            Activités &amp; sorties — recommandations du foyer
+                          </p>
+                          {(d.activities ?? []).length === 0 ? (
+                            <p className="py-4 text-sm text-white/55">
+                              Aucune activité pour le moment. Les sorties et partenaires se
+                              gèrent dans le<span className="text-white/80"> Module maison</span>{' '}
+                              du dashboard (section Activités).
+                            </p>
+                          ) : (
+                            <ul className="mt-2.5 space-y-2.5">
+                              {(d.activities ?? []).map((a) => (
+                                <li
+                                  key={a.id}
+                                  className="rounded-2xl border border-white/10 bg-black/30 p-4"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-sm font-semibold text-white/90">
+                                        {a.category} · {a.title}
+                                      </p>
+                                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-white/50">
+                                        {a.distance && <span>📍 {a.distance}</span>}
+                                        {a.priceHint && <span>💰 {a.priceHint}</span>}
+                                        {a.hoursHint && <span>🕒 {a.hoursHint}</span>}
+                                      </div>
+                                    </div>
+                                    {a.isPartner && (
+                                      <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                                        Partenaire
+                                      </span>
+                                    )}
+                                  </div>
+                                  {a.description && (
+                                    <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-white/60">
+                                      {a.description}
+                                    </p>
+                                  )}
+                                  <div className="mt-2.5 flex flex-wrap gap-2">
+                                    {a.link && (
+                                      <a
+                                        href={a.link}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="rounded-lg border border-white/15 bg-white/[0.07] px-3 py-1.5 text-[11px] font-semibold text-white/80 transition-colors hover:bg-white/[0.12]"
+                                      >
+                                        Ouvrir le lien
+                                      </a>
+                                    )}
+                                    {a.whatsappNumber && (
+                                      <a
+                                        href={`https://wa.me/${a.whatsappNumber.replace(/[^+\d]/g, '')}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="rounded-lg bg-[#25D366]/85 px-3 py-1.5 text-[11px] font-bold text-[#04201c]"
+                                      >
+                                        Réserver WhatsApp
+                                      </a>
+                                    )}
+                                    {a.address && (
+                                      <a
+                                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.address)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="rounded-lg border border-white/15 bg-white/[0.07] px-3 py-1.5 text-[11px] font-semibold text-white/80 transition-colors hover:bg-white/[0.12]"
+                                      >
+                                        Itinéraire
+                                      </a>
+                                    )}
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </motion.section>
                       )}
                     </AnimatePresence>
                   </div>

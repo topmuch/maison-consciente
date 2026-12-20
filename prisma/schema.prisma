@@ -149,6 +149,11 @@ model Household {
   radioStations      RadioStation[]
   newsLinks          NewsLink[]
   pantryProducts     PantryProduct[]
+  /**
+   * ═══ FEMME DE MÉNAGE — QR pointage & consignes ═══
+   */
+  housekeeperConfig  HousekeeperConfig?
+  housekeeperLogs    HousekeeperLog[]
 }
 
 /**
@@ -1296,4 +1301,62 @@ model PantryProduct {
   @@index([householdId])
   @@index([householdId, updatedAt(sort: Desc)])
   @@index([householdId, barcode])
+}
+
+/**
+ * ═══ FEMME DE MÉNAGE — Configuration du QR « Femme de ménage » ═══
+ * Paramétrage complet depuis le dashboard (Zones & QR → QRCode Femme) :
+ * pointage arrivée/départ, consigne du jour, checklists par zone,
+ * produits & matériel, code couleur chiffons, stocks 1-clic,
+ * consignes de départ et contact (WhatsApp / appel).
+ * Le QR pointe vers la page publique /menage/{qrSlug}.
+ */
+model HousekeeperConfig {
+  id               String    @id @default(uuid())
+  householdId      String    @unique
+  qrSlug           String    @unique // slug public ex: "menage-x7k2p9q3"
+  isActive         Boolean   @default(true)
+  housekeeperName  String? // prénom de l'aide ménagère (personnalisation)
+  /** Consignes du jour / priorités — JSON array: ["Changer les draps de la chambre 2 aujourd'hui", …] */
+  dailyNotes       String    @default("[]")
+  /** Checklist par zone — JSON: { "entrée_salon":["Balayer/aspirer",…], "chambre":[…], "salle_de_bain":[…], "cuisine":[…] } */
+  checklist        String    @default("{}")
+  /** Produits, matériel & sécurité — JSON: { "equipment":"…", "productSheets":[{"icon","title","text"}], "colorCodes":[{"color","usage"}] } */
+  supplies         String    @default("{}")
+  /** Stocks alertables 1-clic — JSON array: ["Lessive", "Eau de javel", …] */
+  stockItems       String    @default("[]")
+  /** Alertes WhatsApp directes sur clic stock (sinon liste de courses uniquement) */
+  whatsappAlerts   Boolean   @default(true)
+  /** Consignes de départ (checklist finale) — JSON array: ["Fenêtres fermées", …] */
+  departure        String    @default("[]")
+  contactName      String?
+  contactPhone     String?
+  contactWhatsapp  String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  household        Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  logs             HousekeeperLog[]
+
+  @@index([householdId])
+}
+
+/**
+ * ═══ FEMME DE MÉNAGE — Journal (pointage, tâches, stocks, anomalies) ═══
+ * type : "arrival" | "departure" | "task" (checkbox cochée/décochée)
+ *        | "supply" (alerte stock 1-clic) | "issue" (anomalie + photos)
+ *        | "done" (ménage terminé + photos) | "departure_task" (checklist de départ)
+ * payload : JSON libre { zone, task, done, item, note, photos:[dataURL…] }
+ */
+model HousekeeperLog {
+  id          String             @id @default(uuid())
+  householdId String
+  configId    String?
+  type        String
+  payload     String             @default("{}")
+  createdAt   DateTime           @default(now())
+  household   Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  config      HousekeeperConfig? @relation(fields: [configId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, createdAt(sort: Desc)])
+  @@index([type])
 }

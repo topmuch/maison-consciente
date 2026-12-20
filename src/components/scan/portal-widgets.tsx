@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 
 /* ── Shell local (même style que family-widgets) ── */
-function Shell({
+export function Shell({
   label,
   icon: Icon,
   accent,

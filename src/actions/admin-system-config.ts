@@ -672,4 +672,4 @@ export async function sendTestEmail(
 
 /* ── Client-safe type exports ── */
 
-export type { ConfigDefinition };
+/* ConfigDefinition reste interne — un module "use server" ne peut exporter que des fonctions async. */

@@ -12,6 +12,8 @@ import {
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { HealthPanel } from '@/components/maison/health-panel';
+import { ActivitiesPanel } from '@/components/maison/activities-panel';
 
 /* ═══════════════════════════════════════════════════════
    MODULE MAISON — page dédiée du dashboard
@@ -422,7 +424,7 @@ export function MaisonModules() {
             Menu du jour, WiFi &amp; maison
           </h1>
           <p className="text-sm text-muted-foreground">
-            Menu de la semaine, WiFi du foyer et ville (météo exacte) — diffusés sur vos QR codes
+            Menu de la semaine, WiFi du foyer, ville (météo), Santé &amp; Activités — diffusés sur vos QR codes
           </p>
         </div>
       </motion.div>
@@ -432,6 +434,16 @@ export function MaisonModules() {
 
       {/* Menu de la semaine (QR Cuisine) */}
       <HouseholdMenuCard />
+
+      {/* ── Santé & rappels (déplacé des Paramètres — visible dans le QR Salon) ── */}
+      <div id="module-sante">
+        <HealthPanel />
+      </div>
+
+      {/* ── Activités & sorties (déplacé des Paramètres — visible dans le QR Salon) ── */}
+      <div id="module-activites">
+        <ActivitiesPanel />
+      </div>
     </div>
   );
 }

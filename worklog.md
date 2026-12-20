@@ -30,3 +30,30 @@ Stage Summary:
 - Zero lint errors
 - Theme defaults to light mode
 - The design was correctly implemented in the previous session
+
+═══════════════════════════════════════════════════════
+SESSION — QR Femme de ménage + déplacement Santé/Activités
+═══════════════════════════════════════════════════════
+Date: 2026-12-20
+
+Réalisé :
+1. README.md racine créé (concept, fonctionnalités, QR Femme, démarrage, structure, API, démo).
+2. ⭐ QR FEMME DE MÉNAGE :
+   - Prisma : models HousekeeperConfig + HousekeeperLog (relations Household, db push OK).
+   - API dashboard /api/housekeeper/config (GET/POST/PUT, session requise, activation 1-clic préremplie).
+   - API publique /api/housekeeper/portal (GET état du jour + POST actions : arrival, departure, task, departure_task, supply→liste de courses + WhatsApp pré-rempli, issue photo+note, done photos).
+   - Page publique /menage/[slug] mobile-first : pointage Arrivée/Départ horodaté, bandeau Consigne du jour + bouton Écouter (speechSynthesis), checklists par zone (Entrée/Salon, Chambre, Salle de bain, Cuisine) grosses cases + progression, Produits/matériel/sécurité (emplacements, fiches produits, code couleur chiffons), Stocks 1-clic, Signaler un problème (photo capture + note), Ménage terminé (1-2 photos), Contact WhatsApp/appel + checklist départ.
+   - Dashboard Zones & QR : nouvel onglet « QRCode Femme » (housekeeper-panel.tsx) — QR + URL + PNG, contact/alertes WhatsApp, consignes du jour, checklists par zone, fiches produits (+image), codes couleur, stocks, consignes de départ, historique (pointages/alertes/anomalies avec photos).
+   - middleware : /api/housekeeper ajouté aux routes API publiques (portail par slug ; config reste protégée par session).
+   - scripts/seed-housekeeper-demo.ts (données démo, slug menage-demo).
+3. DÉPLACEMENT Santé & Activités (ex-Paramètres → Module maison) :
+   - src/components/maison/health-panel.tsx + activities-panel.tsx (extraits des anciennes pages, adaptés en sections).
+   - maison-modules.tsx : sections Santé + Activités ajoutées (#module-sante, #module-activites).
+   - settings/page.tsx : liens retirés ; anciennes /dashboard/settings/health et /activities → redirection vers /dashboard?view=maison.
+4. QR SALON : onglets Santé + Activités ajoutés sous Messages (zoneTabs) ; payload /api/scan enrichi (health: rappels non notifiés/récurrents ; activities: partenaires d'abord) — masqués au portail invité entrée.
+5. BUGS PRÉEXISTANTS CORRIGÉS :
+   - life-widgets importait Shell non exporté (exporté depuis portal-widgets) → /scan 500.
+   - activities-panel householdId codé en dur « demo-household » → session réelle (useAuthStore).
+   - 'use server' files ré-exportaient des types (admin-api-config, admin-system-config) → Turbopack « X is not defined », Server Actions 404/500, crash OOM en boucle → types déplacés dans admin-api-config-types.ts.
+   - typo « appointments » → « rendez-vous » (health-panel).
+Vérifications : tsc 0 erreur, ESLint 0 erreur, pages /menage/menage-demo, /scan/salon-demo (onglets Santé/Activités testés au clic), dashboard Zones & QR onglet QRCode Femme + Module maison validés visuellement (captures), API portal testée de bout en bout (arrival/task/supply/issue/done/departure + état du jour).

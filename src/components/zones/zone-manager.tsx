@@ -65,6 +65,7 @@ import { CustomQR } from './CustomQR';
 import { BatchExportQR } from './BatchExportQR';
 import { NFCPairing } from './NFCPairing';
 import { ScanAnalytics } from './ScanAnalytics';
+import { HousekeeperQRPanel } from './housekeeper-panel';
 import { useAuthStore } from '@/store/auth-store';
 
 /* ═══════════════════════════════════════════════════════════════
@@ -640,7 +641,7 @@ function MaisonQrPanel() {
   );
 }
 
-type ZoneTab = 'zones' | 'maison-qr' | 'custom-qr' | 'batch-export' | 'nfc' | 'analytics';
+type ZoneTab = 'zones' | 'maison-qr' | 'qr-femme' | 'custom-qr' | 'batch-export' | 'nfc' | 'analytics';
 
 export function ZoneManager() {
   const { setView } = useAppStore();
@@ -1125,6 +1126,7 @@ export function ZoneManager() {
         {([
           { value: 'zones' as ZoneTab, label: 'Zones', icon: MapPin },
           { value: 'maison-qr' as ZoneTab, label: 'QR Maison', icon: Home },
+          { value: 'qr-femme' as ZoneTab, label: 'QRCode Femme', icon: Sparkles },
           { value: 'custom-qr' as ZoneTab, label: 'QR Logo', icon: QrCode },
           { value: 'batch-export' as ZoneTab, label: 'Export PDF', icon: Download },
           { value: 'nfc' as ZoneTab, label: 'NFC', icon: Sparkles },
@@ -1144,6 +1146,23 @@ export function ZoneManager() {
           </button>
         ))}
       </motion.div>
+
+      {/* ── QRCode Femme Tab (portail femme de ménage) ── */}
+      {activeTab === 'qr-femme' && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
+        >
+          {canManage ? (
+            <HousekeeperQRPanel />
+          ) : (
+            <div className="glass rounded-2xl inner-glow border-white/[0.06] p-12 text-center">
+              <p className="text-sm text-[#64748b]">Seuls les propriétaires peuvent gérer le QR Femme de ménage.</p>
+            </div>
+          )}
+        </motion.div>
+      )}
 
       {/* ── QR Maison Tab (hub de navigation par zones) ── */}
       {activeTab === 'maison-qr' && (

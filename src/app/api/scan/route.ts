@@ -737,6 +737,52 @@ export async function POST(request: NextRequest) {
       getMemberAvatarUrls(householdId),
     ]);
 
+    /* ── QR Salon : onglets « Santé » et « Activités » (sous Messages) ──
+       Santé : rappels du foyer (médicaments / RDV) non encore notifiés,
+       triés par heure de déclenchement (les récurrents inclus).
+       Activités : recommandations & partenaires de la conciergerie. */
+    const [healthReminders, activityList] = await Promise.all([
+      db.reminder
+        .findMany({
+          where: {
+            householdId,
+            OR: [{ notified: false }, { isRecurring: true }],
+          },
+          orderBy: { triggerAt: "asc" },
+          take: 12,
+          select: {
+            id: true,
+            text: true,
+            triggerAt: true,
+            type: true,
+            isRecurring: true,
+            notified: true,
+          },
+        })
+        .catch(() => []),
+      db.activity
+        .findMany({
+          where: { householdId },
+          orderBy: [{ isPartner: "desc" }, { updatedAt: "desc" }],
+          take: 20,
+          select: {
+            id: true,
+            title: true,
+            category: true,
+            description: true,
+            distance: true,
+            link: true,
+            isPartner: true,
+            whatsappNumber: true,
+            image: true,
+            priceHint: true,
+            hoursHint: true,
+            address: true,
+          },
+        })
+        .catch(() => []),
+    ]);
+
     // ── Module YouTube (façon Netflix) : contenus de cette zone ──
     // Le module centralisé remplace le widget « media » legacy
     // (URL unique par zone) dès qu'il propose du contenu ici.
@@ -964,6 +1010,33 @@ export async function POST(request: NextRequest) {
       emergencyContacts,
       // Vie pratique (adresses, FAQ dépannage, checklists, favoris, péremption)
       life: lifeData,
+      // QR Salon — onglets Santé + Activités (sous Messages) ; masqués au portail invité
+      health: isEntranceZone
+        ? []
+        : (healthReminders ?? []).map((r) => ({
+            id: r.id,
+            text: r.text,
+            triggerAt: r.triggerAt.toISOString(),
+            type: r.type,
+            isRecurring: r.isRecurring,
+            notified: r.notified,
+          })),
+      activities: isEntranceZone
+        ? []
+        : (activityList ?? []).map((a) => ({
+            id: a.id,
+            title: a.title,
+            category: a.category,
+            description: a.description,
+            distance: a.distance,
+            link: a.link,
+            isPartner: a.isPartner,
+            whatsappNumber: a.whatsappNumber,
+            image: a.image,
+            priceHint: a.priceHint,
+            hoursHint: a.hoursHint,
+            address: a.address,
+          })),
       playlists: isEntranceZone ? [] : playlists,
       // Famille à la maison + menu du jour (détection QR) — masqués aux invités
       familyStatus: isEntranceZone

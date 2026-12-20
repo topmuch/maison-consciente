@@ -45,6 +45,7 @@ const PUBLIC_API_PATHS = [
   "/api/family/scan", // Détection famille au portail (zoneSlug + memberId/scanQrToken — anonyme comme /api/scan)
   "/api/family/scan-zones", // Listing des pièces pour la page QR personnel /m/[token] (token = autorisation)
   "/api/family/status", // "Qui est à la maison ?" — public via zoneSlug, sinon auth interne
+  "/api/housekeeper", // QR Femme de ménage — portal public par slug (config: auth dans le handler)
   "/api/alerts", // Alertes familiales — protégé par CRON_SECRET en interne
   "/api/voice/command", // Orbe vocal du portail — foyer dérivé de la session OU du zoneSlug
   "/api/voice/history", // Historique vocal du portail — foyer dérivé du zoneSlug
