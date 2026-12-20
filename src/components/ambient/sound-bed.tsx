@@ -267,7 +267,7 @@ export function SoundBed() {
       <button
         onClick={toggle}
         aria-label={enabled ? 'Couper la musique d\u2019ambiance' : 'Activer la musique d\u2019ambiance'}
-        title="Musique d'ambiance Maellis"
+        title="Musique d'ambiance"
         className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#12101c]/80 backdrop-blur-xl transition-all hover:bg-[#1a1626]"
       >
         {enabled && playing ? (

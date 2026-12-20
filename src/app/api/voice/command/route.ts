@@ -9,6 +9,7 @@ import { processVoiceCommandInternal, processLLMCommandInternal } from '@/action
 import { interpretWithLLM } from '@/lib/voice-llm';
 import { getFamilyStatus } from '@/lib/family-detection';
 import { getAuthUser, getOptionalAuthUser } from '@/lib/server-auth';
+import { getAssistantName, wakeWordVariants } from '@/lib/assistant-name';
 
 /* ═══════════════════════════════════════════════════════
    VOICE COMMAND API — "Maellis, mets du jazz"
@@ -61,9 +62,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── Nettoyage du wake word pour l'analyse
+    // ── Nettoyage du wake word pour l'analyse (suit le nom du foyer : ex. « Amina »)
     let cleanText = text.trim();
-    for (const name of ['Maellis', 'maellis', 'MELIS', 'maèllis']) {
+    const assistantName = await getAssistantName(householdId);
+    for (const name of wakeWordVariants(assistantName)) {
       if (containsWakeWord(cleanText, name)) {
         cleanText = stripWakeWord(cleanText, name);
         break;
@@ -106,8 +108,8 @@ export async function POST(req: NextRequest) {
       actionType = result.actionType;
       data = result.data ?? null;
     } else {
-      // ── 2. LLM (OpenRouter → SDK interne)
-      const llm = await interpretWithLLM(cleanText, context);
+      // ── 2. LLM (OpenRouter → SDK interne) — le prompt porte le nom du foyer
+      const llm = await interpretWithLLM(cleanText, { ...context, householdId, assistantName });
       if (llm) {
         const result = await processLLMCommandInternal(householdId, llm);
         responseMessage = result.message;

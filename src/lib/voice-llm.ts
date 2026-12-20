@@ -9,6 +9,8 @@
    Sortie normalisée : { intent, action, parameters, response }
    ═══════════════════════════════════════════════════════════════ */
 
+import { DEFAULT_ASSISTANT_NAME, getAssistantName, personalizeText } from '@/lib/assistant-name';
+
 export interface LLMInterpretation {
   intent: string;
   action?: string;
@@ -52,7 +54,11 @@ interface OpenRouterChoice {
   message?: { content?: string };
 }
 
-async function callOpenRouter(text: string, context: Record<string, unknown>): Promise<LLMInterpretation | null> {
+async function callOpenRouter(
+  text: string,
+  context: Record<string, unknown>,
+  systemPrompt: string
+): Promise<LLMInterpretation | null> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) return null;
   const model = process.env.OPENROUTER_MODEL || 'meta-llama/llama-3-8b-instruct:free';
@@ -74,7 +80,7 @@ async function callOpenRouter(text: string, context: Record<string, unknown>): P
         temperature: 0.2,
         max_tokens: 220,
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'system', content: systemPrompt },
           {
             role: 'user',
             content: `Contexte de la maison : ${JSON.stringify(context)}\nCommande : "${text}"`,
@@ -112,7 +118,8 @@ async function callOpenRouter(text: string, context: Record<string, unknown>): P
 
 async function callInternalSDK(
   text: string,
-  context: Record<string, unknown>
+  context: Record<string, unknown>,
+  systemPrompt: string
 ): Promise<LLMInterpretation | null> {
   try {
     const ZAI = (await import('z-ai-web-dev-sdk')).default;
@@ -120,7 +127,7 @@ async function callInternalSDK(
 
     const completion = await zai.chat.completions.create({
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         {
           role: 'user',
           content: `Contexte de la maison : ${JSON.stringify(context)}\nCommande : "${text}"`,
@@ -151,19 +158,36 @@ async function callInternalSDK(
 }
 
 /**
+ * Prompt système personnalisé : le nom de l'assistant du foyer (ex. « Amina »)
+ * remplace la marque codée en dur, dans le prompt ET dans les réponses vocales.
+ */
+async function buildSystemPrompt(context: Record<string, unknown>): Promise<string> {
+  let name = '';
+  if (typeof context.assistantName === 'string' && context.assistantName.trim()) {
+    name = context.assistantName.trim();
+  } else if (typeof context.householdId === 'string' && context.householdId) {
+    name = await getAssistantName(context.householdId);
+  }
+  return personalizeText(SYSTEM_PROMPT, name || DEFAULT_ASSISTANT_NAME);
+}
+
+/**
  * Interprétation libre d'une commande vocale par LLM.
  * Retourne null si aucun provider n'est disponible ou si le résultat est inexploitable.
+ * Le contexte peut contenir householdId ou assistantName pour personnaliser l'identité.
  */
 export async function interpretWithLLM(
   text: string,
   context: Record<string, unknown> = {}
 ): Promise<LLMInterpretation | null> {
+  const systemPrompt = await buildSystemPrompt(context);
+
   // 1. OpenRouter (si clé configurée)
-  const viaOpenRouter = await callOpenRouter(text, context);
+  const viaOpenRouter = await callOpenRouter(text, context, systemPrompt);
   if (viaOpenRouter) return viaOpenRouter;
 
   // 2. SDK interne
-  const viaInternal = await callInternalSDK(text, context);
+  const viaInternal = await callInternalSDK(text, context, systemPrompt);
   if (viaInternal) return viaInternal;
 
   return null;

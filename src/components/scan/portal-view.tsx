@@ -87,6 +87,7 @@ import {
   type EntryMessageData,
 } from '@/components/scan/family-widgets';
 import { MaellisVoiceOverlay } from '@/components/voice/maellis-voice-overlay';
+import { AssistantNameProvider } from '@/lib/assistant-name-context';
 import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
 import {
   RadioCard,
@@ -1024,6 +1025,7 @@ export function ScanPortalView({
             const hubHref = d.householdMaisonCode ? `/maison/${d.householdMaisonCode}` : '/';
 
             return (
+              <AssistantNameProvider zoneSlug={slug}>
               <motion.div
                 key="success"
                 initial={{ opacity: 0, y: 20 }}
@@ -2233,6 +2235,7 @@ export function ScanPortalView({
                   ]}
                 />
               </motion.div>
+              </AssistantNameProvider>
             );
           })()}
         </AnimatePresence>

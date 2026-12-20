@@ -27,6 +27,20 @@ import { useAuthStore } from '@/store/auth-store';
 const MORNING_KEY = 'mc-morning-greeting';
 const SEEN_MISSED_KEY = 'mc-seen-missed-reminders';
 
+/** Nom de l'assistant du foyer (réglage Voix) — évite tout « Maellis » en dur. */
+function useAssistantNameRef() {
+  const ref = useRef<string>('Maellis');
+  useEffect(() => {
+    fetch('/api/assistant-name')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (typeof d?.name === 'string' && d.name.trim()) ref.current = d.name.trim();
+      })
+      .catch(() => {});
+  }, []);
+  return ref;
+}
+
 interface BriefingItem {
   id: string;
   title?: string;
@@ -43,6 +57,7 @@ function hhmm(iso?: string) {
 export function VoiceAnnouncements() {
   const user = useAuthStore((s) => s.user);
   const welcomedRef = useRef(false);
+  const assistantNameRef = useAssistantNameRef();
 
   useEffect(() => {
     if (!user?.householdId || welcomedRef.current) return;
@@ -112,7 +127,7 @@ export function VoiceAnnouncements() {
           }
           announcement += ' Je suis là pour vous accompagner.';
         } else {
-          announcement = "Bienvenue ! Je suis Maellis, votre assistant vocal.";
+          announcement = `Bienvenue ! Je suis ${assistantNameRef.current}, votre assistant vocal.`;
         }
 
         cleanups.push(speakOnReady(announcement, { interrupt: true }));
@@ -129,7 +144,7 @@ export function VoiceAnnouncements() {
               if (isVoiceMuted()) return;
               const msg =
                 fresh.length === 1
-                  ? `Pendant votre absence, Maellis a diffusé ce rappel : ${fresh[0].text}.`
+                  ? `Pendant votre absence, ${assistantNameRef.current} a diffusé ce rappel : ${fresh[0].text}.`
                   : `Pendant votre absence, ${fresh.length} rappels ont été diffusés : ${fresh
                       .map((m) => m.text)
                       .join('. ')}.`;
@@ -163,7 +178,7 @@ export function VoiceAnnouncements() {
         void speak(`Rappel : ${text}`, { interrupt: true });
         // Notification navigateur (si permission accordée)
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          new Notification('⏰ Maellis — Rappel', { body: text });
+          new Notification(`⏰ ${assistantNameRef.current} — Rappel`, { body: text });
         }
       } catch {
         // payload invalide — ignorer
@@ -195,7 +210,7 @@ export function VoiceAnnouncements() {
         void speak(spoken, { interrupt: true });
         // Notification navigateur (si permission accordée)
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          new Notification('📅 Maellis — Rendez-vous', { body: `${title}${at}${where}` });
+          new Notification(`📅 ${assistantNameRef.current} — Rendez-vous`, { body: `${title}${at}${where}` });
         }
       } catch {
         // payload invalide — ignorer

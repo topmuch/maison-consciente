@@ -25,6 +25,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useAssistantName } from '@/lib/assistant-name-context';
 import {
   Check,
   CheckCircle2,
@@ -1721,6 +1722,7 @@ export function WellnessCard({
   zoneSlug: string;
   delay?: number;
 }) {
+  const assistantName = useAssistantName();
   /* Respiration guidée */
   const [breathing, setBreathing] = useState(false);
   const [phaseIdx, setPhaseIdx] = useState(0);
@@ -1864,7 +1866,7 @@ export function WellnessCard({
             </>
           ) : (
             <>
-              <Play className="h-4 w-4" /> Respirer avec Maellis
+              <Play className="h-4 w-4" /> Respirer avec {assistantName}
             </>
           )}
         </button>
@@ -2378,6 +2380,7 @@ export function PlaylistsCard({
   members: FamilyMemberData[];
   delay?: number;
 }) {
+  const assistantName = useAssistantName();
   const [member, setMember] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [player, setPlayer] = useState<{ media: PlaylistMedia; startSec: number } | null>(null);
@@ -2624,7 +2627,7 @@ export function PlaylistsCard({
     return (
       <Shell label="Mes Playlists" icon={Clapperboard} accent={accent} delay={delay}>
         <p className="py-2 text-sm text-white/50">
-          Aucune playlist pour l'instant — créez-en une depuis le dashboard Maellis.
+          Aucune playlist pour l'instant — créez-en une depuis le dashboard {assistantName}.
         </p>
       </Shell>
     );
@@ -2856,7 +2859,7 @@ export function PlaylistsCard({
                     className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 py-2 text-[12px] font-semibold text-white/70 transition-colors hover:bg-white/[0.05]"
                   >
                     <Sparkles className="h-3.5 w-3.5" style={{ color: accent }} />
-                    Maellis, quel film ce soir ?
+                    {assistantName}, quel film ce soir ?
                   </button>
                 </motion.div>
               )}
@@ -2870,14 +2873,14 @@ export function PlaylistsCard({
         <div className="mt-3 rounded-2xl border border-white/[0.08] p-3" style={{ background: `${accent}0a` }}>
           <div className="mb-2 flex items-center justify-between">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em]" style={{ color: accent }}>
-              {recsMode === 'similar' ? 'Sur le même style' : 'Suggestions Maellis'}
+              {recsMode === 'similar' ? 'Sur le même style' : `Suggestions ${assistantName}`}
             </p>
             <button onClick={() => setRecs(null)} aria-label="Fermer les suggestions">
               <X className="h-3.5 w-3.5 text-white/40" />
             </button>
           </div>
           {recsLoading ? (
-            <p className="py-3 text-center text-xs text-white/50">Maellis réfléchit…</p>
+            <p className="py-3 text-center text-xs text-white/50">{assistantName} réfléchit…</p>
           ) : recs && recs.length > 0 ? (
             <div className="space-y-2">
               {recs.map((r) => (

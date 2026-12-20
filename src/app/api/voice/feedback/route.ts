@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { processVoiceCommandInternal, processLLMCommandInternal } from '@/actions/voice-actions';
 import { interpretWithLLM } from '@/lib/voice-llm';
+import { getAssistantName } from '@/lib/assistant-name';
 import { getAuthUser, getOptionalAuthUser } from '@/lib/server-auth';
 
 /* ═══════════════════════════════════════════════════════
@@ -51,7 +52,11 @@ export async function POST(req: NextRequest) {
     const corrected = correctedText.trim();
 
     // Re-traitement complet de la commande corrigée (regex → LLM → fallback)
-    const llm = await interpretWithLLM(corrected, { hour: new Date().getHours() });
+    const llm = await interpretWithLLM(corrected, {
+      hour: new Date().getHours(),
+      householdId,
+      assistantName: await getAssistantName(householdId),
+    });
     let result;
     let intent: string;
     let engine: string;

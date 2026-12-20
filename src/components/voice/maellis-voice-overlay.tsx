@@ -259,6 +259,34 @@ export function MaellisVoiceOverlay({
   const [draft, setDraft] = useState('');
   const [history, setHistory] = useState<VoiceHistoryEntry[]>([]);
 
+  /* ── Nom de l'assistant du foyer (ex. « Amina ») : l'orbe annonce et
+     s'affiche avec le VRAI nom, pas la marque par défaut. Chargé depuis
+     l'API publique /api/assistant-name (résolution par zoneSlug). ── */
+  const [assistantName, setAssistantName] = useState<string>('Maellis');
+  const [nameReady, setNameReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timeout = new Promise((resolve) => setTimeout(resolve, 2500));
+    Promise.race([
+      fetch(`/api/assistant-name?zoneSlug=${encodeURIComponent(zoneSlug)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      timeout,
+    ])
+      .then((d) => {
+        if (cancelled) return;
+        const name = (d as { name?: string } | null)?.name;
+        if (typeof name === 'string' && name.trim()) setAssistantName(name.trim());
+      })
+      .finally(() => {
+        if (!cancelled) setNameReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [zoneSlug]);
+
   /* ── Refs (garde-fous contre les double-envois STT / StrictMode) ── */
   const busyRef = useRef(false);
   const nonceRef = useRef(0);
@@ -723,27 +751,27 @@ export function MaellisVoiceOverlay({
      n'avaient aucune annonce vocale à l'arrivée). speakOnReady gère
      déjà le MUTE et le rejeu au premier geste — pas de duplication. */
   useEffect(() => {
-    if (welcomeAnnounced) return;
+    if (!nameReady || welcomeAnnounced) return;
     welcomeAnnounced = true;
     const salut = new Date().getHours() >= 18 ? 'Bonsoir' : 'Bonjour';
     speakOnReady(
-      `${salut} ! Je suis Maellis, votre assistant à la maison. Appuyez sur l'orbe ou écrivez-moi.`,
+      `${salut} ! Je suis ${assistantName}, votre assistant à la maison. Appuyez sur l'orbe ou écrivez-moi.`,
     );
     /* Pas de cleanup volontaire : speakOnReady se nettoie seul (60 s max,
        tentatives bornées) — un cleanup StrictMode tuerait la relance. */
-  }, []);
+  }, [nameReady, assistantName]);
 
   /* ── Titres de la barre supérieure ── */
   const title =
     phase === 'listening'
       ? fallbackRecording
-        ? 'Maellis enregistre…'
-        : 'Maellis écoute…'
+        ? `${assistantName} enregistre…`
+        : `${assistantName} écoute…`
       : phase === 'processing'
-        ? 'Maellis réfléchit…'
+        ? `${assistantName} réfléchit…`
         : phase === 'speaking' || phase === 'response'
-          ? 'Maellis répond'
-          : 'Maellis, à votre écoute';
+          ? `${assistantName} répond`
+          : `${assistantName}, à votre écoute`;
 
   const rootStyle = { '--mvx-accent': accent } as CSSProperties;
   const ActionIcon = ACTION_ICONS[response?.actionType ?? ''] ?? Sparkles;
@@ -783,7 +811,7 @@ export function MaellisVoiceOverlay({
           <motion.button
             type="button"
             onClick={handleOrbClick}
-            aria-label="Maellis, assistant vocal"
+            aria-label={`${assistantName}, assistant vocal`}
             aria-pressed={capturing}
             className="mvx-focus absolute inset-0 flex h-16 w-16 items-center justify-center rounded-full text-white"
             animate={{
@@ -820,7 +848,7 @@ export function MaellisVoiceOverlay({
             key="voice-overlay"
             role="dialog"
             aria-modal="true"
-            aria-label="Maellis, assistant vocal"
+            aria-label={`${assistantName}, assistant vocal`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
