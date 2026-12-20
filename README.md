@@ -57,6 +57,33 @@ les onglets **Santé** et **Activités** juste sous les **Messages**.
 - Orbe vocale Maellis (STT + TTS local), détection famille, météo localisée, horoscope,
   radio en direct, cast TV.
 
+### Nouveautés v2.3 — le QR caméléon & les tuiles ⭐
+
+| Module | Où | Ce que ça fait |
+| --- | --- | --- |
+| **Nom d'assistant personnalisé** | Partout | Le foyer renomme l'assistant (ex. **Amina**) dans Paramètres → Voix : l'orbe, les annonces, le LLM (« Tu es Amina… ») et le mot de réveil suivent — plus aucun « Maellis » en dur. |
+| **Onglet Apps** | QR salon | Grosses tuiles Netflix, YouTube, Spotify, Prime Video, Facebook, Instagram, TikTok, WhatsApp, Telegram, Google — un clic ouvre l'appli du téléphone (lien profond) avec repli site web. Personnalisable dans **Module maison → Apps**. |
+| **QR caméléon** | QR salon | Bandeau qui change selon l'heure : **07h–10h** rappels du jour (RDV, médicaments, courses, ménage), **18h–21h** dîner (menu du jour) + films/musique suggérés, **23h–07h** checklist nuit + bruit blanc. Recalcul auto toutes les 15 min. |
+| **Tâches familiales** | QR cuisine + Module maison | Répartition « **Je prends / Fait** » en un tap — chaque membre s'identifie, prend une tâche (poubelles, pain, plantes), la marque faite. Fini les « qui devait le faire ? ». |
+| **Appareil / Garantie** | QR salon (Dépannage) + Vie pratique → Garanties | Fiches appareils : date d'achat, numéro de série, contact SAV cliquable, **alerte de garantie** (orange ≤ 30 j, rouge expirée). |
+| **Bouton Panique** | QR entrée & chambre | Appui **long discret** (1,2 s, silencieux) → voile d'assistance : WhatsApp pré-rempli vers les contacts de confiance avec **position GPS réelle** (lien Google Maps) + appel direct. |
+| **Cast TV Samsung** | QR salon (Dépannage → Diffuser) | Google Cast natif + **Mode TV** : `/tv?v=ID` plein écran dans le navigateur de la TV avec QR à scanner. |
+
+---
+
+## Déploiement production ⭐
+
+L'application est déployée sur **Coolify** (`http://38.247.134.241:8000`) et servie en
+HTTPS sur **https://qrdomotik.qrtags.pro** (certificat auto, géolocalisation OK).
+
+- **Build pack** : `dockerfile` (repo) — build bun + Next.js standalone, `prisma db push`
+  au démarrage (entrypoint), seed SuperAdmin automatique.
+- **Healthcheck** : `GET /api/health` activé — le statut Coolify passe à `running:healthy`.
+- **Base de données** : SQLite dans `/app/data/custom.db` (à l'intérieur du conteneur ;
+  prévoir un volume si les données doivent survivre aux redéploiements).
+- **Comptes seedés** : `superadmin@maellis.io` + `admin@maison-consciente.com` (via
+  `/api/seed-admin`, secret `x-admin-seed-secret`).
+
 ---
 
 ## QR Femme de ménage ⭐
