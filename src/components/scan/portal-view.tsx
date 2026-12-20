@@ -95,6 +95,7 @@ import type { AppShortcut } from '@/lib/apps-shortcuts';
 import { TimeBriefingBand } from '@/components/scan/time-briefing';
 import { FamilyTasksCard, type FamilyTaskItem } from '@/components/scan/family-tasks-card';
 import { AppliancesCard, type ApplianceItem } from '@/components/scan/appliances-card';
+import { PanicButton } from '@/components/scan/panic-button';
 import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
 import {
   RadioCard,
@@ -1041,6 +1042,13 @@ export function ScanPortalView({
               messages: entryUnread,
             };
             const hubHref = d.householdMaisonCode ? `/maison/${d.householdMaisonCode}` : '/';
+            const isBedroom = /chambre|bedroom/i.test(d.zone.name);
+            let portalMemberName = '';
+            try {
+              portalMemberName = localStorage.getItem('mc-portal-member') || '';
+            } catch {
+              /* localStorage indisponible */
+            }
 
             return (
               <AssistantNameProvider zoneSlug={slug}>
@@ -2317,6 +2325,18 @@ export function ScanPortalView({
                     ...tvMediaVideos,
                   ]}
                 />
+
+                {/* ═══ PANIQUE / ASSISTANCE DISCRÈTE — appui long (Entrée & Chambre) ═══ */}
+                {(isEntrance || isBedroom) && (
+                  <PanicButton
+                    zoneName={d.zone.name}
+                    householdName={d.zone.householdName}
+                    contacts={d.emergencyContacts}
+                    memberName={portalMemberName}
+                    accent={accent}
+                    cityName={d.portal?.cityName ?? null}
+                  />
+                )}
               </motion.div>
               </AssistantNameProvider>
             );
