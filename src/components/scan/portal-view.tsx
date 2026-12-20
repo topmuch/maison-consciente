@@ -253,11 +253,25 @@ function zoneTabs(zoneName: string): TabKey[] {
     return ['accueil', 'divert', 'infos', 'agenda', 'famille'];
   if (n.includes('jardin') || n.includes('garage') || n.includes('terrasse') || n.includes('ext'))
     return ['accueil', 'infos', 'agenda', 'famille'];
-  // Salon (pièces de vie) : gros boutons Apps (Netflix, TikTok, Spotify…)
-  // juste sous l'accueil, puis Vie pratique (adresses + dépannage
-  // express remplis dans le dashboard), onglet Messages sous Photos,
-  // puis Santé et Activités juste en dessous (déplacés du dashboard).
-  return ['accueil', 'apps', 'adresses', 'depannage', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages', 'sante', 'activites'];
+  // Salon (pièces de vie) : tuiles Apps (Netflix, TikTok, Spotify…)
+  // affichées DIRECTEMENT sur l'accueil sous « Diffuser sur TV »
+  // (plus d'onglet Apps dédié — demandé par le foyer), puis Vie pratique
+  // (adresses + dépannage express remplis dans le dashboard), onglet
+  // Messages sous Photos, puis Santé et Activités juste en dessous.
+  return ['accueil', 'adresses', 'depannage', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages', 'sante', 'activites'];
+}
+
+/** Pièce de vie (branche par défaut de zoneTabs) — détermine si les
+ *  tuiles Apps s'affichent directement sur l'accueil du portail. */
+function isSalonZone(zoneName: string): boolean {
+  const n = zoneName.toLowerCase();
+  if (n.includes('cuisine') || n.includes('kitchen')) return false;
+  if (n.includes('bain') || n.includes('bathroom') || n.includes('wc') || n.includes('toilette')) return false;
+  if (n.includes('entr') || n.includes('hall') || n.includes('couloir')) return false;
+  if (n.includes('chambre') || n.includes('bedroom')) return false;
+  if (n.includes('bureau') || n.includes('office')) return false;
+  if (n.includes('jardin') || n.includes('garage') || n.includes('terrasse') || n.includes('ext')) return false;
+  return true;
 }
 
 interface ScanFamilyMember {
@@ -1340,6 +1354,23 @@ export function ScanPortalView({
                               <Tv2 className="h-4 w-4" style={{ color: accent }} />
                               Diffuser sur TV
                             </motion.button>
+                          )}
+
+                          {/* Applications du téléphone — directement sous « Diffuser sur TV »
+                              (salon uniquement ; plus besoin de cliquer l'onglet Apps) */}
+                          {isSalonZone(d.zone.name) && d.apps && d.apps.length > 0 && (
+                            <motion.section
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.18, duration: 0.45 }}
+                              className="mb-4 rounded-3xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-xl"
+                            >
+                              <p className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/55">
+                                <AppWindow className="h-3.5 w-3.5" style={{ color: accent }} />
+                                Applications
+                              </p>
+                              <AppsGrid apps={d.apps} accent={accent} />
+                            </motion.section>
                           )}
 
                           {/* Photos de la maison — compactes sur l'accueil (jamais en cuisine : l'onglet n'existe pas) */}

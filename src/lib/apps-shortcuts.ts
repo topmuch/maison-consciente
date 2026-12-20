@@ -19,6 +19,8 @@ export interface AppShortcut {
   fallbackUrl: string;
   /** Couleur de marque de la tuile */
   color: string;
+  /** Logo/image de la tuile (URL http(s)) — sinon initiale de marque */
+  imageUrl?: string;
 }
 
 /** Liste de départ validée par le foyer (10 applis). */
@@ -51,6 +53,9 @@ export function parseAppShortcuts(settingsRaw: unknown): AppShortcut[] {
       scheme: typeof r.scheme === 'string' && r.scheme.trim() ? r.scheme.trim() : fallback,
       fallbackUrl: fallback,
       color: typeof r.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(r.color) ? r.color : '#6366f1',
+      ...(typeof r.imageUrl === 'string' && /^https?:\/\//.test(r.imageUrl.trim())
+        ? { imageUrl: r.imageUrl.trim() }
+        : {}),
     });
   }
   return list.length > 0 ? list.slice(0, 24) : DEFAULT_APP_SHORTCUTS;

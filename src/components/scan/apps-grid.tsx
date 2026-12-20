@@ -78,13 +78,22 @@ export function AppsGrid({ apps, accent }: { apps: AppShortcut[]; accent: string
             style={{ background: `linear-gradient(160deg, ${a.color}2e, ${a.color}12)` }}
             aria-label={`Ouvrir ${a.name}`}
           >
-            {/* Tuile « logo » : initiale de marque sur fond couleur */}
-            <span
-              className="flex h-14 w-14 items-center justify-center rounded-2xl text-2xl font-black text-white shadow-lg"
-              style={{ background: a.color, textShadow: '0 1px 3px rgba(0,0,0,0.35)' }}
-            >
-              {a.name.charAt(0).toUpperCase()}
-            </span>
+            {/* Tuile « logo » : image du foyer si configurée, sinon initiale de marque */}
+            {a.imageUrl ? (
+              <img
+                src={a.imageUrl}
+                alt=""
+                loading="lazy"
+                className="h-14 w-14 rounded-2xl object-cover shadow-lg"
+              />
+            ) : (
+              <span
+                className="flex h-14 w-14 items-center justify-center rounded-2xl text-2xl font-black text-white shadow-lg"
+                style={{ background: a.color, textShadow: '0 1px 3px rgba(0,0,0,0.35)' }}
+              >
+                {a.name.charAt(0).toUpperCase()}
+              </span>
+            )}
             <span className="text-[13px] font-bold leading-tight text-white">{a.name}</span>
           </motion.button>
         ))}

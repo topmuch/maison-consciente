@@ -63,7 +63,7 @@ export function AppsPanel() {
   const add = () => {
     setApps((prev) => [
       ...prev,
-      { id: `app-${Date.now()}`, name: '', scheme: '', fallbackUrl: 'https://', color: '#6366f1', _key: nextKey() },
+      { id: `app-${Date.now()}`, name: '', scheme: '', fallbackUrl: 'https://', color: '#6366f1', imageUrl: '', _key: nextKey() },
     ]);
   };
 
@@ -96,12 +96,13 @@ export function AppsPanel() {
             scheme: (a.scheme || '').trim(),
             fallbackUrl: a.fallbackUrl.trim(),
             color: a.color,
+            imageUrl: (a.imageUrl || '').trim(),
           })),
         }),
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.success) {
-        toast.success('Apps enregistrées — visibles dans le QR Salon, onglet Apps 📱');
+        toast.success('Apps enregistrées — visibles sur le QR Salon, sous « Diffuser sur TV »');
       } else {
         toast.error(data?.error || 'Enregistrement impossible');
       }
@@ -129,7 +130,7 @@ export function AppsPanel() {
               <div>
                 <p className="text-sm font-semibold text-foreground">Apps du QR salon</p>
                 <p className="text-[11px] text-muted-foreground">
-                  Grandes tuiles du QR Salon — un clic ouvre l’appli du téléphone
+                  Tuiles affichées directement sous « Diffuser sur TV » — logo, couleur et liens personnalisables
                 </p>
               </div>
             </div>
@@ -178,6 +179,14 @@ export function AppsPanel() {
                     className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-border bg-black/20 p-1"
                     type="color"
                   />
+                  {/* Aperçu du logo si une URL image valide est renseignée */}
+                  {(a.imageUrl || '').trim().startsWith('http') ? (
+                    <img
+                      src={(a.imageUrl || '').trim()}
+                      alt=""
+                      className="h-9 w-9 shrink-0 rounded-lg border border-border object-cover"
+                    />
+                  ) : null}
                   <input
                     value={a.name}
                     onChange={(e) => update(a._key, { name: e.target.value })}
@@ -195,6 +204,12 @@ export function AppsPanel() {
                       value={a.fallbackUrl}
                       onChange={(e) => update(a._key, { fallbackUrl: e.target.value })}
                       placeholder="Site web (ex: https://www.netflix.com)"
+                      className="w-full rounded-lg border border-border bg-black/20 px-2.5 py-1.5 text-xs text-foreground placeholder-muted-foreground/50 focus:outline-none focus:border-violet-500/40"
+                    />
+                    <input
+                      value={a.imageUrl ?? ''}
+                      onChange={(e) => update(a._key, { imageUrl: e.target.value })}
+                      placeholder="URL image/logo (ex: https://…/logo.png) — optionnel"
                       className="w-full rounded-lg border border-border bg-black/20 px-2.5 py-1.5 text-xs text-foreground placeholder-muted-foreground/50 focus:outline-none focus:border-violet-500/40"
                     />
                   </div>

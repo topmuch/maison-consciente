@@ -25,6 +25,13 @@ const appShortcutSchema = z.object({
     .trim()
     .regex(/^#[0-9a-fA-F]{6}$/, "Couleur invalide (ex: #E50914)")
     .default("#6366f1"),
+  // Logo/image de la tuile — optionnel, doit être une URL http(s)
+  imageUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .default("")
+    .refine((v) => v === "" || /^https?:\/\//.test(v), "URL image invalide (https://…)"),
 });
 
 const appsSchema = z.object({
@@ -69,9 +76,11 @@ export async function PUT(request: NextRequest) {
     }
 
     // Le scheme est optionnel à l'édition : repli sur l'URL
+    // L'image est optionnelle : stockée seulement si renseignée
     const apps = parsed.data.apps.map((a) => ({
       ...a,
       scheme: a.scheme || a.fallbackUrl,
+      ...(a.imageUrl ? { imageUrl: a.imageUrl } : {}),
     }));
 
     const household = await db.household.findUnique({
