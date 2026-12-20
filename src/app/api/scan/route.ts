@@ -1090,6 +1090,27 @@ export async function POST(request: NextRequest) {
       householdMaisonCode: zone.household.maisonCode,
       // Grandes tuiles Apps du QR salon (config foyer, repli liste par défaut)
       apps: parseAppShortcuts(hhSettings.apps),
+      // Tâches familiales « Je prends / Fait » (QR cuisine — onglet Tâches)
+      familyTasks: (
+        await db.familyTask
+          .findMany({
+            where: { householdId },
+            orderBy: [{ doneAt: "asc" }, { createdAt: "desc" }],
+            take: 60,
+          })
+          .catch(() => [])
+      ).map((t) => ({
+        id: t.id,
+        title: t.title,
+        emoji: t.emoji,
+        frequency: t.frequency,
+        dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+        claimedById: t.claimedById,
+        claimedByName: t.claimedByName,
+        claimedAt: t.claimedAt ? t.claimedAt.toISOString() : null,
+        doneByName: t.doneByName,
+        doneAt: t.doneAt ? t.doneAt.toISOString() : null,
+      })),
       // Contexte de l'interaction
       context,
     });

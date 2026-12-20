@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin,
   Wrench,
+  Hand,
   ListChecks,
   Utensils,
   Bed,
@@ -92,6 +93,7 @@ import { AssistantNameProvider } from '@/lib/assistant-name-context';
 import { AppsGrid } from '@/components/scan/apps-grid';
 import type { AppShortcut } from '@/lib/apps-shortcuts';
 import { TimeBriefingBand } from '@/components/scan/time-briefing';
+import { FamilyTasksCard, type FamilyTaskItem } from '@/components/scan/family-tasks-card';
 import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
 import {
   RadioCard,
@@ -192,6 +194,7 @@ type TabKey =
   | 'adresses'
   | 'depannage'
   | 'menage'
+  | 'taches'
   | 'divert'
   | 'recettes'
   | 'infos'
@@ -212,6 +215,7 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   adresses: { label: 'Adresses', icon: MapPin },
   depannage: { label: 'Dépannage', icon: Wrench },
   menage: { label: 'Ménage', icon: ListChecks },
+  taches: { label: 'Tâches', icon: Hand },
   divert: { label: 'Divert.', icon: Clapperboard },
   apps: { label: 'Apps', icon: AppWindow },
   recettes: { label: 'Recettes', icon: ChefHat },
@@ -233,7 +237,7 @@ function zoneTabs(zoneName: string): TabKey[] {
   // Cuisine : Recettes (menu + découverte TheMealDB) et Divertissement
   // (Films puis Musique, chacun avec ses onglets)
   if (n.includes('cuisine') || n.includes('kitchen'))
-    return ['accueil', 'recettes', 'divert', 'infos', 'agenda', 'shop', 'famille'];
+    return ['accueil', 'taches', 'recettes', 'divert', 'infos', 'agenda', 'shop', 'famille'];
   if (n.includes('bain') || n.includes('bathroom') || n.includes('wc') || n.includes('toilette'))
     return ['accueil', 'infos', 'famille'];
   // Entrée : portail INVITÉ — accueil (WiFi) + infos + messagerie vocale
@@ -317,6 +321,8 @@ interface ScanResult {
   activities?: ScanActivityItem[];
   /** QR Salon — gros boutons Apps (Netflix, TikTok, Spotify… liens profonds) */
   apps?: AppShortcut[];
+  /** QR Cuisine — onglet Tâches familiales (« Je prends / Fait ») */
+  familyTasks?: FamilyTaskItem[];
   family?: ScanFamilyMember[];
   /** Portail invité : true pour les zones entrée/hall (payload filtré côté serveur). */
   isEntrance?: boolean;
@@ -1831,6 +1837,24 @@ export function ScanPortalView({
                           transition={{ duration: 0.35 }}
                         >
                           <AppsGrid apps={d.apps ?? []} accent={accent} />
+                        </motion.div>
+                      )}
+
+                      {/* ═════ TÂCHES FAMILIALES — « Je prends / Fait » (QR cuisine) ═════ */}
+                      {tab === 'taches' && (
+                        <motion.div
+                          key="taches"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <FamilyTasksCard
+                            accent={accent}
+                            zoneSlug={zoneSlug}
+                            members={d.familyMembers ?? []}
+                            delay={0.1}
+                          />
                         </motion.div>
                       )}
 

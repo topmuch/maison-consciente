@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { HealthPanel } from '@/components/maison/health-panel';
 import { ActivitiesPanel } from '@/components/maison/activities-panel';
 import { AppsPanel } from '@/components/maison/apps-panel';
+import { TasksPanel } from '@/components/maison/tasks-panel';
 
 /* ═══════════════════════════════════════════════════════
    MODULE MAISON — page dédiée du dashboard
@@ -445,6 +446,9 @@ export function MaisonModules() {
       <div id="module-activites">
         <ActivitiesPanel />
       </div>
+
+      {/* ── Tâches familiales « Je prends / Fait » (QR cuisine) ── */}
+      <TasksPanel />
 
       {/* ── Apps du QR salon (grosses tuiles Netflix/TikTok/Spotify… configurables) ── */}
       <AppsPanel />

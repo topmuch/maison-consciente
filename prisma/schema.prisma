@@ -154,6 +154,10 @@ model Household {
    */
   housekeeperConfig  HousekeeperConfig?
   housekeeperLogs    HousekeeperLog[]
+  /**
+   * ═══ TÂCHES FAMILIALES — « Je prends » / « Fait » (QR cuisine) ═══
+   */
+  familyTasks        FamilyTask[]
 }
 
 /**
@@ -1359,4 +1363,30 @@ model HousekeeperLog {
 
   @@index([householdId, createdAt(sort: Desc)])
   @@index([type])
+}
+
+/**
+ * ═══ TÂCHES FAMILIALES — répartition transparente « Je prends / Fait » ═══
+ * Demandée par le foyer pour le QR cuisine : chaque membre prend une tâche
+ * (sortir les poubelles, acheter le pain, arroser les plantes) et la marque
+ * faite en un tap — fini le « qui devait le faire ? ».
+ * frequency : "once" (ponctuelle) | "daily" (chaque jour) | "weekly" (chaque semaine)
+ */
+model FamilyTask {
+  id             String    @id @default(uuid())
+  householdId    String
+  title          String
+  emoji          String? // picto optionnel (🚮 🥖 🪴 …)
+  frequency      String    @default("once")
+  dueDate        DateTime? // échéance (tâches ponctuelles)
+  claimedById    String? // FamilyMember qui a pris la tâche
+  claimedByName  String? // nom au moment de la prise (snapshot)
+  claimedAt      DateTime?
+  doneByName     String? // qui l'a marquée faite
+  doneAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, createdAt(sort: Desc)])
 }

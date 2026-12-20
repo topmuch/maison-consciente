@@ -47,6 +47,7 @@ const PUBLIC_API_PATHS = [
   "/api/family/status", // "Qui est à la maison ?" — public via zoneSlug, sinon auth interne
   "/api/housekeeper", // QR Femme de ménage — portal public par slug (config: auth dans le handler)
   "/api/assistant-name", // Nom public de l'assistant du foyer (orbe/annonces des portails QR)
+  "/api/family-tasks", // Tâches familiales : dashboard protégé par guards ; portail public par zoneSlug
   "/api/alerts", // Alertes familiales — protégé par CRON_SECRET en interne
   "/api/voice/command", // Orbe vocal du portail — foyer dérivé de la session OU du zoneSlug
   "/api/voice/history", // Historique vocal du portail — foyer dérivé du zoneSlug
