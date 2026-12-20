@@ -14,6 +14,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { HealthPanel } from '@/components/maison/health-panel';
 import { ActivitiesPanel } from '@/components/maison/activities-panel';
+import { AppsPanel } from '@/components/maison/apps-panel';
 
 /* ═══════════════════════════════════════════════════════
    MODULE MAISON — page dédiée du dashboard
@@ -32,7 +33,7 @@ interface MenuDayEntry {
   soir: string;
 }
 
-const fadeUp = {
+export const fadeUp = {
   hidden: { opacity: 0, y: 12 },
   visible: (i: number) => ({
     opacity: 1,
@@ -444,6 +445,9 @@ export function MaisonModules() {
       <div id="module-activites">
         <ActivitiesPanel />
       </div>
+
+      {/* ── Apps du QR salon (grosses tuiles Netflix/TikTok/Spotify… configurables) ── */}
+      <AppsPanel />
     </div>
   );
 }

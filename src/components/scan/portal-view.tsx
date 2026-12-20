@@ -46,6 +46,7 @@ import {
   MessageSquareHeart,
   HeartPulse,
   Compass,
+  AppWindow,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -88,6 +89,8 @@ import {
 } from '@/components/scan/family-widgets';
 import { MaellisVoiceOverlay } from '@/components/voice/maellis-voice-overlay';
 import { AssistantNameProvider } from '@/lib/assistant-name-context';
+import { AppsGrid } from '@/components/scan/apps-grid';
+import type { AppShortcut } from '@/lib/apps-shortcuts';
 import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
 import {
   RadioCard,
@@ -191,6 +194,7 @@ type TabKey =
   | 'divert'
   | 'recettes'
   | 'infos'
+  | 'apps'
   | 'agenda'
   | 'shop'
   | 'famille'
@@ -208,6 +212,7 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   depannage: { label: 'Dépannage', icon: Wrench },
   menage: { label: 'Ménage', icon: ListChecks },
   divert: { label: 'Divert.', icon: Clapperboard },
+  apps: { label: 'Apps', icon: AppWindow },
   recettes: { label: 'Recettes', icon: ChefHat },
   infos: { label: 'Infos', icon: Newspaper },
   agenda: { label: 'Agenda', icon: CalendarDays },
@@ -241,10 +246,11 @@ function zoneTabs(zoneName: string): TabKey[] {
     return ['accueil', 'divert', 'infos', 'agenda', 'famille'];
   if (n.includes('jardin') || n.includes('garage') || n.includes('terrasse') || n.includes('ext'))
     return ['accueil', 'infos', 'agenda', 'famille'];
-  // Salon (pièces de vie) : Vie pratique en tête (adresses + dépannage
+  // Salon (pièces de vie) : gros boutons Apps (Netflix, TikTok, Spotify…)
+  // juste sous l'accueil, puis Vie pratique (adresses + dépannage
   // express remplis dans le dashboard), onglet Messages sous Photos,
   // puis Santé et Activités juste en dessous (déplacés du dashboard).
-  return ['accueil', 'adresses', 'depannage', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages', 'sante', 'activites'];
+  return ['accueil', 'apps', 'adresses', 'depannage', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages', 'sante', 'activites'];
 }
 
 interface ScanFamilyMember {
@@ -308,6 +314,8 @@ interface ScanResult {
   health?: ScanHealthItem[];
   /** QR Salon — onglet Activités (sorties & partenaires de la conciergerie) */
   activities?: ScanActivityItem[];
+  /** QR Salon — gros boutons Apps (Netflix, TikTok, Spotify… liens profonds) */
+  apps?: AppShortcut[];
   family?: ScanFamilyMember[];
   /** Portail invité : true pour les zones entrée/hall (payload filtré côté serveur). */
   isEntrance?: boolean;
@@ -1789,6 +1797,20 @@ export function ScanPortalView({
                       {tab === 'shop' && !portal && renderWidget('courses', 0)}
 
                       {/* ═════ VIE PRATIQUE : bonnes adresses (QR salon) ═════ */}
+                      {/* ═════ APPS — gros boutons Netflix/TikTok/Spotify… (QR salon) ═════ */}
+                      {tab === 'apps' && (
+                        <motion.div
+                          key="apps"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <AppsGrid apps={d.apps ?? []} accent={accent} />
+                        </motion.div>
+                      )}
+
+                      {/* ═════ VIE PRATIQUE : adresses proximité (QR salon) ═════ */}
                       {tab === 'adresses' && (
                         <motion.div
                           key="adresses"

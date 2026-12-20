@@ -26,6 +26,7 @@ import { getEphemerides, type EphemerisEvent } from "@/lib/ephemerides";
 import { pantryStatus } from "@/lib/pantry-utils";
 import { findEntranceZoneIds, ENTRY_ZONE_REGEX } from "@/lib/scan-entry";
 import { DEFAULT_SENEGAL_STATIONS } from "@/lib/radio-defaults";
+import { parseAppShortcuts } from "@/lib/apps-shortcuts";
 
 function getWeekday(date: Date): string {
   return ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][date.getDay()];
@@ -270,7 +271,9 @@ export async function POST(request: NextRequest) {
     /* ── Menu de la semaine (module maison — demandé par le foyer) ──
        L'admin saisit midi/soir pour 7 jours dans le dashboard ; la
        carte Menu s'affiche dans le QR Cuisine (accueil + recettes). */
-    const hhSettings = parseJson<Record<string, Record<string, { midi?: string; soir?: string }>>>(
+    const hhSettings = parseJson<
+      Record<string, Record<string, { midi?: string; soir?: string }>> & { apps?: unknown[] }
+    >(
       (zone.household.settings as string) || "{}",
       {},
     );
@@ -1085,6 +1088,8 @@ export async function POST(request: NextRequest) {
       family: isEntranceZone ? [] : (familyPresence ?? []),
       // Code maître du foyer (retour au hub « Contrôle de la Maison »)
       householdMaisonCode: zone.household.maisonCode,
+      // Grandes tuiles Apps du QR salon (config foyer, repli liste par défaut)
+      apps: parseAppShortcuts(hhSettings.apps),
       // Contexte de l'interaction
       context,
     });
