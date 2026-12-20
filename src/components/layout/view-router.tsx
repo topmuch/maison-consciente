@@ -4,7 +4,6 @@ import { useAppStore, type AppView } from '@/store/app-store';
 import { useAuthStore } from '@/store/auth-store';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { toast } from 'sonner';
 import { Construction, Palette, Users } from 'lucide-react';
 import { Diamond } from 'lucide-react';
 
@@ -114,11 +113,6 @@ const DisplaySettingsPanel = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
-const BarcodeScannerModal = dynamic(
-  () => import('@/components/shared/barcode-scanner-modal'),
-  { ssr: false },
-);
-
 const SmartShopView = dynamic(
   () => import('@/components/smart-shop/smart-shop').then(m => ({ default: m.SmartShop })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -196,16 +190,8 @@ export function ViewRouter() {
       return <ZoneDetail />;
 
     case 'scan':
-      return (
-        <div className="max-w-md mx-auto">
-          <BarcodeScannerModal
-            onClose={() => useAppStore.getState().setView('dashboard')}
-            onResult={(_code, _name) => {
-              toast.success('Produit scanné !');
-            }}
-          />
-        </div>
-      );
+      // Scanner fusionné dans Smart Shop (mode courses : scan → prix → caisse)
+      return <SmartShopView />;
 
     case 'interactions':
       return <AnalyticsPanel />;

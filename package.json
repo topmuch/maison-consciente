@@ -1,6 +1,6 @@
 {
   "name": "nextjs_tailwind_shadcn_ts",
-  "version": "2.2.0-v9-qr-public-musique-radio-entree",
+  "version": "2.2.0-v10-mode-courses-smartshop-scanner",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000 2>&1 | tee dev.log",

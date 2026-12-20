@@ -28,7 +28,6 @@ import {
   Brain,
   MessageSquare,
   MapPin,
-  ScanLine,
   BookOpen,
   Clock,
   ShoppingCart,
@@ -116,7 +115,7 @@ const NAV_MODULES: NavEntry[] = [
   { icon: Radio, label: 'Radio', href: '/dashboard?view=radio', view: 'radio' },
   { icon: Newspaper, label: 'Infos', href: '/dashboard?view=infos', view: 'infos' },
   { icon: CalendarDays, label: 'Agenda', href: '/dashboard?view=agenda', view: 'agenda' },
-  { icon: ScanLine, label: 'Scanner', href: '/dashboard?view=scan', view: 'scan' },
+  // Scanner : fusionné dans Smart Shop (mode courses : scan → prix → caisse)
   { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard?view=messages', view: 'messages' },
   { icon: BookOpen, label: 'Recettes', href: '/dashboard?view=recipes', view: 'recipes' },
   { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard?view=smart-shop', view: 'smart-shop' },

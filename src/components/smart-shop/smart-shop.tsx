@@ -41,7 +41,7 @@ import {
   Tag,
   Truck,
 } from 'lucide-react';
-import BarcodeScannerModal from '@/components/shared/barcode-scanner-modal';
+import { ScanSession } from '@/components/smart-shop/scan-session';
 import { CategoryChart } from '@/components/smart-shop/category-chart';
 import { AlternativesPanel } from '@/components/smart-shop/alternatives-panel';
 import { exportListCSV, exportListTXT } from '@/lib/smart-shop-export';
@@ -668,14 +668,14 @@ function QuickAddBar({
         )}
       </motion.button>
 
-      {/* Scanner button */}
+      {/* Mode courses : scanner + panier + caisse */}
       <motion.button
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={onOpenScanner}
         disabled={disabled}
-        className="p-2.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 disabled:bg-cyan-500/5 text-cyan-400 disabled:text-cyan-400/40 border border-cyan-500/20 transition-colors shrink-0"
-        title="Scanner un code-barres"
+        className="p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 disabled:bg-emerald-500/5 text-emerald-400 disabled:text-emerald-400/40 border border-emerald-500/20 transition-colors shrink-0"
+        title="Mode courses — scanner, prix et total en direct"
       >
         <Camera className="w-4 h-4" />
       </motion.button>
@@ -2042,7 +2042,8 @@ export function SmartShop() {
   // ─── Local state ───
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showScanner, setShowScanner] = useState(false);
+  // Mode courses plein écran (fusion Scanner × Smart Shop)
+  const [showScanSession, setShowScanSession] = useState(false);
   const [stats, setStats] = useState<MonthlyStats | null>(null);
   const [selectedItem, setSelectedItem] = useState<ShoppingListItem | null>(null);
   const [editingItem, setEditingItem] = useState<ShoppingListItem | null>(null);
@@ -2297,29 +2298,8 @@ export function SmartShop() {
   // ─────────────────────────────────────────────────────
   // SCAN RESULT
   // ─────────────────────────────────────────────────────
-  const handleScanResult = useCallback(
-    async (
-      code: string,
-      name: string,
-      barcode?: string,
-      category?: string | null
-    ) => {
-      if (!activeList) {
-        toast.error('Aucune liste active');
-        return;
-      }
-      await handleAddItem({
-        productName: name,
-        priceCents: 0,
-        quantity: 1,
-        unit: 'pièce',
-        category: category || 'autre',
-        barcode: barcode || code,
-        suggestedBy: 'user',
-      });
-    },
-    [activeList, handleAddItem]
-  );
+  // (Scanner fusionné dans le mode courses — ScanSession gère scan,
+  //  fiche produit, prix, panier et clôture en un seul écran)
 
   // ─────────────────────────────────────────────────────
   // TOGGLE ITEM
@@ -2844,7 +2824,7 @@ export function SmartShop() {
               <div className="glass rounded-xl p-4 inner-glow">
                 <QuickAddBar
                   onAdd={handleAddItem}
-                  onOpenScanner={() => setShowScanner(true)}
+                  onOpenScanner={() => setShowScanSession(true)}
                 />
               </div>
             )}
@@ -3058,13 +3038,26 @@ export function SmartShop() {
         )}
       </AnimatePresence>
 
-      {/* Barcode scanner modal */}
-      {showScanner && (
-        <BarcodeScannerModal
-          onClose={() => setShowScanner(false)}
-          onResult={handleScanResult}
-        />
-      )}
+      {/* Mode courses — fusion Scanner × Smart Shop (scan → prix → total → stock) */}
+      <ScanSession
+        open={showScanSession}
+        onClose={() => setShowScanSession(false)}
+        activeList={
+          activeList
+            ? {
+                id: activeList.id,
+                name: activeList.name,
+                budgetCents: activeList.budgetCents,
+                spentCents: activeList.spentCents,
+                storeName: activeList.storeName,
+              }
+            : null
+        }
+        onListChanged={() => {
+          void fetchLists();
+          if (activeList) void loadList(activeList.id);
+        }}
+      />
 
       {/* Recipe matcher modal */}
       <AnimatePresence>

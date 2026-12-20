@@ -115,6 +115,10 @@ model Household {
   shoppingListItems  ShoppingListItem[]
   partnerStores      PartnerStore[]
   priceHistories     PriceHistory[]
+  /** Base produits du foyer (codes-barres appris par scan — Smart Shop) */
+  productCatalog     ProductCatalog[]
+  /** Sessions de courses (mode supermarché : scan → prix → caisse) */
+  shoppingSessions   ShoppingSession[]
   /**
    * ═══ DIVERTISSEMENT — PLAYLISTS & MÉDIAS ═══
    */
@@ -382,6 +386,8 @@ model PurchaseHistory {
   itemName    String
   boughtAt    DateTime  @default(now())
   category    String?
+  priceCents  Int? // prix unitaire saisi en caisse (mode courses)
+  barcode     String? // code-barres EAN (mode courses)
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId, itemName])
@@ -916,6 +922,48 @@ model PriceHistory {
 }
 
 /**
+ * ═══ SMART SHOP — BASE PRODUITS & SESSIONS DE COURSES ═══
+ */
+
+// Catalogue produits appris par le foyer : chaque scan de code-barres
+// enrichit la base (nom, marque, image, catégorie, dernier prix connu).
+// Priorité au foyer : si le produit y figure, pas d'appel externe.
+model ProductCatalog {
+  id             String    @id @default(uuid())
+  householdId    String
+  barcode        String // code-barres EAN
+  name           String
+  brand          String?
+  imageUrl       String?
+  category       String? // "alimentaire" | "boissons" | "hygiène" | "entretien" | "autre"
+  lastPriceCents Int? // dernier prix saisi en caisse
+  lastBoughtAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, barcode])
+  @@index([barcode])
+}
+
+// Session de courses : le panier vit côté client (hors-ligne) et est
+// synchronisé ici — à la clôture il alimente stock, historique et prix.
+model ShoppingSession {
+  id          String    @id @default(uuid())
+  householdId String
+  status      String    @default("open") // "open" | "closed"
+  currency    String    @default("XOF") // "XOF" (FCFA) | "EUR"
+  items       Json      @default("[]") // [{barcode,name,brand,imageUrl,category,quantity,unit,unitPriceCents}]
+  totalCents  Int       @default(0)
+  storeName   String?
+  openedAt    DateTime  @default(now())
+  closedAt    DateTime?
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, status])
+}
+
+/**
  * ═══════════════════════════════════════════════════════
  * DIVERTISSEMENT — Bibliothèque multimédia & Playlists
  * Sources : YouTube (actif) — netflix/local prévus plus tard
@@ -1148,17 +1196,21 @@ model NewsLink {
  * quantity <= minQuantity * 2 → bientôt épuisé (badge d'alerte).
  */
 model PantryProduct {
-  id          String    @id @default(uuid())
-  householdId String
-  name        String
-  quantity    Float     @default(1)
-  minQuantity Float     @default(1) // seuil d'alerte
-  unit        String    @default("pièce")
-  category    String? // "alimentaire" | "hygiène" | "entretien" | "boissons" | "autre"
-  updatedAt   DateTime  @updatedAt
-  createdAt   DateTime  @default(now())
-  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  id            String    @id @default(uuid())
+  householdId   String
+  name          String
+  quantity      Float     @default(1)
+  minQuantity   Float     @default(1) // seuil d'alerte
+  unit          String    @default("pièce")
+  category      String? // "alimentaire" | "hygiène" | "entretien" | "boissons" | "autre"
+  barcode       String? // code-barres EAN appris au scan (mode courses)
+  lastPriceCents Int? // dernier prix connu (saisi en caisse)
+  lastBoughtAt  DateTime? // dernier achat (clôture de session)
+  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime  @default(now())
+  household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId])
   @@index([householdId, updatedAt(sort: Desc)])
+  @@index([householdId, barcode])
 }
