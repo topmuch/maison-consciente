@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin,
+  Wrench,
+  ListChecks,
   Utensils,
   Bed,
   Bath,
@@ -93,6 +95,17 @@ import {
   type RadioStationData,
   type PortalData,
 } from '@/components/scan/portal-widgets';
+import {
+  LifePlacesCard,
+  RepairTipsCard,
+  RoomTasksCard,
+  ShopFavoritesCard,
+  type ProxPlaceData,
+  type RepairTipData,
+  type RoomTaskData,
+  type ShoppingFavData,
+  type ExpiringProductData,
+} from '@/components/scan/life-widgets';
 import { ScanVoiceIntegration } from '@/components/voice/scan-voice-assistant';
 import { CastTvModal } from '@/components/scan/cast-tv-modal';
 import { SoundBed } from '@/components/ambient/sound-bed';
@@ -169,6 +182,9 @@ function roomPhoto(name: string): string | null {
 /* ── Onglets disponibles selon le type de pièce ── */
 type TabKey =
   | 'accueil'
+  | 'adresses'
+  | 'depannage'
+  | 'menage'
   | 'divert'
   | 'recettes'
   | 'infos'
@@ -183,6 +199,9 @@ type TabKey =
 
 const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   accueil: { label: 'Accueil', icon: Home },
+  adresses: { label: 'Adresses', icon: MapPin },
+  depannage: { label: 'Dépannage', icon: Wrench },
+  menage: { label: 'Ménage', icon: ListChecks },
   divert: { label: 'Divert.', icon: Clapperboard },
   recettes: { label: 'Recettes', icon: ChefHat },
   infos: { label: 'Infos', icon: Newspaper },
@@ -210,14 +229,16 @@ function zoneTabs(zoneName: string): TabKey[] {
   if (n.includes('entr') || n.includes('hall') || n.includes('couloir'))
     return ['accueil', 'infos', 'wifi', 'messagerie', 'radio'];
   if (n.includes('chambre') || n.includes('bedroom'))
-    return ['accueil', 'divert', 'infos', 'agenda', 'famille', 'photos'];
+    return ['accueil', 'menage', 'divert', 'infos', 'agenda', 'famille', 'photos'];
   if (n.includes('bureau') || n.includes('office'))
     return ['accueil', 'divert', 'infos', 'agenda', 'famille'];
   if (n.includes('jardin') || n.includes('garage') || n.includes('terrasse') || n.includes('ext'))
     return ['accueil', 'infos', 'agenda', 'famille'];
   // Salon (pièces de vie) : onglet Messages sous Photos — agrège les
   // messages texte/vocaux laissés par les invités sur le QR de l'entrée.
-  return ['accueil', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages'];
+  // Salon (pièces de vie) : Vie pratique en tête (adresses + dépannage
+  // express remplis dans le dashboard), onglet Messages sous Photos.
+  return ['accueil', 'adresses', 'depannage', 'divert', 'infos', 'agenda', 'shop', 'famille', 'photos', 'messages'];
 }
 
 interface ScanFamilyMember {
@@ -261,6 +282,14 @@ interface ScanResult {
   menu: HouseholdMenu;
   soundscapes: SoundscapeData[];
   emergencyContacts: ContactData[];
+  /** Vie pratique : adresses, FAQ dépannage, checklists, favoris courses, péremption */
+  life?: {
+    places: ProxPlaceData[];
+    tips: RepairTipData[];
+    tasks: RoomTaskData[];
+    favorites: ShoppingFavData[];
+    expiring: ExpiringProductData[];
+  } | null;
   weather: WeatherData;
   context: { hour: number; weekday: string };
   news?: NewsItem[];
@@ -310,7 +339,7 @@ function PhotoThumb({ item, accent }: { item: MediaLibraryItem; accent: string }
       className="group relative block aspect-square overflow-hidden rounded-2xl border border-white/10 bg-black/40"
       title={item.name}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
+      { }
       <img
         src={`/api/media?id=${item.id}`}
         alt={item.name}
@@ -770,7 +799,7 @@ export function ScanPortalView({
     if (pool.length === 0) return null;
     // Tirage aléatoire : un nouveau film à chaque chargement (scan/connexion)
     return pool[Math.floor(Math.random() * pool.length)];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [state.status]);
 
   return (
@@ -784,7 +813,7 @@ export function ScanPortalView({
       {/* ═══ PHOTO DE LA PIÈCE PLEIN ÉCRAN (Concept 1) ═══ */}
       {state.status === 'success' && roomPhoto(state.data.zone.name) && (
         <div className="fixed inset-0 z-0" aria-hidden>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          { }
           <img
             src={roomPhoto(state.data.zone.name) as string}
             alt=""
@@ -1162,7 +1191,7 @@ export function ScanPortalView({
                             >
                               <div className="relative aspect-[2.6/1] w-full min-[1400px]:aspect-[3.4/1]">
                                 {heroItem.thumbnail ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
+                                   
                                   <img
                                     src={heroItem.thumbnail}
                                     alt={heroItem.title}
@@ -1553,7 +1582,7 @@ export function ScanPortalView({
                                     >
                                       <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/40">
                                         {meal.thumbnail ? (
-                                          // eslint-disable-next-line @next/next/no-img-element
+                                           
                                           <img
                                             src={meal.thumbnail}
                                             alt={meal.title}
@@ -1701,6 +1730,14 @@ export function ScanPortalView({
                           exit={{ opacity: 0, y: -8 }}
                           transition={{ duration: 0.35 }}
                         >
+                          {/* Boutons rapides « il manque… » + péremption (Vie pratique) */}
+                          <ShopFavoritesCard
+                            accent={accent}
+                            favorites={d.life?.favorites ?? []}
+                            expiring={d.life?.expiring ?? []}
+                            zoneSlug={zoneSlug}
+                            delay={0.06}
+                          />
                           <SmartShopPortalCard
                             accent={accent}
                             list={d.shoppingList}
@@ -1713,6 +1750,52 @@ export function ScanPortalView({
                         </motion.div>
                       )}
                       {tab === 'shop' && !portal && renderWidget('courses', 0)}
+
+                      {/* ═════ VIE PRATIQUE : bonnes adresses (QR salon) ═════ */}
+                      {tab === 'adresses' && (
+                        <motion.div
+                          key="adresses"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <LifePlacesCard accent={accent} places={d.life?.places ?? []} delay={0.1} />
+                        </motion.div>
+                      )}
+
+                      {/* ═════ VIE PRATIQUE : dépannage express (QR salon) ═════ */}
+                      {tab === 'depannage' && (
+                        <motion.div
+                          key="depannage"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <RepairTipsCard accent={accent} tips={d.life?.tips ?? []} delay={0.1} />
+                        </motion.div>
+                      )}
+
+                      {/* ═════ MÉNAGE — checklist de la pièce (QR chambres, toute pièce) ═════ */}
+                      {tab === 'menage' && (
+                        <motion.div
+                          key="menage"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <RoomTasksCard
+                            accent={accent}
+                            tasks={d.life?.tasks ?? []}
+                            zoneId={d.zone.id}
+                            zoneName={d.zone.name}
+                            zoneSlug={zoneSlug}
+                            delay={0.1}
+                          />
+                        </motion.div>
+                      )}
 
                       {/* ═════ FAMILLE : mur familial du jour, post-its, coffre-fort, bien-être… ═════ */}
                       {tab === 'famille' && (
@@ -1867,7 +1950,7 @@ export function ScanPortalView({
                       >
                         <div className="relative aspect-[16/9] w-full overflow-hidden">
                           {discoMeal.thumbnail ? (
-                            // eslint-disable-next-line @next/next/no-img-element
+                             
                             <img
                               src={discoMeal.thumbnail}
                               alt={discoMeal.title}

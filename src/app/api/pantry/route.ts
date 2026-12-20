@@ -21,6 +21,12 @@ import { pantryStatus } from "@/lib/pantry-utils";
 
 export const dynamic = "force-dynamic";
 
+const isoDate = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)), "Date invalide")
+  .nullable()
+  .optional();
+
 const addSchema = z.object({
   action: z.literal("add"),
   name: z.string().trim().min(1, "Nom requis").max(80),
@@ -28,6 +34,8 @@ const addSchema = z.object({
   minQuantity: z.number().min(0).max(100000).optional(),
   unit: z.string().trim().max(20).optional(),
   category: z.string().trim().max(40).optional(),
+  expiresAt: isoDate, // date de péremption (alerte J-3 / jour J)
+  openedAt: isoDate, // produit entamé ouvert le…
 });
 
 const updateSchema = z.object({
@@ -38,6 +46,8 @@ const updateSchema = z.object({
   minQuantity: z.number().min(0).max(100000).optional(),
   unit: z.string().trim().max(20).optional(),
   category: z.string().trim().max(40).optional(),
+  expiresAt: isoDate,
+  openedAt: isoDate,
 });
 
 const restockSchema = z.object({
@@ -62,6 +72,11 @@ const deleteSchema = z.object({
   id: z.string().min(1),
 });
 
+const expiringSchema = z.object({
+  action: z.literal("expiring"),
+  days: z.number().min(0).max(60).optional(), // fenêtre J-N (défaut 3)
+});
+
 const bodySchema = z.discriminatedUnion("action", [
   addSchema,
   updateSchema,
@@ -69,6 +84,7 @@ const bodySchema = z.discriminatedUnion("action", [
   consumeSchema,
   toListSchema,
   deleteSchema,
+  expiringSchema,
 ]);
 
 export async function GET() {
@@ -114,6 +130,12 @@ export async function POST(request: NextRequest) {
           minQuantity: body.minQuantity ?? 1,
           unit: body.unit?.trim() || "pièce",
           category: body.category?.trim() || null,
+          ...(body.expiresAt !== undefined
+            ? { expiresAt: body.expiresAt ? new Date(body.expiresAt) : null }
+            : {}),
+          ...(body.openedAt !== undefined
+            ? { openedAt: body.openedAt ? new Date(body.openedAt) : null }
+            : {}),
         },
       });
       broadcastEvent(householdId, "pantry:updated", { id: product.id });
@@ -124,6 +146,23 @@ export async function POST(request: NextRequest) {
         },
         { status: 201 }
       );
+    }
+
+    if (body.action === "expiring") {
+      // Péremption proche : produits dont la date arrive sous J-N (défaut 3)
+      const windowDays = body.days ?? 3;
+      const end = new Date(Date.now() + windowDays * 24 * 60 * 60 * 1000);
+      const products = await db.pantryProduct.findMany({
+        where: { householdId, expiresAt: { not: null, lte: end } },
+        orderBy: { expiresAt: "asc" },
+      });
+      return NextResponse.json({
+        success: true,
+        products: products.map((p) => ({
+          ...p,
+          status: pantryStatus(p.quantity, p.minQuantity),
+        })),
+      });
     }
 
     const existing = await db.pantryProduct.findFirst({
@@ -140,6 +179,10 @@ export async function POST(request: NextRequest) {
       if (body.minQuantity !== undefined) data.minQuantity = body.minQuantity;
       if (body.unit !== undefined) data.unit = body.unit.trim() || "pièce";
       if (body.category !== undefined) data.category = body.category?.trim() || null;
+      if (body.expiresAt !== undefined)
+        data.expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
+      if (body.openedAt !== undefined)
+        data.openedAt = body.openedAt ? new Date(body.openedAt) : null;
       const product = await db.pantryProduct.update({ where: { id: existing.id }, data });
       broadcastEvent(householdId, "pantry:updated", { id: product.id });
       return NextResponse.json({

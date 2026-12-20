@@ -359,6 +359,7 @@ export async function POST(request: NextRequest) {
       pinnedNewsLinks,
       ephemerides,
       familyPresence,
+      lifeData,
     ] = await Promise.all([
       generateContextSuggestion(zone.name, householdId),
       generateSuggestion(zone.id, context).catch(() => ({ greeting: "Bienvenue" })),
@@ -648,6 +649,42 @@ export async function POST(request: NextRequest) {
           select: { name: true, avatarColor: true, status: true },
         })
         .catch(() => []),
+      // Vie pratique (QR salon / chambres / cuisine) : adresses, FAQ
+      // dépannage, checklists des pièces, favoris courses, péremption
+      Promise.all([
+        db.proximityPlace.findMany({
+          where: { householdId },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        }),
+        db.troubleshootingTip.findMany({
+          where: { householdId },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        }),
+        db.roomTask.findMany({
+          where: { householdId },
+          orderBy: [{ zoneName: "asc" }, { sortOrder: "asc" }],
+        }),
+        db.shoppingFavorite.findMany({
+          where: { householdId },
+          orderBy: { sortOrder: "asc" },
+        }),
+        db.pantryProduct.findMany({
+          where: {
+            householdId,
+            expiresAt: { not: null, lte: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000) },
+          },
+          orderBy: { expiresAt: "asc" },
+          take: 20,
+        }),
+      ])
+        .then(([places, tips, tasks, favorites, expiring]) => ({
+          places,
+          tips,
+          tasks,
+          favorites,
+          expiring,
+        }))
+        .catch(() => null),
     ]);
 
     /* ── Playlists (si les widgets incluent "playlists") — items + votes + reprise ── */
@@ -925,6 +962,8 @@ export async function POST(request: NextRequest) {
       menu,
       soundscapes,
       emergencyContacts,
+      // Vie pratique (adresses, FAQ dépannage, checklists, favoris, péremption)
+      life: lifeData,
       playlists: isEntranceZone ? [] : playlists,
       // Famille à la maison + menu du jour (détection QR) — masqués aux invités
       familyStatus: isEntranceZone

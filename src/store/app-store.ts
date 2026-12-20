@@ -19,6 +19,7 @@ export type AppView =
   | 'pricing'
   | 'billing'
   | 'smart-shop'
+  | 'life-hub'
   | 'media'
   | 'youtube'
   | 'radio'

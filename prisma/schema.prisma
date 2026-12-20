@@ -119,6 +119,14 @@ model Household {
   productCatalog     ProductCatalog[]
   /** Sessions de courses (mode supermarché : scan → prix → caisse) */
   shoppingSessions   ShoppingSession[]
+  /** Vie pratique : bonnes adresses à proximité (QR salon) */
+  proximityPlaces    ProximityPlace[]
+  /** Vie pratique : FAQ dépannage express (QR salon) */
+  troubleshootingTips TroubleshootingTip[]
+  /** Vie pratique : checklists ménage/rangement par pièce (QR chambres) */
+  roomTasks          RoomTask[]
+  /** Vie pratique : boutons rapides de courses (QR cuisine) */
+  shoppingFavorites  ShoppingFavorite[]
   /**
    * ═══ DIVERTISSEMENT — PLAYLISTS & MÉDIAS ═══
    */
@@ -963,6 +971,79 @@ model ShoppingSession {
   @@index([householdId, status])
 }
 
+/* ═════════ VIE PRATIQUE ═════════ */
+
+// Bonnes adresses à proximité du logement (restaurants, pharmacies,
+// livraison, taxi…) — renseignées dans le dashboard, affichées sur le
+// QR du salon pour les invités et la famille.
+model ProximityPlace {
+  id          String    @id @default(uuid())
+  householdId String
+  name        String
+  category    String    @default("autre") // "restaurant" | "pharmacie" | "livraison" | "taxi" | "supermarché" | "autre"
+  address     String?
+  phone       String?
+  hours       String? // ex. « 08h–22h, 7j/7 »
+  note        String?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, category])
+}
+
+// FAQ dépannage express (QR salon) : « Plus d'image sur la TV ? »,
+// « Le Wi-Fi est lent ? » — 2-3 manipulations rapides avant d'appeler
+// un technicien. Pré-remplie à la première lecture, éditable par le foyer.
+model TroubleshootingTip {
+  id          String    @id @default(uuid())
+  householdId String
+  problem     String
+  steps       String // une manipulation par ligne
+  category    String    @default("autre") // "tv" | "wifi" | "courant" | "eau" | "clim" | "autre"
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+}
+
+// Checklist ménage/rangement par pièce (QR chambre, toute zone) :
+// fréquences simples + historique « fait le … ».
+model RoomTask {
+  id          String    @id @default(uuid())
+  householdId String
+  zoneId      String? // zone rattachée (optionnel)
+  zoneName    String // « Chambre Awa », « Cuisine », « Salon »…
+  title       String
+  frequency   String    @default("weekly") // "daily" | "weekly" | "custom"
+  customDays  Int? // personnalisé : tous les N jours
+  lastDoneAt  DateTime? // historique « fait le … »
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, zoneName])
+}
+
+// Boutons rapides de courses (QR cuisine) : huile, sel, épices, eau,
+// gaz… — pré-remplis, personnalisables dans le module Vie pratique.
+model ShoppingFavorite {
+  id          String    @id @default(uuid())
+  householdId String
+  name        String
+  unit        String    @default("pièce")
+  category    String    @default("alimentaire")
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, sortOrder])
+}
+
 /**
  * ═══════════════════════════════════════════════════════
  * DIVERTISSEMENT — Bibliothèque multimédia & Playlists
@@ -1206,6 +1287,8 @@ model PantryProduct {
   barcode       String? // code-barres EAN appris au scan (mode courses)
   lastPriceCents Int? // dernier prix connu (saisi en caisse)
   lastBoughtAt  DateTime? // dernier achat (clôture de session)
+  expiresAt     DateTime? // date de péremption (alerte J-3 et jour J)
+  openedAt      DateTime? // date d'ouverture du produit entamé
   updatedAt     DateTime  @updatedAt
   createdAt     DateTime  @default(now())
   household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)

@@ -118,6 +118,11 @@ const SmartShopView = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const LifeHubView = dynamic(
+  () => import('@/components/life-hub/life-hub-view').then(m => ({ default: m.LifeHubView })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const AnalyticsPanel = dynamic(
   () => import('@/components/dashboard/analytics-panel').then(m => ({ default: m.AnalyticsPanel })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -234,6 +239,9 @@ export function ViewRouter() {
 
     case 'smart-shop':
       return <SmartShopView />;
+
+    case 'life-hub':
+      return <LifeHubView />;
 
     case 'media':
       return <MediaLibrary />;
