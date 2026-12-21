@@ -46,11 +46,21 @@ export const dynamic = 'force-dynamic';
 // AUTH HELPER
 // ─────────────────────────────────────────────────────────
 
-async function getAuthenticatedHouseholdId(): Promise<string | null> {
+export interface AuthenticatedShopUser {
+  householdId: string;
+  userId: string;
+  userName: string;
+}
+
+async function getAuthenticatedUser(): Promise<AuthenticatedShopUser | null> {
   try {
     const { session, user } = await getSession();
     if (!session || !user?.householdId) return null;
-    return user.householdId as string;
+    return {
+      householdId: user.householdId as string,
+      userId: (user as { id?: string }).id || '',
+      userName: ((user as { name?: string }).name as string) || 'Un membre',
+    };
   } catch {
     return null;
   }
@@ -142,10 +152,11 @@ function fuzzyMatch(a: string, b: string): boolean {
 
 export async function POST(request: NextRequest) {
   try {
-    const householdId = await getAuthenticatedHouseholdId();
-    if (!householdId) {
+    const auth = await getAuthenticatedUser();
+    if (!auth) {
       return NextResponse.json({ error: 'Non authentifié' }, { status: 401 });
     }
+    const { householdId, userId, userName } = auth;
 
     const body = await request.json();
     const { action } = body;
@@ -164,6 +175,9 @@ export async function POST(request: NextRequest) {
           storeName: storeName?.trim() || null,
         },
       });
+
+      // SSE broadcast — synchro temps réel foyer
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'list-created', listId: list.id, name: list.name, byUserId: userId, byName: userName }); } catch { /* silent */ }
 
       return NextResponse.json({ success: true, list });
     }
@@ -283,8 +297,8 @@ export async function POST(request: NextRequest) {
         } catch { /* silent */ }
       }
 
-      // SSE broadcast
-      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-added', listId }); } catch { /* silent */ }
+      // SSE broadcast — avec l'item complet pour mise à jour chirurgicale côté client
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-added', listId, item, spentCents: newSpent, byUserId: userId, byName: userName }); } catch { /* silent */ }
 
       return NextResponse.json({ success: true, item, spentCents: newSpent });
     }
@@ -322,6 +336,9 @@ export async function POST(request: NextRequest) {
       });
 
       const newSpent = await recalcSpentCents(listId);
+
+      // SSE broadcast — item mis à jour
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-updated', listId, itemId, spentCents: newSpent, byUserId: userId, byName: userName }); } catch { /* silent */ }
 
       return NextResponse.json({ success: true, spentCents: newSpent });
     }
@@ -365,6 +382,8 @@ export async function POST(request: NextRequest) {
               householdId,
               itemName: existing.productName,
               category: existing.category,
+              priceCents: existing.priceCents,
+              barcode: existing.barcode,
             },
           });
         } catch { /* l'historique ne doit jamais bloquer un toggle */ }
@@ -395,8 +414,8 @@ export async function POST(request: NextRequest) {
 
       const newSpent = await recalcSpentCents(listId);
 
-      // SSE broadcast
-      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-toggled', listId, itemId, isChecked: nowChecked }); } catch { /* silent */ }
+      // SSE broadcast — coche/décoche avec l'acteur
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-toggled', listId, itemId, isChecked: nowChecked, productName: existing.productName, spentCents: newSpent, byUserId: userId, byName: userName }); } catch { /* silent */ }
 
       return NextResponse.json({ success: true, isChecked: nowChecked, spentCents: newSpent });
     }
@@ -427,8 +446,8 @@ export async function POST(request: NextRequest) {
 
       const newSpent = await recalcSpentCents(listId);
 
-      // SSE broadcast
-      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-deleted', listId, itemId }); } catch { /* silent */ }
+      // SSE broadcast — suppression avec l'acteur
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-deleted', listId, itemId, productName: existing.productName, spentCents: newSpent, byUserId: userId, byName: userName }); } catch { /* silent */ }
 
       return NextResponse.json({ success: true, spentCents: newSpent });
     }
@@ -445,6 +464,7 @@ export async function POST(request: NextRequest) {
       // Ownership check
       const existing = await db.shoppingList.findFirst({
         where: { id: listId, householdId },
+        include: { _count: { select: { items: true } } },
       });
       if (!existing) {
         return NextResponse.json({ error: 'Liste introuvable' }, { status: 404 });
@@ -461,6 +481,9 @@ export async function POST(request: NextRequest) {
           // spentCents already persisted by recalcSpentCents
         },
       });
+
+      // SSE broadcast — « 🎉 Courses terminées ! » vers tout le foyer
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'list-completed', listId, spentCents: list.spentCents, totalItems: existing._count.items, storeName: list.storeName, byUserId: userId, byName: userName }); } catch { /* silent */ }
 
       return NextResponse.json({ success: true, list });
     }
@@ -487,6 +510,9 @@ export async function POST(request: NextRequest) {
         data: { status: 'archived' },
       });
 
+      // SSE broadcast — liste archivée
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'list-archived', listId, byUserId: userId, byName: userName }); } catch { /* silent */ }
+
       return NextResponse.json({ success: true, list });
     }
 
@@ -511,7 +537,219 @@ export async function POST(request: NextRequest) {
         where: { id: listId },
       });
 
+      // SSE broadcast — liste supprimée
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'list-deleted', listId, byUserId: userId, byName: userName }); } catch { /* silent */ }
+
       return NextResponse.json({ success: true });
+    }
+
+    // ═══════════════════════════════════════════════════
+    // SCAN ITEM — produit scanné en magasin (PWA /shop)
+    // Si déjà dans la liste → coche automatiquement,
+    // sinon → ajout automatique. Émet « item-scanned »
+    // (diffusé instantanément au dashboard du foyer).
+    // ═══════════════════════════════════════════════════
+    if (action === 'scan-item') {
+      const { listId, barcode, productName, brand, imageUrl, category, priceCents, quantity, unit } = body;
+      if (!listId || (!barcode && !productName?.trim())) {
+        return NextResponse.json({ error: 'listId et barcode ou productName requis' }, { status: 400 });
+      }
+
+      const list = await db.shoppingList.findFirst({
+        where: { id: listId, householdId },
+      });
+      if (!list) {
+        return NextResponse.json({ error: 'Liste introuvable' }, { status: 404 });
+      }
+      if (list.status !== 'active') {
+        return NextResponse.json({ error: 'Liste terminee ou archivee' }, { status: 400 });
+      }
+
+      const name = (productName || '').trim();
+      const items = await db.shoppingListItem.findMany({
+        where: { listId },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      // Correspondance : code-barres exact d'abord, puis nom approximatif
+      let target: (typeof items)[number] | null = null;
+      if (barcode) target = items.find((i) => i.barcode && i.barcode === barcode) || null;
+      if (!target && name) target = items.find((i) => fuzzyMatch(i.productName, name)) || null;
+
+      // Déjà coché → simple notification, rien à faire
+      if (target && target.isChecked) {
+        try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-scanned', listId, itemId: target.id, mode: 'already', productName: target.productName, barcode: barcode || null, byUserId: userId, byName: userName }); } catch { /* silent */ }
+        return NextResponse.json({ success: true, mode: 'already', item: target });
+      }
+
+      // Dans la liste et non coché → coche automatiquement
+      if (target) {
+        await db.shoppingListItem.update({
+          where: { id: target.id },
+          data: { isChecked: true, checkedAt: new Date() },
+        });
+        if (target.priceCents > 0) {
+          try {
+            await db.purchaseHistory.create({
+              data: { householdId, itemName: target.productName, category: target.category, priceCents: target.priceCents, barcode: target.barcode },
+            });
+          } catch { /* l'historique ne bloque jamais un scan */ }
+        }
+        const newSpent = await recalcSpentCents(listId);
+        const updatedItem = { ...target, isChecked: true, checkedAt: new Date().toISOString() };
+        try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-scanned', listId, itemId: target.id, mode: 'checked', productName: target.productName, barcode: barcode || null, item: updatedItem, spentCents: newSpent, byUserId: userId, byName: userName }); } catch { /* silent */ }
+        return NextResponse.json({ success: true, mode: 'checked', item: updatedItem, spentCents: newSpent });
+      }
+
+      // Pas dans la liste → ajout automatique (non coché)
+      const item = await db.shoppingListItem.create({
+        data: {
+          householdId,
+          listId,
+          barcode: barcode || null,
+          productName: name || `Produit ${barcode}`,
+          brand: brand || null,
+          imageUrl: imageUrl || null,
+          category: category || 'alimentaire',
+          priceCents: priceCents ?? 0,
+          quantity: quantity ?? 1,
+          unit: unit || 'pièce',
+          suggestedBy: 'user',
+        },
+      });
+      if (barcode && (priceCents ?? 0) > 0) {
+        try {
+          await db.priceHistory.create({
+            data: { householdId, barcode, productName: item.productName, priceCents: priceCents ?? 0, storeName: null },
+          });
+        } catch { /* silent */ }
+      }
+      const newSpent = await recalcSpentCents(listId);
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'item-scanned', listId, itemId: item.id, mode: 'added', productName: item.productName, barcode: barcode || null, item, spentCents: newSpent, byUserId: userId, byName: userName }); } catch { /* silent */ }
+      return NextResponse.json({ success: true, mode: 'added', item, spentCents: newSpent });
+    }
+
+    // ═══════════════════════════════════════════════════
+    // GET HISTORY — historique détaillé des courses
+    // Timeline par jour + stats mensuelles + articles récurrents
+    // ═══════════════════════════════════════════════════
+    if (action === 'get-history') {
+      const { daysBack } = body;
+      const days = Math.min(90, Math.max(7, daysBack ?? 45));
+      const since = new Date(Date.now() - days * 86400000);
+
+      const purchases = await db.purchaseHistory.findMany({
+        where: { householdId, boughtAt: { gte: since } },
+        orderBy: { boughtAt: 'desc' },
+        take: 500,
+      });
+
+      // Timeline : groupement par jour
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const dayMap = new Map<string, {
+        dateKey: string;
+        label: string;
+        totalCents: number;
+        itemCount: number;
+        items: Array<{ id: string; name: string; category: string | null; priceCents: number | null; barcode: string | null; at: string }>;
+      }>();
+      for (const p of purchases) {
+        const d = p.boughtAt;
+        const dateKey = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        let day = dayMap.get(dateKey);
+        if (!day) {
+          day = {
+            dateKey,
+            label: d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+            totalCents: 0,
+            itemCount: 0,
+            items: [],
+          };
+          dayMap.set(dateKey, day);
+        }
+        day.totalCents += p.priceCents ?? 0;
+        day.itemCount += 1;
+        day.items.push({
+          id: p.id,
+          name: p.itemName,
+          category: p.category,
+          priceCents: p.priceCents,
+          barcode: p.barcode,
+          at: d.toISOString(),
+        });
+      }
+      const timeline = Array.from(dayMap.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+
+      // Stats mensuelles : mois courant vs mois précédent
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      let curTotal = 0;
+      let curItems = 0;
+      let mostExpensive: { name: string; priceCents: number } | null = null;
+      let prevTotal = 0;
+      for (const p of purchases) {
+        const d = p.boughtAt;
+        const price = p.priceCents ?? 0;
+        if (d >= monthStart) {
+          curTotal += price;
+          curItems += 1;
+          if (price > 0 && (!mostExpensive || price > mostExpensive.priceCents)) {
+            mostExpensive = { name: p.itemName, priceCents: price };
+          }
+        } else if (d >= prevStart) {
+          prevTotal += price;
+        }
+      }
+      const listsThisMonth = await db.shoppingList.count({
+        where: { householdId, status: 'completed', completedAt: { gte: monthStart } },
+      });
+      const deltaPct = prevTotal > 0 ? Math.round(((curTotal - prevTotal) / prevTotal) * 100) : null;
+
+      // Articles récurrents : fréquence sur 30 jours (déduplication floue)
+      const since30 = new Date(Date.now() - 30 * 86400000);
+      const recent = purchases.filter((p) => p.boughtAt >= since30);
+      const freqMap = new Map<string, { name: string; category: string | null; count: number; last: Date }>();
+      for (const p of recent) {
+        let merged = false;
+        for (const [, val] of freqMap.entries()) {
+          if (fuzzyMatch(p.itemName, val.name)) {
+            val.count++;
+            if (p.boughtAt > val.last) val.last = p.boughtAt;
+            merged = true;
+            break;
+          }
+        }
+        if (!merged) {
+          freqMap.set(p.itemName.toLowerCase(), { name: p.itemName, category: p.category, count: 1, last: p.boughtAt });
+        }
+      }
+      const recurring = Array.from(freqMap.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 12)
+        .map((f) => ({
+          productName: f.name,
+          category: f.category,
+          purchaseCount: f.count,
+          daysSinceLastPurchase: Math.floor((Date.now() - f.last.getTime()) / 86400000),
+        }));
+
+      return NextResponse.json({
+        success: true,
+        history: {
+          timeline,
+          stats: {
+            monthLabel: now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }),
+            monthTotalCents: curTotal,
+            monthItems: curItems,
+            monthLists: listsThisMonth,
+            mostExpensive,
+            prevMonthTotalCents: prevTotal,
+            deltaPct,
+          },
+          recurring,
+        },
+      });
     }
 
     // ═══════════════════════════════════════════════════
@@ -716,8 +954,8 @@ export async function POST(request: NextRequest) {
 
       const newSpent = await recalcSpentCents(listId);
 
-      // SSE broadcast
-      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'recipe-injected', listId, count: created.length }); } catch { /* silent */ }
+      // SSE broadcast — ingrédients de recette injectés
+      try { broadcastEvent(householdId, 'smart-shop-update', { action: 'recipe-injected', listId, count: created.length, byUserId: userId, byName: userName }); } catch { /* silent */ }
 
       return NextResponse.json({
         success: true,

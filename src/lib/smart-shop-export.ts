@@ -138,3 +138,35 @@ function downloadFile(content: string, filename: string, mimeType: string): void
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+/* ── Partage WhatsApp d'une liste de courses ───────────── */
+
+/** Ouvre WhatsApp (wa.me) avec la liste formatée en texte lisible */
+export function shareListWhatsApp(data: ExportData): void {
+  const { list, items } = data;
+  const checkedTotal = items
+    .filter((i) => i.isChecked)
+    .reduce((s, i) => s + i.priceCents * i.quantity, 0);
+
+  const message = [
+    `🛒 ${list.name}`,
+    list.storeName ? `🏪 ${list.storeName}` : null,
+    '',
+    ...items.map((i) => {
+      const check = i.isChecked ? '✅' : '⬜';
+      const qty = i.quantity > 1 ? ` ×${i.quantity}` : '';
+      const price = i.priceCents > 0 ? ` — ${centsToEuro(i.priceCents * i.quantity)}` : '';
+      return `${check} ${i.productName}${qty}${price}`;
+    }),
+    '',
+    `📦 ${items.length} article(s)`,
+    checkedTotal > 0 ? `💰 Acheté : ${centsToEuro(checkedTotal)}` : null,
+    '',
+    '— Partagé depuis Maellis Smart Shop',
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
+
+  if (typeof window === 'undefined') return;
+  window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
+}

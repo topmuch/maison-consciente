@@ -99,6 +99,14 @@ interface SmartShopState {
   removeItem: (itemId: string) => void;
   updateItemLocal: (itemId: string, updates: Partial<ShoppingListItem>) => void;
   toggleItemLocal: (itemId: string) => void;
+
+  // ── Temps réel (SSE) — activité des autres membres ──
+  /** Dernier item ajouté à distance → animation slide-in */
+  lastRemoteAddedId: string | null;
+  /** listId → timestamp du dernier changement distant (badge teal sur la carte) */
+  remoteListActivity: Record<string, number>;
+  markRemoteAdded: (itemId: string) => void;
+  markListActivity: (listId: string) => void;
 }
 
 export const useSmartShopStore = create<SmartShopState>((set, get) => ({
@@ -109,6 +117,8 @@ export const useSmartShopStore = create<SmartShopState>((set, get) => ({
   budgetPercent: 0,
   checkedCount: 0,
   totalCount: 0,
+  lastRemoteAddedId: null,
+  remoteListActivity: {},
 
   // ── Setters ──
 
@@ -215,6 +225,16 @@ export const useSmartShopStore = create<SmartShopState>((set, get) => ({
     });
     get().recalcBudgetPercent();
   },
+
+  // ── Temps réel (SSE) ──
+  /** Marque un item comme « ajouté à distance » → slide-in teal à l'écran */
+  markRemoteAdded: (itemId) => set({ lastRemoteAddedId: itemId }),
+
+  /** Marque une liste comme « modifiée à distance » → point teal sur la carte */
+  markListActivity: (listId) => {
+    const { remoteListActivity } = get();
+    set({ remoteListActivity: { ...remoteListActivity, [listId]: Date.now() } });
+  },
 }));
 
 // ─────────────────────────────────────────────────────────
@@ -244,6 +264,11 @@ export function centsToEuro(cents: number): string {
     style: 'currency',
     currency: 'EUR',
   }).format(cents / 100);
+}
+
+/** Format cents to FCFA (XOF, pas de centimes) — ex. 850000 → "8 500 F" */
+export function centsToFcfa(cents: number): string {
+  return `${Math.round(cents / 100).toLocaleString('fr-FR')} F`;
 }
 
 /**

@@ -57,3 +57,20 @@ Réalisé :
    - 'use server' files ré-exportaient des types (admin-api-config, admin-system-config) → Turbopack « X is not defined », Server Actions 404/500, crash OOM en boucle → types déplacés dans admin-api-config-types.ts.
    - typo « appointments » → « rendez-vous » (health-panel).
 Vérifications : tsc 0 erreur, ESLint 0 erreur, pages /menage/menage-demo, /scan/salon-demo (onglets Santé/Activités testés au clic), dashboard Zones & QR onglet QRCode Femme + Module maison validés visuellement (captures), API portal testée de bout en bout (arrival/task/supply/issue/done/departure + état du jour).
+
+---
+Task ID: 2 — SMART SHOP TEMPS RÉEL (v14)
+Agent: Full-stack senior (PWA, temps réel, UX mobile)
+
+Work Log:
+- Audit complet du Smart Shop réel (SSE existant, modèles Prisma, audio, auth, NaN% localisé dans category-chart).
+- Décision : SSE (bus foyer existant) au lieu de Socket.io — zéro risque pour le déploiement Coolify, même UX <500 ms.
+- Serveur : broadcasts enrichis (item complet + byUserId/byName) sur toutes les mutations + actions scan-item (coche auto) et get-history (timeline + stats + récurrents) + session-closed + QR public (item-added « Visiteur du QR ») + PurchaseHistory avec prix au toggle.
+- Client : hook useShopRealtime (statut 🟢/🔴, reconnexion auto + toast + rattrapage), mises à jour chirurgicales sans reload, slide-in teal, badges d'activité sur les cartes, SoundEngine playShopSfx (ding/bip/error/fanfare/pop/ticket) branché sur le chef d'orchestre existant, notifications locales avec heures silencieuses 22h–7h + réglages, confettis canvas + modal « 🎉 Courses terminées ! » à 100 %, recherche Ctrl+K, WhatsApp partage liste, ticket PNG + WhatsApp, file d'attente hors-ligne (add/toggle/delete + clôture existante).
+- Fix NaN% (tranches nulles filtrées, total protégé) + FCFA partout côté dashboard (centsToFcfa).
+- Vue Historique shop-history.tsx (timeline dépliable, récurrents ajout 1-tap, stats mensuelles avec Δ vs mois dernier).
+- TypeScript tsc --noEmit : 0 erreur. Tests API 13 étapes : tous OK (SSE item-added/list-created/session-closed reçus, scan-item added→checked, historique 4 100 F avec prix au toggle, ticket pantryUpdated 2).
+- Preuves navigateur (dev + agent-browser, compte démo) : 6 captures evidence/v14 (FCFA sans NaN, header temps réel, historique, confettis 100 %, clôture, /shop 375 px « ● temps réel »).
+
+Stage Summary:
+- Smart Shop synchronisé en temps réel foyer ↔ PWA avec sons générés, historique détaillé, notifications et ticket partageable — sans nouvelle dépendance, design system intact (dark premium, teal #22e3c0, FCFA).

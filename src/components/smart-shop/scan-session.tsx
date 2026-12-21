@@ -25,6 +25,7 @@ import {
   AlertCircle,
   Check,
   Camera,
+  Download,
   Loader2,
   Minus,
   PackageCheck,
@@ -32,6 +33,7 @@ import {
   Plus,
   Receipt,
   ScanLine,
+  Share2,
   ShoppingCart,
   Tag,
   Trash2,
@@ -40,6 +42,10 @@ import {
 } from 'lucide-react';
 import BarcodeScannerModal from '@/components/shared/barcode-scanner-modal';
 import { triggerHaptic } from '@/lib/haptic';
+import { playShopSfx } from '@/lib/ambient-sounds';
+import { fireConfetti } from '@/lib/confetti';
+import { useShopRealtime, type ShopRealtimeEvent } from '@/hooks/use-shop-realtime';
+import { downloadTicketPNG, shareTicketWhatsApp, ticketNumber } from '@/lib/ticket-receipt';
 
 /* ── Types ── */
 type Currency = 'XOF' | 'EUR';
@@ -116,6 +122,63 @@ function parsePriceInput(raw: string): number | null {
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+/* ═══════════════════════ Temps réel /shop autonome ═══════════════════════
+   Sur la page autonome /shop (QR SmartShop), le membre du foyer voit ce
+   que les autres font en direct : ajouts, coches, scans, clôtures —
+   toasts + sons + indicateur de connexion discret. */
+function ScanSessionRealtime() {
+  const ownRef = useRef<string | null>(null);
+  const handler = useCallback(
+    (data: ShopRealtimeEvent) => {
+      const mine = !!data.byUserId && data.byUserId === ownRef.current;
+      switch (data.action) {
+        case 'item-scanned':
+          if (!mine) {
+            toast(`${data.byName || 'Un membre'} a scanné ${(data.productName as string) || 'un produit'}`, { icon: '📷' });
+            playShopSfx('bip');
+          }
+          break;
+        case 'item-added':
+          if (!mine) {
+            toast(`${data.byName || 'Un membre'} a ajouté ${(data.item as { productName?: string } | undefined)?.productName ?? 'un article'}`, { icon: '🛒' });
+          }
+          break;
+        case 'item-toggled':
+          if (!mine && data.isChecked) {
+            toast(`${data.byName || 'Un membre'} a coché ${(data.productName as string) || 'un article'}`, { icon: '✅' });
+            playShopSfx('ding');
+          }
+          break;
+        case 'list-completed':
+          if (!mine) {
+            toast.success(`Courses terminées ! ${data.byName || 'Un membre'} 🎉`);
+            playShopSfx('fanfare');
+            fireConfetti();
+          }
+          break;
+        case 'session-closed':
+          if (!mine) {
+            toast.success(`${data.byName || 'Un membre'} a clôturé une session de courses 🧾`);
+          }
+          break;
+        default:
+          break;
+      }
+    },
+    [],
+  );
+  const { status, ownUserId } = useShopRealtime({ onEvent: handler });
+  ownRef.current = ownUserId;
+  return (
+    <div className="fixed top-3 right-3 z-[70] flex items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 backdrop-blur">
+      <span className={`h-1.5 w-1.5 rounded-full ${status === 'online' ? 'bg-emerald-400' : 'animate-pulse bg-red-400'}`} />
+      <span className="text-[9px] text-white/60">
+        {status === 'online' ? 'temps réel' : status === 'reconnecting' ? 'reconnexion…' : 'hors ligne'}
+      </span>
+    </div>
+  );
+}
+
 /* ═══════════════════════ Composant ═══════════════════════ */
 export function ScanSession({ open, onClose, activeList, onListChanged, standalone = false, initialEan }: ScanSessionProps) {
   const [cart, setCart] = useState<SessionItem[]>([]);
@@ -135,6 +198,8 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
   const [closing, setClosing] = useState(false);
   const [ticket, setTicket] = useState<TicketState | null>(null);
   const closeQueueRef = useRef(false);
+  // Nom de l'acheteur (ticket de caisse) — /api/auth/me
+  const [buyerName, setBuyerName] = useState<string>('');
 
   const totalCents = useMemo(
     () => cart.reduce((s, it) => s + it.unitPriceCents * it.quantity, 0),
@@ -223,6 +288,11 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
         }
       })
       .catch(() => setOnline(false));
+    // Nom de l'acheteur pour le ticket de caisse
+    fetch('/api/auth/me')
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data) => setBuyerName(String(data?.user?.name || '')))
+      .catch(() => setBuyerName(''));
   }, [open]);
 
   /* Nouvelle session (bouton après clôture / première ouverture sans panier) */
@@ -276,6 +346,7 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
             category: data.product.category ?? null,
             lastPriceCents,
           });
+          playShopSfx('bip');
         } else {
           setSheet({
             barcode,
@@ -283,6 +354,7 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
             name: '',
             lastPriceCents,
           });
+          playShopSfx('error');
           toast.info('Produit inconnu — renseignez-le, votre base l\u2019apprendra 📚');
         }
         setView('sheet');
@@ -294,6 +366,7 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
         setManualName('');
         setManualCat('alimentaire');
         setView('sheet');
+        playShopSfx('error');
         toast.info('Réseau indisponible — saisie manuelle possible ✍️');
       } finally {
         setLookupLoading(false);
@@ -341,6 +414,7 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
     persistCart(next);
     syncSession(next, next.reduce((s, it) => s + it.unitPriceCents * it.quantity, 0), currency, sessionId);
     triggerHaptic('light');
+    playShopSfx('pop');
     toast.success(`${name} — ${formatMoney(price * item.quantity, currency)}`);
     setSheet(null);
     setView('home');
@@ -358,11 +432,13 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
     const price = parsePriceInput(sheetPrice) ?? 0;
     setAdding(true);
     try {
+      // Action scan-item : coche automatiquement l'article s'il est déjà
+      // dans la liste, sinon l'ajoute — et diffuse le scan au foyer en direct
       const res = await fetch('/api/smart-shop', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'add-item',
+          action: 'scan-item',
           listId: activeList.id,
           productName: name,
           brand: sheet.brand || undefined,
@@ -372,12 +448,20 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
           unit: sheetUnit,
           category: (sheet.found ? sheet.category : manualCat) || 'alimentaire',
           barcode: sheet.barcode,
-          suggestedBy: 'user',
         }),
       });
       if (res.ok) {
+        const data = await res.json().catch(() => null);
         triggerHaptic('light');
-        toast.success(`« ${name} » ajouté à la liste « ${activeList.name} »`);
+        playShopSfx('pop');
+        const mode = String(data?.mode || 'added');
+        if (mode === 'checked') {
+          toast.success(`« ${name} » était déjà dans la liste — coché ✅`);
+        } else if (mode === 'already') {
+          toast.info(`« ${name} » est déjà coché dans « ${activeList.name} »`);
+        } else {
+          toast.success(`« ${name} » ajouté à la liste « ${activeList.name} »`);
+        }
         onListChanged?.();
         setSheet(null);
         setView('home');
@@ -433,6 +517,8 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
       const data = await res.json().catch(() => null);
       if (res.ok && data?.success) {
         triggerHaptic('success');
+        playShopSfx('ticket');
+        fireConfetti();
         setTicket({
           items: cart,
           totalCents: totalCents,
@@ -899,6 +985,50 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
                 </div>
               </div>
 
+              {/* Ticket téléchargeable + partageable */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  onClick={() =>
+                    downloadTicketPNG({
+                      ticketId: ticketNumber(),
+                      buyerName: buyerName || undefined,
+                      storeName: activeList?.storeName || undefined,
+                      lines: ticket.items.map((it) => ({
+                        name: it.name,
+                        quantity: it.quantity,
+                        unitPriceCents: it.unitPriceCents,
+                      })),
+                      totalCents: ticket.totalCents,
+                      currency: ticket.currency,
+                    })
+                  }
+                  className="flex h-11 items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[0.05] text-sm font-semibold text-white/75 transition-colors hover:bg-white/[0.1]"
+                >
+                  <Download className="h-4 w-4" />
+                  Télécharger PNG
+                </button>
+                <button
+                  onClick={() =>
+                    shareTicketWhatsApp({
+                      ticketId: ticketNumber(),
+                      buyerName: buyerName || undefined,
+                      storeName: activeList?.storeName || undefined,
+                      lines: ticket.items.map((it) => ({
+                        name: it.name,
+                        quantity: it.quantity,
+                        unitPriceCents: it.unitPriceCents,
+                      })),
+                      totalCents: ticket.totalCents,
+                      currency: ticket.currency,
+                    })
+                  }
+                  className="flex h-11 items-center justify-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-sm font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                >
+                  <Share2 className="h-4 w-4" />
+                  WhatsApp
+                </button>
+              </div>
+
               <button
                 onClick={() => void startNewSession()}
                 className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-500/25 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-500/35"
@@ -933,6 +1063,10 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
             </div>
           </footer>
         )}
+
+        {/* Temps réel — uniquement sur la page autonome /shop
+            (le dashboard a déjà son propre listener) */}
+        {standalone && open && <ScanSessionRealtime />}
 
         {/* Scanner code-barres (composant partagé) */}
         {showScanner && (

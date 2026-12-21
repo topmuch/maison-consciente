@@ -65,6 +65,14 @@ export async function POST(request: NextRequest) {
         },
       });
       broadcastEvent(householdId, "shopping:updated", { listId: list.id });
+      // Synchro temps réel Smart Shop — un visiteur du QR a ajouté un produit
+      broadcastEvent(householdId, "smart-shop-update", {
+        action: "item-added",
+        listId: list.id,
+        item,
+        byUserId: "qr-visitor",
+        byName: "Visiteur du QR",
+      });
       return NextResponse.json({ success: true, item }, { status: 201 });
     }
 

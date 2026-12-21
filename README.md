@@ -4,7 +4,7 @@
 > espace connecté grâce aux QR codes : vos invités, votre famille et vos aides à domicile
 > scannent un QR collé au mur et reçoivent exactement les bonnes informations.
 
-![Version](https://img.shields.io/badge/version-2.2.0--v12-blue) ![Stack](https://img.shields.io/badge/stack-Next.js_16_·_Prisma_·_SQLite-000) ![Licence](https://img.shields.io/badge/licence-priv%C3%A9-red)
+![Version](https://img.shields.io/badge/version-2.2.0--v14-blue) ![Stack](https://img.shields.io/badge/stack-Next.js_16_·_Prisma_·_SQLite-000) ![Licence](https://img.shields.io/badge/licence-priv%C3%A9-red)
 
 ---
 

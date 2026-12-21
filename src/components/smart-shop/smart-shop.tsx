@@ -40,15 +40,26 @@ import {
   Minus,
   Tag,
   Truck,
+  History,
+  Share2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ScanSession } from '@/components/smart-shop/scan-session';
 import { CategoryChart } from '@/components/smart-shop/category-chart';
 import { AlternativesPanel } from '@/components/smart-shop/alternatives-panel';
-import { exportListCSV, exportListTXT } from '@/lib/smart-shop-export';
+import { ShopHistoryPanel } from '@/components/smart-shop/shop-history';
+import { exportListCSV, exportListTXT, shareListWhatsApp } from '@/lib/smart-shop-export';
 import { triggerHaptic } from '@/lib/haptic';
+import { useShopRealtime, type ShopRealtimeEvent } from '@/hooks/use-shop-realtime';
+import { playShopSfx, isShopSfxEnabled, setShopSfxEnabled } from '@/lib/ambient-sounds';
+import { fireConfetti } from '@/lib/confetti';
+import { notifyShopEvent } from '@/lib/shop-notifications';
+import { enqueueShopAction, flushShopActions, queuedActionCount } from '@/lib/shop-offline-queue';
 import {
   useSmartShopStore,
   centsToEuro,
+  centsToFcfa,
   getBudgetColor,
   getCategoryIcon,
   getSuggestedByLabel,
@@ -106,11 +117,11 @@ function BudgetProgressBar({
         </div>
         <div className="text-right">
           <span className={`text-sm font-semibold ${colors.text}`}>
-            {centsToEuro(spentCents)}
+            {centsToFcfa(spentCents)}
           </span>
           <span className="text-xs text-[#64748b]">
             {' '}
-            / {centsToEuro(budgetCents)}
+            / {centsToFcfa(budgetCents)}
           </span>
         </div>
       </div>
@@ -131,7 +142,7 @@ function BudgetProgressBar({
       </div>
       <div className="flex justify-between text-[10px]">
         <span className="text-emerald-400/70">
-          {centsToEuro(remaining)} restant
+          {centsToFcfa(remaining)} restant
         </span>
         <span className={colors.text}>{Math.round(pct)}%</span>
       </div>
@@ -146,11 +157,14 @@ function BudgetProgressBar({
 function ListCard({
   list,
   isActive,
+  recentActivity,
   onClick,
   onDelete,
 }: {
   list: ShoppingList;
   isActive: boolean;
+  /** Modifiée récemment par un autre membre → point teal (temps réel) */
+  recentActivity?: boolean;
   onClick: () => void;
   onDelete: () => void;
 }) {
@@ -201,6 +215,14 @@ function ListCard({
           {st.label}
         </span>
       </div>
+      {recentActivity && (
+        <motion.span
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          className="absolute bottom-2.5 right-2 w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]"
+          title="Modifiée à l'instant par un membre du foyer"
+        />
+      )}
 
       {/* Progress bar (checked / total) */}
       <div className="h-1.5 rounded-full bg-black/30 overflow-hidden mb-1.5">
@@ -224,7 +246,7 @@ function ListCard({
                 : 'text-cyan-400'
             }`}
           >
-            {centsToEuro(list.spentCents)}
+            {centsToFcfa(list.spentCents)}
           </span>
         )}
       </div>
@@ -253,12 +275,15 @@ function ListItemRow({
   onEdit,
   onDelete,
   partnerStores,
+  flash,
 }: {
   item: ShoppingListItem;
   onToggle: (itemId: string) => void;
   onEdit: (item: ShoppingListItem) => void;
   onDelete: (itemId: string) => void;
   partnerStores: Array<{ name: string; deepLinkTemplate: string | null }>;
+  /** Ajouté à l'instant par un autre membre → liseré teal (slide-in temps réel) */
+  flash?: boolean;
 }) {
   // Build deep link from first available partner store
   const deepLink = (() => {
@@ -281,6 +306,7 @@ function ListItemRow({
           ? 'bg-black/10 border-white/[0.03] py-1.5'
           : 'bg-black/20 border-white/[0.06] hover:border-white/[0.12] py-3'
         }
+        ${flash ? 'ring-1 ring-cyan-400/70 shadow-[0_0_14px_rgba(34,211,238,0.35)]' : ''}
       `}
       style={{ minHeight: 52 }}
     >
@@ -335,7 +361,7 @@ function ListItemRow({
       {/* Price */}
       {item.priceCents > 0 && (
         <span className="text-sm text-cyan-400 font-medium shrink-0">
-          {centsToEuro(item.priceCents * item.quantity)}
+          {centsToFcfa(item.priceCents * item.quantity)}
         </span>
       )}
 
@@ -2037,6 +2063,10 @@ export function SmartShop() {
     recalcBudgetPercent,
     partnerStores,
     setPartnerStores,
+    lastRemoteAddedId,
+    remoteListActivity,
+    markRemoteAdded,
+    markListActivity,
   } = useSmartShopStore();
 
   // ─── Local state ───
@@ -2044,6 +2074,33 @@ export function SmartShop() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   // Mode courses plein écran (fusion Scanner × Smart Shop)
   const [showScanSession, setShowScanSession] = useState(false);
+  // ─── Temps réel / historique / sons / recherche ───
+  const [showHistory, setShowHistory] = useState(false);
+  const [sfxOn, setSfxOn] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showCompletedModal, setShowCompletedModal] = useState(false);
+  const [offlineQueueCount, setOfflineQueueCount] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+
+  // Sons Smart Shop : état initial depuis les réglages persistés
+  useEffect(() => {
+    setSfxOn(isShopSfxEnabled());
+  }, []);
+
+  // Recherche rapide — Ctrl+K / ⌘K focus le champ
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   /* QR SmartShop cliqué dans Zones & QR (…?view=smart-shop&scan=1)
      → le scanner s'ouvre directement. */
@@ -2185,40 +2242,179 @@ export function SmartShop() {
   );
 
   // ─────────────────────────────────────────────────────
-  // PHASE 3 STATE
+  // TEMPS RÉEL (SSE) — synchro foyer instantanée
   // ─────────────────────────────────────────────────────
-  const [pushEnabled, setPushEnabled] = useState(false);
-  const [pushLoading, setPushLoading] = useState(false);
-  const sseRef = useRef<EventSource | null>(null);
 
-  // ─────────────────────────────────────────────────────
-  // SSE REAL-TIME LISTENER (Phase 3)
-  // ─────────────────────────────────────────────────────
+  // File d'attente hors-ligne : rejeu des actions au retour du réseau
+  const flushQueue = useCallback(async () => {
+    if (queuedActionCount() === 0) return;
+    const synced = await flushShopActions();
+    setOfflineQueueCount(queuedActionCount());
+    if (synced > 0) {
+      toast.success(`${synced} action(s) hors-ligne synchronisée(s) ✅`);
+      void fetchLists();
+      if (activeList?.id) void loadList(activeList.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetchLists, loadList, activeList?.id]);
+
   useEffect(() => {
-    const connectSSE = () => {
-      if (sseRef.current) return;
-      const es = new EventSource('/api/smart-shop/sse');
-      es.addEventListener('smart-shop-update', (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.listId && activeList?.id === data.listId) {
-            if (data.action === 'item-added' || data.action === 'item-toggled' || data.action === 'item-deleted' || data.action === 'recipe-injected') {
-              loadList(activeList!.id);
-              fetchStockAlerts();
+    setOfflineQueueCount(queuedActionCount());
+    const onOnline = () => void flushQueue();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [flushQueue]);
+
+  // ownUserId via ref — le handler reste stable même quand /me répond tard
+  const ownUserIdRef = useRef<string | null>(null);
+
+  // Traitement des événements distants (« X a ajouté Y »…)
+  const handleRealtimeEvent = useCallback(
+    (data: ShopRealtimeEvent) => {
+      const listId = data.listId as string | undefined;
+      const byName = (data.byName as string) || 'Un membre';
+      const mine = !!data.byUserId && data.byUserId === ownUserIdRef.current;
+
+      switch (data.action) {
+        case 'item-added': {
+          if (listId) markListActivity(listId);
+          const item = data.item as ShoppingListItem | undefined;
+          if (listId && listId === activeList?.id && item && !mine) {
+            addItem(item);
+            markRemoteAdded(item.id);
+          } else if (listId && listId === activeList?.id && !item && !mine) {
+            void loadList(listId);
+          }
+          if (!mine) {
+            const msg = `${byName} a ajouté ${(data.item as ShoppingListItem | undefined)?.productName ?? 'un article'}`;
+            toast(msg, { icon: '🛒' });
+            notifyShopEvent('Maellis Smart Shop', msg);
+            playShopSfx('pop');
+          }
+          void fetchStockAlerts();
+          break;
+        }
+        case 'item-toggled': {
+          if (listId) markListActivity(listId);
+          if (!mine) {
+            const checked = !!data.isChecked;
+            const msg = `${byName} a ${checked ? 'coché' : 'décoché'} ${(data.productName as string) || 'un article'}`;
+            toast(msg, { icon: checked ? '✅' : '↩️' });
+            notifyShopEvent('Maellis Smart Shop', msg);
+            if (checked) playShopSfx('ding');
+            if (listId && listId === activeList?.id && data.itemId) {
+              updateItemLocal(String(data.itemId), { isChecked: checked });
             }
           }
-          if (data.action === 'budget-warning') {
-            toast.warning(data.message || 'Alerte budget');
-            triggerHaptic('error');
+          break;
+        }
+        case 'item-updated': {
+          if (listId) markListActivity(listId);
+          if (!mine && listId && listId === activeList?.id) void loadList(listId);
+          break;
+        }
+        case 'item-deleted': {
+          if (listId) markListActivity(listId);
+          if (!mine) {
+            if (listId && listId === activeList?.id && data.itemId) removeItem(String(data.itemId));
+            const msg = `${byName} a supprimé ${(data.productName as string) || 'un article'}`;
+            toast(msg, { icon: '🗑️' });
+            notifyShopEvent('Maellis Smart Shop', msg);
           }
-        } catch { /* silent */ }
-      });
-      es.onerror = () => { es.close(); sseRef.current = null; };
-      sseRef.current = es;
-    };
-    connectSSE();
-    return () => { if (sseRef.current) { sseRef.current.close(); sseRef.current = null; } };
-  }, [activeList?.id, loadList, fetchStockAlerts]);
+          break;
+        }
+        case 'item-scanned': {
+          if (listId) markListActivity(listId);
+          if (!mine) {
+            const mode = String(data.mode || '');
+            const msg = `${byName} a scanné ${(data.productName as string) || 'un produit'}${mode === 'added' ? ' — ajouté' : mode === 'checked' ? ' — coché' : ''}`;
+            toast(msg, { icon: '📷' });
+            notifyShopEvent('Maellis Smart Shop', msg);
+            playShopSfx('bip');
+            if (listId && listId === activeList?.id) {
+              const item = data.item as ShoppingListItem | undefined;
+              if (mode === 'added' && item) {
+                addItem(item);
+                markRemoteAdded(item.id);
+              } else if (mode === 'checked' && data.itemId) {
+                updateItemLocal(String(data.itemId), { isChecked: true });
+              }
+            }
+          }
+          break;
+        }
+        case 'list-created':
+          void fetchLists();
+          if (!mine) {
+            const msg = `${byName} a créé la liste « ${(data.name as string) || 'sans nom'} »`;
+            toast(msg, { icon: '📝' });
+            notifyShopEvent('Maellis Smart Shop', msg);
+          }
+          break;
+        case 'list-completed':
+          void fetchLists();
+          void fetchStats();
+          if (!mine) {
+            const total = typeof data.spentCents === 'number' ? ` · ${centsToFcfa(data.spentCents)}` : '';
+            const msg = `Courses terminées ! ${byName}${total}`;
+            toast.success(msg);
+            notifyShopEvent('Maellis Smart Shop', `🎉 ${msg}`);
+            playShopSfx('fanfare');
+            fireConfetti();
+          }
+          break;
+        case 'list-archived':
+          void fetchLists();
+          if (!mine) {
+            const msg = `${byName} a archivé une liste`;
+            toast(msg, { icon: '📦' });
+          }
+          break;
+        case 'list-deleted':
+          void fetchLists();
+          if (listId && listId === activeList?.id) setActiveList(null);
+          break;
+        case 'session-closed': {
+          void fetchStats();
+          if (!mine) {
+            const isEur = data.currency === 'EUR';
+            const total = isEur
+              ? centsToEuro(Number(data.totalCents) || 0)
+              : centsToFcfa(Number(data.totalCents) || 0);
+            const msg = `${byName} a clôturé une session de courses · ${total}`;
+            toast.success(msg, { icon: '🧾' });
+            notifyShopEvent('Maellis Smart Shop', `🎉 ${msg}`);
+          }
+          break;
+        }
+        case 'recipe-injected':
+          if (!mine && listId && listId === activeList?.id) void loadList(listId);
+          if (!mine) {
+            const msg = `${byName} a injecté une recette (${Number(data.count) || 0} ingrédients)`;
+            toast(msg, { icon: '👨‍🍳' });
+          }
+          break;
+        case 'budget-warning':
+          toast.warning(String(data.message || 'Alerte budget'));
+          triggerHaptic('error');
+          break;
+        default:
+          break;
+      }
+    },
+    [activeList?.id, addItem, removeItem, updateItemLocal, setActiveList, markListActivity, markRemoteAdded, fetchLists, fetchStats, loadList, fetchStockAlerts]
+  );
+
+  const { status: realtimeStatus, ownUserId } = useShopRealtime({
+    onEvent: handleRealtimeEvent,
+    onReconnect: () => {
+      void fetchLists();
+      void fetchStats();
+      if (activeList?.id) void loadList(activeList.id);
+      void flushQueue();
+    },
+  });
+  ownUserIdRef.current = ownUserId;
 
   // ─────────────────────────────────────────────────────
   // PUSH NOTIFICATIONS (Phase 3)
@@ -2298,10 +2494,26 @@ export function SmartShop() {
           const result = await res.json();
           addItem(result.item);
           triggerHaptic('success');
+          playShopSfx('pop');
           toast.success(`${data.productName} ajouté`);
         }
       } catch {
-        toast.error("Erreur lors de l'ajout");
+        // Hors-ligne : l'action part en file d'attente, rejouée au retour du réseau
+        enqueueShopAction({
+          action: 'add-item',
+          listId: activeList.id,
+          productName: data.productName,
+          brand: data.brand || null,
+          priceCents: data.priceCents,
+          quantity: data.quantity,
+          unit: data.unit,
+          category: data.category,
+          barcode: data.barcode || null,
+          suggestedBy: data.suggestedBy || 'user',
+        });
+        setOfflineQueueCount(queuedActionCount());
+        playShopSfx('error');
+        toast.info("Hors ligne — ajout en file d'attente 📴");
       }
     },
     [activeList, addItem]
@@ -2319,8 +2531,24 @@ export function SmartShop() {
   const handleToggleItem = useCallback(
     async (itemId: string) => {
       if (!activeList) return;
+      const wasChecked =
+        activeList.items.find((i) => i.id === itemId)?.isChecked ?? false;
       toggleItemLocal(itemId);
       triggerHaptic('light');
+      if (!wasChecked) {
+        // Ding de coche — et si la liste passe à 100 % : fanfare + confettis + modal
+        const afterChecked =
+          activeList.items.filter((i) => i.isChecked && i.id !== itemId).length + 1;
+        if (activeList.items.length > 0 && afterChecked === activeList.items.length) {
+          setTimeout(() => {
+            playShopSfx('fanfare');
+            fireConfetti();
+            setShowCompletedModal(true);
+          }, 250);
+        } else {
+          playShopSfx('ding');
+        }
+      }
       try {
         await fetch('/api/smart-shop', {
           method: 'POST',
@@ -2332,7 +2560,10 @@ export function SmartShop() {
           }),
         });
       } catch {
-        // Optimistic update already applied
+        // Hors-ligne : l'action part en file d'attente (l'UI optimiste est déjà appliquée)
+        enqueueShopAction({ action: 'toggle-item', itemId, listId: activeList.id });
+        setOfflineQueueCount(queuedActionCount());
+        toast.info("Hors ligne — coche en file d'attente 📴");
       }
     },
     [activeList, toggleItemLocal]
@@ -2358,7 +2589,9 @@ export function SmartShop() {
           }),
         });
       } catch {
-        // Optimistic
+        // Hors-ligne : suppression en file d'attente (UI optimiste déjà appliquée)
+        enqueueShopAction({ action: 'delete-item', itemId, listId: activeList.id });
+        setOfflineQueueCount(queuedActionCount());
       }
     },
     [activeList, removeItem]
@@ -2422,10 +2655,13 @@ export function SmartShop() {
       });
       if (res.ok) {
         triggerHaptic('success');
-        toast.success('Liste terminée !');
+        playShopSfx('fanfare');
+        fireConfetti();
+        toast.success('Liste terminée ! 🎉');
         fetchLists();
         fetchStats();
         setActiveList(null);
+        setShowCompletedModal(false);
       }
     } catch {
       toast.error('Erreur');
@@ -2473,6 +2709,25 @@ export function SmartShop() {
     },
     [activeList, fetchLists, fetchStats, setActiveList]
   );
+
+  // ─────────────────────────────────────────────────────
+  // SHARE WHATSAPP
+  // ─────────────────────────────────────────────────────
+  const handleShareWhatsApp = useCallback(() => {
+    if (!activeList) return;
+    shareListWhatsApp({
+      list: {
+        name: activeList.name,
+        budgetCents: activeList.budgetCents,
+        spentCents: activeList.spentCents,
+        storeName: activeList.storeName,
+        status: activeList.status,
+        startedAt: activeList.startedAt,
+      },
+      items: activeList.items,
+    });
+    playShopSfx('pop');
+  }, [activeList]);
 
   // ─────────────────────────────────────────────────────
   // EXPORT
@@ -2527,7 +2782,21 @@ export function SmartShop() {
     }
     categoryMap.set('__no_category', { unchecked: [], checked: [] });
 
+    // Filtrage rapide (recherche Ctrl+K) — insensible à la casse et aux accents
+    const q = searchQuery
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
     for (const item of activeList.items) {
+      if (q) {
+        const haystack = `${item.productName} ${item.brand || ''} ${item.barcode || ''}`
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        if (!haystack.includes(q)) continue;
+      }
       const key = item.category || '__no_category';
       if (!categoryMap.has(key)) {
         categoryMap.set(key, { unchecked: [], checked: [] });
@@ -2566,7 +2835,7 @@ export function SmartShop() {
     }
 
     return groups;
-  }, [activeList]);
+  }, [activeList, searchQuery]);
 
   // ─────────────────────────────────────────────────────
   // STATS COUNTS
@@ -2626,6 +2895,9 @@ export function SmartShop() {
                       key={list.id}
                       list={list}
                       isActive={activeList?.id === list.id}
+                      recentActivity={
+                        Date.now() - (remoteListActivity[list.id] || 0) < 60000
+                      }
                       onClick={() => loadList(list.id)}
                       onDelete={() => handleDeleteList(list.id)}
                     />
@@ -2660,7 +2932,7 @@ export function SmartShop() {
                     <div className="bg-black/20 rounded-lg p-2">
                       <p className="text-[10px] text-[#64748b]">Total dépensé</p>
                       <p className="text-sm font-semibold text-cyan-400">
-                        {centsToEuro(stats.totalSpent || 0)}
+                        {centsToFcfa(stats.totalSpent || 0)}
                       </p>
                     </div>
                   </div>
@@ -2729,6 +3001,81 @@ export function SmartShop() {
 
               {/* Action buttons */}
               <div className="flex items-center gap-1.5 shrink-0">
+                {/* Temps réel — indicateur de connexion 🟢/🔴 */}
+                <div
+                  className="flex h-10 items-center gap-1.5 rounded-xl bg-white/[0.04] px-2.5"
+                  title={
+                    realtimeStatus === 'online'
+                      ? 'Synchro temps réel connectée'
+                      : realtimeStatus === 'reconnecting'
+                        ? 'Reconnexion en cours…'
+                        : 'Hors ligne — les actions sont mises en file'
+                  }
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      realtimeStatus === 'online'
+                        ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
+                        : 'bg-red-400 animate-pulse'
+                    }`}
+                  />
+                  <span className="hidden lg:inline text-[10px] font-medium text-[#94a3b8]">
+                    {realtimeStatus === 'online'
+                      ? 'En ligne'
+                      : realtimeStatus === 'reconnecting'
+                        ? 'Reconnexion…'
+                        : 'Hors ligne'}
+                  </span>
+                </div>
+                {offlineQueueCount > 0 && (
+                  <div
+                    className="flex h-10 items-center rounded-xl bg-amber-500/10 px-2.5"
+                    title={`${offlineQueueCount} action(s) en attente de synchronisation`}
+                  >
+                    <span className="text-[10px] font-bold text-amber-400">📴 {offlineQueueCount}</span>
+                  </div>
+                )}
+
+                {/* Sons du Smart Shop (Web Audio — générés, aucun fichier) */}
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => {
+                    const next = !sfxOn;
+                    setSfxOn(next);
+                    setShopSfxEnabled(next);
+                    if (next) playShopSfx('pop');
+                  }}
+                  className={`flex h-10 items-center rounded-xl px-3 text-xs font-semibold transition-colors ${sfxOn ? 'bg-white/[0.04] text-[#94a3b8] hover:text-cyan-400' : 'bg-white/[0.04] text-[#475569]'}`}
+                  title={sfxOn ? 'Sons activés — cliquer pour couper' : 'Sons coupés — cliquer pour activer'}
+                >
+                  {sfxOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                </motion.button>
+
+                {/* Partage WhatsApp de la liste */}
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={handleShareWhatsApp}
+                  className="flex h-10 items-center gap-1.5 rounded-xl bg-white/[0.04] px-3 text-xs font-semibold text-[#94a3b8] hover:text-emerald-400 transition-colors"
+                  title="Envoyer la liste sur WhatsApp"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span className="hidden xl:inline">WhatsApp</span>
+                </motion.button>
+
+                {/* Historique détaillé des courses */}
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setShowHistory(true)}
+                  className="flex h-10 items-center gap-1.5 rounded-xl bg-white/[0.04] px-3 text-xs font-semibold text-[#94a3b8] hover:text-cyan-400 transition-colors"
+                  title="Historique des courses (timeline, récurrents, stats)"
+                >
+                  <History className="w-4 h-4" />
+                  <span className="hidden xl:inline">Historique</span>
+                </motion.button>
+
                 {/* Recipe Matcher button */}
                 <div className="relative">
                   <motion.button
@@ -2849,7 +3196,7 @@ export function SmartShop() {
             )}
 
             {/* ─── Stats Bar ─── */}
-            <div className="flex items-center justify-between px-1">
+            <div className="flex items-center justify-between gap-3 px-1 flex-wrap">
               <div className="flex items-center gap-3 text-sm">
                 <span className="text-[#94a3b8]">
                   {totalCount} article{totalCount !== 1 ? 's' : ''}
@@ -2863,24 +3210,45 @@ export function SmartShop() {
                   {checkedCount} coch{checkedCount !== 1 ? 'és' : 'é'}
                 </span>
               </div>
-              {/* Mini progress */}
-              {totalCount > 0 && (
-                <div className="flex items-center gap-2">
-                  <div className="w-20 h-1.5 rounded-full bg-black/30 overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{
-                        width: `${(checkedCount / totalCount) * 100}%`,
-                      }}
-                      transition={{ duration: 0.4 }}
-                      className="h-full rounded-full bg-emerald-500"
-                    />
-                  </div>
-                  <span className="text-xs text-[#64748b]">
-                    {Math.round((checkedCount / totalCount) * 100)}%
-                  </span>
+              <div className="flex items-center gap-3">
+                {/* Recherche rapide (Ctrl+K / ⌘K) */}
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748b] pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Rechercher… (Ctrl+K)"
+                    className="h-8 w-44 rounded-lg bg-black/30 border border-white/[0.08] pl-8 pr-7 text-xs text-foreground placeholder-[#475569] focus:outline-none focus:border-cyan-500/30 transition-colors"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-white transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
-              )}
+                {/* Mini progress */}
+                {totalCount > 0 && (
+                  <div className="flex items-center gap-2">
+                    <div className="w-20 h-1.5 rounded-full bg-black/30 overflow-hidden">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{
+                          width: `${(checkedCount / totalCount) * 100}%`,
+                        }}
+                        transition={{ duration: 0.4 }}
+                        className="h-full rounded-full bg-emerald-500"
+                      />
+                    </div>
+                    <span className="text-xs text-[#64748b]">
+                      {Math.round((checkedCount / totalCount) * 100)}%
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* ─── Stock Alerts Panel (active lists only) ─── */}
@@ -2960,6 +3328,7 @@ export function SmartShop() {
                                   onEdit={handleEditItem}
                                   onDelete={handleDeleteItem}
                                   partnerStores={partnerStores.map(s => ({ name: s.name, deepLinkTemplate: s.deepLinkTemplate }))}
+                                  flash={item.id === lastRemoteAddedId}
                                 />
                               ))}
                             </AnimatePresence>
@@ -3229,6 +3598,76 @@ export function SmartShop() {
               </div>
             </motion.div>
           </motion.div>
+        )}
+
+        {/* ─── Modal « 🎉 Courses terminées ! » (liste à 100 %) ─── */}
+        {showCompletedModal && activeList && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowCompletedModal(false)}
+            className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass rounded-2xl border border-emerald-500/30 p-8 w-full max-w-sm text-center"
+            >
+              <motion.div
+                initial={{ scale: 0, rotate: -20 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ delay: 0.15, type: 'spring', stiffness: 200 }}
+                className="text-6xl mb-4"
+              >
+                🎉
+              </motion.div>
+              <h3 className="text-2xl font-serif font-bold text-cyan-50">
+                Courses terminées !
+              </h3>
+              <p className="mt-2 text-sm text-[#94a3b8]">
+                {checkedCount}/{totalCount} articles cochés ·{' '}
+                {centsToFcfa(activeList.spentCents)} dépensés
+              </p>
+              <div className="mt-6 flex flex-col gap-2">
+                {activeList.status === 'active' && (
+                  <button
+                    onClick={() => void handleCompleteList()}
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    Clôturer la session
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowCompletedModal(false)}
+                  className="w-full py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-[#94a3b8] text-sm font-medium transition-colors"
+                >
+                  Continuer
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+
+        {/* ─── Panneau Historique des courses ─── */}
+        {showHistory && (
+          <ShopHistoryPanel
+            onClose={() => setShowHistory(false)}
+            activeListName={activeList?.status === 'active' ? activeList.name : null}
+            onAddToActive={(d) =>
+              handleAddItem({
+                productName: d.productName,
+                category: d.category || 'autre',
+                priceCents: 0,
+                quantity: 1,
+                unit: 'pièce',
+              })
+            }
+          />
         )}
       </AnimatePresence>
     </div>

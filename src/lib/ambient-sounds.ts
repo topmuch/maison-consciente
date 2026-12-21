@@ -399,3 +399,107 @@ export function setAmbientSoundsEnabled(enabled: boolean): void {
     getAudioContext();
   }
 }
+
+// ═══════════════════════════════════════════════════════
+// SFX SMART SHOP — sons courts générés (aucun fichier mp3)
+// ding / bip / error / fanfare / pop / ticket + vibration.
+// Toggle indépendant « 🔊 Sons » du Smart Shop, activé par
+// défaut (clé mc-shop-sfx), suit le volume maître commun.
+// ═══════════════════════════════════════════════════════
+
+const SHOP_SFX_KEY = 'mc-shop-sfx';
+
+export type ShopSfxType = 'ding' | 'bip' | 'error' | 'fanfare' | 'pop' | 'ticket';
+
+/** Les SFX Smart Shop sont activés par défaut (sauf choix explicite inverse) */
+export function isShopSfxEnabled(): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  return localStorage.getItem(SHOP_SFX_KEY) !== 'false';
+}
+
+export function setShopSfxEnabled(enabled: boolean): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(SHOP_SFX_KEY, enabled ? 'true' : 'false');
+  if (enabled) {
+    getAudioContext();
+  }
+}
+
+function vibrate(pattern: number | number[]): void {
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* vibration indisponible */
+  }
+}
+
+/** Tone ponctuel à la date `start` du contexte (et non `now`) */
+function playShopTone(
+  ctx: AudioContext,
+  freq: number,
+  start: number,
+  duration: number,
+  type: OscillatorType,
+  volume: number,
+): void {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(Math.max(0.001, volume * masterVolume), start);
+  gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(start);
+  osc.stop(start + duration + 0.05);
+}
+
+/**
+ * Sons d'feedback du Smart Shop :
+ *  ding    → article coché (double tonalité cristalline)
+ *  bip     → scan code-barres réussi (carré court)
+ *  pop     → article ajouté (mini « pop »)
+ *  error   → scan échoué / produit inconnu (scie grave)
+ *  fanfare → liste à 100 % / courses terminées (do-mi-sol-do)
+ *  ticket  → session clôturée, ticket généré
+ */
+export function playShopSfx(kind: ShopSfxType): void {
+  if (typeof window === 'undefined') return;
+  if (!isShopSfxEnabled()) return;
+  getMasterVolume();
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  switch (kind) {
+    case 'ding':
+      playShopTone(ctx, 880, now, 0.15, 'sine', 0.25);
+      playShopTone(ctx, 1320, now + 0.07, 0.2, 'sine', 0.15);
+      vibrate(30);
+      break;
+    case 'bip':
+      playShopTone(ctx, 1000, now, 0.08, 'square', 0.18);
+      vibrate(50);
+      break;
+    case 'pop':
+      playShopTone(ctx, 600, now, 0.05, 'sine', 0.22);
+      vibrate(15);
+      break;
+    case 'error':
+      playShopTone(ctx, 200, now, 0.3, 'sawtooth', 0.2);
+      vibrate([50, 30, 50]);
+      break;
+    case 'fanfare':
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        playShopTone(ctx, f, now + i * 0.15, 0.3, 'sine', 0.28),
+      );
+      playShopTone(ctx, 1568, now + 0.6, 0.5, 'sine', 0.12);
+      vibrate([100, 50, 100, 50, 200]);
+      break;
+    case 'ticket':
+      playShopTone(ctx, 660, now, 0.18, 'triangle', 0.22);
+      playShopTone(ctx, 880, now + 0.12, 0.22, 'triangle', 0.22);
+      vibrate(60);
+      break;
+  }
+}

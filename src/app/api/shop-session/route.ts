@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAuthUser } from "@/lib/server-auth";
+import { broadcastEvent } from "@/lib/sse";
 
 export const dynamic = "force-dynamic";
 
@@ -97,7 +98,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const { householdId } = await getAuthUser();
+    const { householdId, user } = await getAuthUser();
+    const actorName = user?.name || "Un membre";
+    const actorId = user?.id || "";
     const body = await req.json();
     const action = (body as { action?: string }).action;
 
@@ -346,6 +349,21 @@ export async function POST(req: NextRequest) {
             lastBoughtAt: now,
           },
         });
+      }
+
+      // SSE broadcast — « 🧾 session clôturée » vers tout le foyer (dashboard inclus)
+      try {
+        broadcastEvent(householdId, "smart-shop-update", {
+          action: "session-closed",
+          totalCents: total,
+          itemCount: clean.length,
+          storeName: safeStore,
+          currency: currency === "EUR" ? "EUR" : "XOF",
+          byUserId: actorId,
+          byName: actorName,
+        });
+      } catch {
+        /* silent */
       }
 
       return NextResponse.json({
