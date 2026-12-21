@@ -9,18 +9,31 @@
    2. laisse choisir la pièce où il/elle se trouve ;
    3. enregistre le scan via POST /api/family/scan (source qr_personnel)
       → présence mise à jour partout (portails, hub, dashboard) ;
-   4. propose d'ouvrir le portail de la pièce choisie.
+   4. propose d'ouvrir le portail de la pièce choisie ;
+   5. donne accès au module SmartShop (liste de courses + stock
+      maison) — même carte publique que sur les portails QR.
    ═══════════════════════════════════════════════════════════════ */
 
 import { useCallback, useEffect, use, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, XCircle } from 'lucide-react';
+import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, ShoppingCart, XCircle } from 'lucide-react';
+import { SmartShopPortalCard } from '@/components/scan/portal-widgets';
+import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components/scan/portal-widgets';
+
+interface SmartShopData {
+  zoneSlug: string;
+  list: { id: string; name: string; items: Array<{ id: string; productName: string; quantity: number; unit: string; isChecked: boolean }> } | null;
+  pantry: PantryItem[];
+  budget: PortalBudget;
+  history: PurchaseHistoryItem[];
+}
 
 interface ScanZonesResponse {
   success: boolean;
   member?: { name: string; avatarColor: string };
   zones?: Array<{ qrCode: string; name: string }>;
+  smartShop?: SmartShopData | null;
   error?: string;
 }
 
@@ -31,6 +44,7 @@ export function MemberScanClient({ token }: { token: string }) {
   const [member, setMember] = useState<{ name: string; avatarColor: string } | null>(null);
   const [zones, setZones] = useState<Array<{ qrCode: string; name: string }>>([]);
   const [selectedZone, setSelectedZone] = useState<{ qrCode: string; name: string } | null>(null);
+  const [smartShop, setSmartShop] = useState<SmartShopData | null>(null);
   const [error, setError] = useState<string>('');
   const [scannedCount, setScannedCount] = useState(0);
 
@@ -48,6 +62,7 @@ export function MemberScanClient({ token }: { token: string }) {
         }
         setMember(json.member);
         setZones(json.zones);
+        setSmartShop(json.smartShop ?? null);
         setPhase('choose');
       } catch {
         if (!cancelled) {
@@ -148,6 +163,23 @@ export function MemberScanClient({ token }: { token: string }) {
             <MapPin className="h-4 w-4" />
             Changer de pièce
           </button>
+          {/* SmartShop — courses & stock maison (comme sur les portails QR) */}
+          {smartShop && (
+            <div className="mt-5 border-t border-white/[0.08] pt-5 text-left">
+              <p className="mb-4 flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/45">
+                <ShoppingCart className="h-3.5 w-3.5" />
+                SmartShop — courses &amp; stock
+              </p>
+              <SmartShopPortalCard
+                accent="#22e3c0"
+                list={smartShop.list}
+                pantry={smartShop.pantry}
+                budget={smartShop.budget}
+                history={smartShop.history}
+                zoneSlug={smartShop.zoneSlug}
+              />
+            </div>
+          )}
         </motion.div>
       </div>
     );
@@ -203,6 +235,24 @@ export function MemberScanClient({ token }: { token: string }) {
         <p className="mt-6 text-center text-[11px] leading-relaxed text-white/35">
           Ta présence est enregistrée instantanément — la famille sait où tu es.
         </p>
+
+        {/* SmartShop — courses & stock maison (comme sur les portails QR) */}
+        {smartShop && (
+          <div className="mt-7 border-t border-white/[0.08] pt-6 text-left">
+            <p className="mb-4 flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/45">
+              <ShoppingCart className="h-3.5 w-3.5" />
+              SmartShop — courses &amp; stock
+            </p>
+            <SmartShopPortalCard
+              accent="#22e3c0"
+              list={smartShop.list}
+              pantry={smartShop.pantry}
+              budget={smartShop.budget}
+              history={smartShop.history}
+              zoneSlug={smartShop.zoneSlug}
+            />
+          </div>
+        )}
       </motion.div>
     </div>
   );

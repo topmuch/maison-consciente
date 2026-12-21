@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { pantryStatus } from "@/lib/pantry-utils";
 
-/* ═══════════════════════════════════════════════════════
+/* ═══════════════════════════════════════════════════════════
    FAMILY SCAN ZONES — listing public pour le QR personnel
 
    GET /api/family/scan-zones?token=<scanQrToken>
-   → { member: { name, avatarColor }, zones: [{ qrCode, name }] }
+   → { member: { name, avatarColor }, zones: [{ qrCode, name }],
+       smartShop: { zoneSlug, list, pantry, budget, history } }
 
    Public (comme /api/family/scan) : le token personnel EST
-   l'autorisation — il révèle uniquement le prénom du membre
-   et les noms de pièces du foyer, aucune donnée familiale.
+   l'autorisation — il révèle le prénom du membre, les noms de
+   pièces du foyer et le module SmartShop (liste de courses
+   commune + stock maison), comme sur le portail du salon.
    Consommé par la page d'identification /m/[token].
-   ═══════════════════════════════════════════════════════ */
+   ═══════════════════════════════════════════════════════════ */
 
 export const dynamic = "force-dynamic";
 
@@ -46,17 +49,115 @@ export async function GET(req: NextRequest) {
         { status: 404 }
       );
     }
+    const householdId = member.householdId;
 
-    const zones = await prisma.zone.findMany({
-      where: { householdId: member.householdId },
-      select: { qrCode: true, name: true },
-      orderBy: { name: "asc" },
-    });
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [zones, activeList, pantryProducts, purchaseHistory, monthlyLists] = await Promise.all([
+      prisma.zone.findMany({
+        where: { householdId },
+        select: { qrCode: true, name: true },
+        orderBy: { name: "asc" },
+      }),
+      // Liste de courses active + articles (SmartShop)
+      prisma.shoppingList
+        .findFirst({
+          where: { householdId, status: "active" },
+          orderBy: { startedAt: "desc" },
+          select: {
+            id: true,
+            name: true,
+            storeName: true,
+            budgetCents: true,
+            spentCents: true,
+            items: {
+              orderBy: { createdAt: "asc" },
+              select: {
+                id: true,
+                productName: true,
+                quantity: true,
+                unit: true,
+                isChecked: true,
+                category: true,
+              },
+            },
+          },
+        })
+        .catch(() => null),
+      // Stock maison (SmartShop)
+      prisma.pantryProduct
+        .findMany({
+          where: { householdId },
+          orderBy: { name: "asc" },
+          select: {
+            id: true,
+            name: true,
+            quantity: true,
+            minQuantity: true,
+            unit: true,
+            category: true,
+          },
+        })
+        .catch(() => []),
+      // Historique des achats (10 derniers)
+      prisma.purchaseHistory
+        .findMany({
+          where: { householdId },
+          orderBy: { boughtAt: "desc" },
+          take: 10,
+          select: { id: true, itemName: true, boughtAt: true, category: true },
+        })
+        .catch(() => []),
+      // Dépenses du mois (listes complétées) pour le budget
+      prisma.shoppingList
+        .findMany({
+          where: { householdId, completedAt: { gte: monthStart } },
+          select: { spentCents: true },
+        })
+        .catch(() => [] as Array<{ spentCents: number }>),
+    ]);
+
+    /* Slug de zone servant d'autorisation aux actions publiques du
+       SmartShop (/api/scan-actions) : une pièce de vie de préférence
+       (salon / séjour), sinon la première zone du foyer. */
+    const livingZone = zones.find((z) =>
+      /salon|s[eé]jour|living|pi[eè]ce de vie/i.test(z.name)
+    );
+    const actionZoneSlug = livingZone?.qrCode ?? zones[0]?.qrCode ?? null;
+
+    const monthlySpentCents = monthlyLists.reduce((sum, l) => sum + (l.spentCents || 0), 0);
 
     return NextResponse.json({
       success: true,
       member: { name: member.name, avatarColor: member.avatarColor || "#d4a853" },
       zones: zones.map((z) => ({ qrCode: z.qrCode, name: z.name })),
+      smartShop: actionZoneSlug
+        ? {
+            zoneSlug: actionZoneSlug,
+            list: activeList,
+            pantry: pantryProducts.map((p) => ({
+              id: p.id,
+              name: p.name,
+              quantity: p.quantity,
+              minQuantity: p.minQuantity,
+              unit: p.unit,
+              category: p.category,
+              status: pantryStatus(p.quantity, p.minQuantity),
+            })),
+            budget: {
+              monthlySpentCents,
+              listBudgetCents: activeList?.budgetCents ?? 0,
+              listSpentCents: activeList?.spentCents ?? 0,
+            },
+            history: purchaseHistory.map((h) => ({
+              id: h.id,
+              itemName: h.itemName,
+              boughtAt: h.boughtAt.toISOString(),
+              category: h.category,
+            })),
+          }
+        : null,
     });
   } catch (err) {
     console.error("[FamilyScanZones] error:", err);
