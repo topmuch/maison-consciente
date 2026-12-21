@@ -1,4 +1,11 @@
-# --------- Maison Consciente — Dockerfile for Coolify (git clone) ---------
+# --------- Maison Consciente — Dockerfile for Coolify (contexte build) ---------
+#
+# IMPORTANT — utilise le CONTEXTE DE BUILD fourni par Coolify (le dépôt cloné)
+# au lieu d'un `RUN git clone` interne : une couche `RUN git clone` est mise en
+# cache par Docker pour toujours — les redéploiements reconstruisaient l'ANCIEN
+# code (bug constaté le 21/12 : déploiement "finished" servant l'ancien build).
+# `COPY . .` est invalidé à chaque changement de fichier → build toujours à jour.
+#
 FROM node:20-alpine
 
 RUN apk add --no-cache git libc6-compat sqlite wget curl
@@ -6,9 +13,12 @@ RUN npm install -g bun
 
 WORKDIR /app
 
-RUN git clone https://github.com/topmuch/maison-consciente .
-
+# Dépendances d'abord — couche cachée tant que package.json/bun.lock sont inchangés
+COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
+
+# Sources du dépôt (contexte de build Coolify) — recalculées à chaque déploiement
+COPY . .
 
 RUN npx prisma generate
 

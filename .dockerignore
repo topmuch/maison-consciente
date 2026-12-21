@@ -35,6 +35,9 @@ server.log
 # Skills directory (not needed for production)
 skills/
 
+# Evidence (screenshots dev)
+evidence/
+
 # Development / sandbox artifacts
 .claude
 .z-ai-config
