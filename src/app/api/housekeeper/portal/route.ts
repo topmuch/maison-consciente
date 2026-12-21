@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/core/db";
+import { emitHouseholdEvent } from "@/lib/household-events";
 
 /* ═══════════════════════════════════════════════════════
    QR FEMME DE MÉNAGE — Portail public (page /menage/[slug])
@@ -169,6 +170,10 @@ export async function POST(request: NextRequest) {
             payload: JSON.stringify({}),
           },
         });
+        emitHouseholdEvent(config.householdId, "housekeeper_arrival", {
+          title: `🧹 Ménage — ${config.housekeeperName || config.household.name} est arrivée`,
+          lines: [`Pointage d'arrivée enregistré à ${log.createdAt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`],
+        }).catch(() => {});
         return NextResponse.json({ success: true, at: log.createdAt });
       }
       case "departure": {
@@ -180,6 +185,10 @@ export async function POST(request: NextRequest) {
             payload: JSON.stringify({}),
           },
         });
+        emitHouseholdEvent(config.householdId, "housekeeper_departure", {
+          title: `🧹 Ménage — ${config.housekeeperName || config.household.name} a terminé`,
+          lines: [`Pointage de départ enregistré à ${log.createdAt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`],
+        }).catch(() => {});
         return NextResponse.json({ success: true, at: log.createdAt });
       }
       case "task": {
@@ -270,6 +279,13 @@ export async function POST(request: NextRequest) {
             payload: JSON.stringify({ note, photos }),
           },
         });
+        emitHouseholdEvent(config.householdId, "housekeeper_alert", {
+          title: `🧹 Ménage — anomalie signalée`,
+          lines: [
+            note ? `Note : ${note}` : "Note : (photos uniquement)",
+            `${photos.length} photo${photos.length > 1 ? "s" : ""} jointe${photos.length > 1 ? "s" : ""} (visible dans le dashboard).`,
+          ],
+        }).catch(() => {});
         return NextResponse.json({ success: true, at: log.createdAt });
       }
       case "done": {

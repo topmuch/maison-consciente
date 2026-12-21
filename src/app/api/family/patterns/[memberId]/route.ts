@@ -42,6 +42,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ mem
       typicalPatterns: getPatterns(fresh ?? member),
       alertThresholds: getThresholds(member),
       hasQrToken: Boolean(fresh?.scanQrToken),
+      email: fresh?.email ?? null,
+      notifyMode: fresh?.notifyMode ?? "none",
       recentScans: member.memberScans.map((s) => ({
         id: s.id,
         zoneName: s.zone.name,
@@ -64,10 +66,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ me
     const { householdId } = await getAuthUser();
     const { memberId } = await params;
     const body = await req.json();
-    const { typicalPatterns, alertThresholds, regenerateQr } = body as {
+    const { typicalPatterns, alertThresholds, regenerateQr, email, notifyMode } = body as {
       typicalPatterns?: TypicalPatterns;
       alertThresholds?: AlertThresholds;
       regenerateQr?: boolean;
+      email?: string | null;
+      notifyMode?: "all" | "summary" | "none";
     };
 
     const member = await prisma.familyMember.findFirst({ where: { id: memberId, householdId } });
@@ -94,6 +98,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ me
       data.scanQrToken = `MQLS-${randomUUID()}`;
     }
 
+    // Email du membre + préférences de réception des emails du foyer
+    if (email !== undefined) {
+      const trimmed = typeof email === "string" ? email.trim() : "";
+      if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+        return NextResponse.json({ success: false, error: "Adresse email invalide" }, { status: 400 });
+      }
+      data.email = trimmed || null;
+    }
+    if (notifyMode !== undefined) {
+      data.notifyMode = notifyMode === "all" || notifyMode === "summary" ? notifyMode : "none";
+    }
+
     const updated = await prisma.familyMember.update({ where: { id: member.id }, data });
 
     return NextResponse.json({
@@ -102,6 +118,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ me
       alertThresholds: getThresholds(updated),
       hasQrToken: Boolean(updated.scanQrToken),
       scanQrToken: updated.scanQrToken ?? null, // renvoyé uniquement après édition (admin)
+      email: updated.email ?? null,
+      notifyMode: updated.notifyMode,
     });
   } catch (err) {
     if (err instanceof Error && (err.message === "UNAUTHORIZED" || err.message === "NO_HOUSEHOLD")) {

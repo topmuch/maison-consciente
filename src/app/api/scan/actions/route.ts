@@ -3,6 +3,7 @@ import { db } from "@/core/db";
 import { z } from "zod";
 import { recommendForHousehold } from "@/lib/playlist-recommend";
 import { broadcastNewMessage } from "@/lib/sse";
+import { emitHouseholdEvent } from "@/lib/household-events";
 import { ENTRY_ZONE_REGEX, findEntranceZoneIds } from "@/lib/scan-entry";
 
 /* ═══════════════════════════════════════════════════════
@@ -197,6 +198,17 @@ export async function POST(request: NextRequest) {
           type: "voice",
           zoneId: message.zoneId,
           createdAt: message.createdAt,
+        });
+
+        // ✉️ Email au foyer — un invité a laissé un message vocal à l'entrée
+        emitHouseholdEvent(zone.householdId, "guest_message", {
+          title: `Message vocal d'un invité — ${zone.name}`,
+          lines: [
+            "Un visiteur a laissé un message vocal depuis le QR de l'entrée.",
+            "Écoutez-le dans le dashboard (onglet Messages) ou sur le QR salon.",
+          ],
+        }).catch(() => {
+          /* email non configuré — silencieux */
         });
       }
 

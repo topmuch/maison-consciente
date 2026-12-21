@@ -103,12 +103,16 @@ interface MemberPatternsData {
   alertThresholds: AlertThresholds;
   hasQrToken: boolean;
   recentScans: RecentScan[];
+  email?: string | null;
+  notifyMode?: 'all' | 'summary' | 'none';
 }
 
 interface PatchPatternsResponse {
   typicalPatterns: TypicalPatterns;
   alertThresholds: AlertThresholds;
   hasQrToken: boolean;
+  email?: string | null;
+  notifyMode?: 'all' | 'summary' | 'none';
 }
 
 interface QrData {
@@ -447,6 +451,11 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
     noCheckInHours: '24',
     childCheckInBy: '17:30',
   });
+  /* Email du membre + réception des emails du foyer (SaaS) */
+  const [notify, setNotify] = useState<{ email: string; mode: 'all' | 'summary' | 'none' }>({
+    email: '',
+    mode: 'none',
+  });
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<Feedback | null>(null);
 
@@ -516,6 +525,7 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
       noCheckInHours: String(th.noCheckInHours ?? 24),
       childCheckInBy: th.childCheckInBy || '17:30',
     });
+    setNotify({ email: data.email ?? '', mode: data.notifyMode ?? 'none' });
   }, [data]);
 
   const handleSave = useCallback(async () => {
@@ -542,6 +552,8 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
             ? thresholds.childCheckInBy
             : '17:30',
         },
+        email: notify.email.trim(),
+        notifyMode: notify.mode,
       };
       const res = await apiFetch<PatchPatternsResponse>(
         `/api/family/patterns/${encodeURIComponent(selectedId)}`,
@@ -558,17 +570,19 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
               typicalPatterns: res.typicalPatterns,
               alertThresholds: res.alertThresholds,
               hasQrToken: res.hasQrToken,
+              email: res.email ?? null,
+              notifyMode: res.notifyMode ?? 'none',
             }
           : prev,
       );
-      setSaveFeedback({ kind: 'ok', text: 'Habitudes et seuils d\u2019alerte enregistrés.' });
+      setSaveFeedback({ kind: 'ok', text: 'Habitudes, seuils et email enregistrés.' });
       toast.success('Habitudes enregistrées');
     } catch (err) {
       setSaveFeedback({ kind: 'err', text: handleFetchError(err, onSessionExpired) });
     } finally {
       setSaving(false);
     }
-  }, [selectedId, habits, thresholds, onSessionExpired]);
+  }, [selectedId, habits, thresholds, notify, onSessionExpired]);
 
   const loadQr = useCallback(async () => {
     if (!selectedId) return;
@@ -886,6 +900,56 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
                 />
               </div>
             </div>
+
+            <Separator className="my-4 opacity-60" />
+
+            {/* Email du membre + réception des emails du foyer (SaaS) */}
+            <p className="text-[11px] font-semibold text-[#d4a853] mb-3">
+              Email & notifications du foyer
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="fd-email" className="text-[11px] text-muted-foreground">
+                  Email de {selectedMember.name}
+                </Label>
+                <Input
+                  id="fd-email"
+                  type="email"
+                  inputMode="email"
+                  placeholder="prenom@exemple.com"
+                  value={notify.email}
+                  onChange={(e) => setNotify((p) => ({ ...p, email: e.target.value }))}
+                  className={cn('mt-1 h-10 text-sm', inputTeal)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="fd-notify-mode" className="text-[11px] text-muted-foreground">
+                  Réception des emails du foyer
+                </Label>
+                <select
+                  id="fd-notify-mode"
+                  value={notify.mode}
+                  onChange={(e) =>
+                    setNotify((p) => ({
+                      ...p,
+                      mode: e.target.value as 'all' | 'summary' | 'none',
+                    }))
+                  }
+                  className={cn(
+                    'mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm',
+                    inputTeal,
+                  )}
+                >
+                  <option value="all">Reçoit tout — alertes + événements immédiats</option>
+                  <option value="summary">Résumé uniquement — le résumé du soir</option>
+                  <option value="none">Rien — aucun email</option>
+                </select>
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground/70">
+              Configurez le serveur d'envoi dans Paramètres → Emails. Urgences (panique, retards) envoyées
+              immédiatement au propriétaire et aux membres « Reçoit tout ».
+            </p>
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Button

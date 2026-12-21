@@ -55,6 +55,8 @@ function hhmm(date?: string | null): string {
 
 export interface TimeBriefingProps {
   accent: string;
+  /** Slug du QR — sert à l'envoi de l'événement email (checklist de nuit). */
+  zoneSlug?: string;
   agenda: Array<{ title: string; date: string }>;
   health: Array<{ id: string; text: string }>;
   missingItems: string[];
@@ -68,6 +70,13 @@ export interface TimeBriefingProps {
 
 export function TimeBriefingBand(props: TimeBriefingProps) {
   const [now, setNow] = useState(() => new Date());
+
+  /* État de la checklist de nuit (interactive) — hooks EN TÊTE,
+     jamais après les retours conditionnels des créneaux. */
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [sending, setSending] = useState(false);
+  const [sentOk, setSentOk] = useState(false);
+  const [sendErr, setSendErr] = useState(false);
 
   /* Recalcul toutes les 15 min — le QR change tout seul de visage */
   useEffect(() => {
@@ -226,13 +235,40 @@ export function TimeBriefingBand(props: TimeBriefingProps) {
     );
   }
 
-  /* ── 🌙 NUIT : checklist nuit + bruit blanc ── */
+  /* ── 🌙 NUIT : checklist nuit INTERACTIVE (cases à cocher →
+     événement email au foyer — fenêtres, lumières, clim, porte) ── */
   const nuitItems = [
-    { icon: <Wind className="h-3.5 w-3.5 text-sky-300" />, text: 'Fenêtres fermées' },
-    { icon: <Lightbulb className="h-3.5 w-3.5 text-amber-300" />, text: 'Lumières éteintes' },
-    { icon: <Snowflake className="h-3.5 w-3.5 text-cyan-300" />, text: 'Clim éteinte' },
-    { icon: <DoorClosed className="h-3.5 w-3.5 text-violet-300" />, text: 'Porte verrouillée' },
-  ];
+    { key: 'windows', icon: <Wind className="h-3.5 w-3.5 text-sky-300" />, text: 'Fenêtres fermées' },
+    { key: 'lights', icon: <Lightbulb className="h-3.5 w-3.5 text-amber-300" />, text: 'Lumières éteintes' },
+    { key: 'ac', icon: <Snowflake className="h-3.5 w-3.5 text-cyan-300" />, text: 'Clim éteinte' },
+    { key: 'door', icon: <DoorClosed className="h-3.5 w-3.5 text-violet-300" />, text: 'Porte verrouillée' },
+  ] as const;
+
+  const allDone = nuitItems.every((n) => checked[n.key]);
+  const someDone = nuitItems.some((n) => checked[n.key]);
+
+  const sendChecklist = async () => {
+    if (!props.zoneSlug || sending || sentOk) return;
+    setSending(true);
+    setSendErr(false);
+    try {
+      const res = await fetch('/api/portal-events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          zoneSlug: props.zoneSlug,
+          kind: 'night_checklist',
+          payload: { items: checked },
+        }),
+      });
+      if (!res.ok) throw new Error('send failed');
+      setSentOk(true);
+    } catch {
+      setSendErr(true);
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <motion.div
@@ -243,13 +279,44 @@ export function TimeBriefingBand(props: TimeBriefingProps) {
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Moon className="h-4 w-4 text-indigo-300" />
         <p className="text-sm font-bold text-indigo-200">
-          {hour >= 23 ? 'Il est tard —' : 'Bonne nuit —'} checklist avant de dormir
+          {hour >= 23 ? 'Il est tard —' : 'Bonne nuit —'} vérifiez tout avant de dormir
         </p>
       </div>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {nuitItems.map((n) => (
-          <Chip key={n.text} icon={n.icon} text={n.text} />
-        ))}
+        {nuitItems.map((n) => {
+          const done = !!checked[n.key];
+          return (
+            <button
+              key={n.key}
+              type="button"
+              aria-pressed={done}
+              onClick={() => {
+                setChecked((c) => ({ ...c, [n.key]: !c[n.key] }));
+                setSentOk(false);
+              }}
+              className={
+                'flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all ' +
+                done
+                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                  : 'border-white/15 bg-white/[0.08] text-white/85 hover:bg-white/[0.16]'
+              }
+            >
+              {n.icon}
+              <span className="max-w-[240px] truncate">{n.text}</span>
+              <span
+                className={
+                  'flex h-4 w-4 items-center justify-center rounded-full border text-[10px] font-black ' +
+                  done
+                    ? 'border-emerald-300 bg-emerald-400 text-emerald-950'
+                    : 'border-white/30 text-transparent'
+                }
+                aria-hidden="true"
+              >
+                ✓
+              </span>
+            </button>
+          );
+        })}
         {props.hasSoundscapes && (
           <Chip
             icon={<Moon className="h-3.5 w-3.5 text-indigo-300" />}
@@ -258,6 +325,44 @@ export function TimeBriefingBand(props: TimeBriefingProps) {
           />
         )}
       </div>
+
+      {props.zoneSlug && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void sendChecklist()}
+            disabled={sending || sentOk || !someDone}
+            className={
+              'flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold transition-all ' +
+              sentOk
+                ? 'bg-emerald-500 text-emerald-950'
+                : allDone
+                  ? 'bg-indigo-400 text-indigo-950 shadow-lg hover:bg-indigo-300'
+                  : 'bg-white/10 text-white/60'
+            }
+          >
+            {sending ? (
+              <>
+                <Moon className="h-3.5 w-3.5 animate-pulse" /> Envoi…
+              </>
+            ) : sentOk ? (
+              <>✓ Famille prévenue — bonne nuit !</>
+            ) : (
+              <>Prévenir la famille par email</>
+            )}
+          </button>
+          {!sentOk && someDone && (
+            <p className="text-[11px] text-white/45">
+              {allDone
+                ? 'Tout est vérifié — l\'email part avec votre checklist complète.'
+                : 'Cochez uniquement ce que vous avez vérifié.'}
+            </p>
+          )}
+          {sendErr && (
+            <p className="text-[11px] text-amber-300/80">Envoi impossible — réessayez dans un instant.</p>
+          )}
+        </div>
+      )}
     </motion.div>
   );
 }

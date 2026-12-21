@@ -62,6 +62,7 @@ model Household {
   modulesConfig      Json? // { "roomService":{"active":false,"status":"pending"}, "activities":{"active":false,"status":"pending"}, "wellness":{"active":false,"status":"pending"} }
   notificationPrefs  Json? // NotificationPrefs from notification-config
   notificationLog    Json? // NotificationLogEntry[] from notification-config
+  emailSettings      Json? // { enabled, provider:"gmail"|"brevo"|"custom", host, port, secure, email, passEnc, fromName, immediate, summary, lastSummaryAt }
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @default(now()) @updatedAt
   users              User[]
@@ -78,6 +79,7 @@ model Household {
   userLogs           UserLog[]
   invoices           Invoice[]
   supportTickets     SupportTicket[]
+  householdEvents    HouseholdEvent[]
   internalFeedbacks  InternalFeedback[]
   calendarEvents     CalendarEvent[]
   voiceLogs          VoiceLog[]
@@ -743,6 +745,8 @@ model FamilyMember {
   typicalPatterns    String        @default("{}") // JSON: { weekdays:{ returnHome:"19:45" }, weekends:{ returnHome:null }, frequentRooms:["salon"] }
   alertThresholds    String        @default("{}") // JSON: { lateReturnMin:120, noScanHours:3, noCheckInHours:24, childCheckInBy:"17:30" }
   scanQrToken        String?       @unique // QR personnel (identification au scan)
+  email              String?       // Email du membre — destinataire des emails du foyer
+  notifyMode         String        @default("none") // "all" | "summary" | "none"
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
   locationLogs       LocationLog[]
@@ -1400,6 +1404,27 @@ model FamilyTask {
  * Date d'achat, numéro de série, contact SAV direct et fin de garantie
  * avec alerte (badge orange < 30 jours, rouge expirée) sur le QR salon.
  */
+/**
+ * ═══ HOUSEHOLD EVENT — Événements du foyer notifiés par email ═══
+ * Panique, retards, alertes famille, checklist de nuit, ménage…
+ * emailedImmediately = envoyé tout de suite (urgent ou réglage immédiat)
+ * includedInSummary  = déjà intégré dans un résumé quotidien
+ */
+model HouseholdEvent {
+  id                 String    @id @default(uuid())
+  householdId        String
+  type               String // panic | late_return | absence_prolonged | no_checkin | no_scan | safe_arrival_late | family_alert | groceries_archived | night_checklist | housekeeper_arrival | housekeeper_departure | housekeeper_alert | guest_message | test
+  title              String
+  body               Json? // { lines: string[], cta?: { url, text }, memberName?: string }
+  priority           String    @default("normal") // emergency | high | normal
+  emailedImmediately Boolean   @default(false)
+  includedInSummary  Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  household          Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, createdAt])
+}
+
 model HouseholdAppliance {
   id            String    @id @default(uuid())
   householdId   String

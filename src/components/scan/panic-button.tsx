@@ -43,6 +43,7 @@ export function PanicButton({
   memberName,
   accent,
   cityName,
+  zoneSlug,
   variant = 'corner',
 }: {
   zoneName: string;
@@ -51,6 +52,8 @@ export function PanicButton({
   memberName: string;
   accent: string;
   cityName: string | null;
+  /** Slug du QR — sert à la notification email du foyer (SOS). */
+  zoneSlug?: string;
   /** corner = bouton discret fixé en bas-gauche · panel = gros bouton ROUGE dans l'onglet Panique */
   variant?: 'corner' | 'panel';
 }) {
@@ -107,8 +110,24 @@ export function PanicButton({
       /* non supporté */
     }
     requestGeo();
+    // 🚨 Notification email du foyer (immédiate, prioritaire) —
+    // fire & forget : ne bloque jamais l'ouverture du voile.
+    if (zoneSlug) {
+      fetch('/api/portal-events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          zoneSlug,
+          kind: 'panic',
+          payload: { memberName: memberName || undefined },
+        }),
+        keepalive: true,
+      }).catch(() => {
+        /* silencieux */
+      });
+    }
     setOpen(true);
-  }, [cancelHold, requestGeo]);
+  }, [cancelHold, requestGeo, zoneSlug, memberName]);
 
   const startHold = useCallback(() => {
     if (contacts.length === 0) return;

@@ -15,6 +15,7 @@
 import { prisma } from "@/lib/db";
 import { homeAssistantBridge } from "@/lib/home-assistant-bridge";
 import { sendPushToHousehold } from "@/lib/push-service";
+import { emitHouseholdEvent } from "@/lib/household-events";
 import { logActionSync } from "@/lib/audit";
 import { haversineDistance, isInsideGeoFence, estimatedTravelTime } from "@/lib/geo-utils";
 
@@ -533,6 +534,17 @@ export class LocationEngine {
             details: `DELAY_CRON: ${member.name} en retard de ${minutesLate} min`,
             status: "security_alert",
           });
+
+          // Email du foyer (SaaS — urgent = immédiat)
+          emitHouseholdEvent(member.householdId, "late_return", {
+            title: `${member.name} n'est pas rentré(e) à l'heure prévue`,
+            lines: [
+              `Heure prévue : ${member.expectedHomeBefore.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`,
+              `Retard : ${minutesLate} minutes`,
+              "Pensez à vérifier où il/elle se trouve.",
+            ],
+            memberName: member.name,
+          }).catch(() => {});
 
           alertsTriggered++;
         }

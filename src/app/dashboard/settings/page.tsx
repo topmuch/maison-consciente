@@ -49,6 +49,13 @@ const SETTINGS_LINKS: SettingsLink[] = [
     color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
   },
   {
+    href: '/dashboard/settings/emails',
+    label: 'Emails du foyer',
+    description: 'Serveur d\u2019envoi (Gmail/Brevo), fréquence immédiat/résumé, destinataires de la famille',
+    icon: <Bell className="w-5 h-5" />,
+    color: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+  },
+  {
     href: '/dashboard/settings/voice',
     label: 'Voix',
     description: 'Nom de l\'assistant, mot de réveil, paramètres vocaux',

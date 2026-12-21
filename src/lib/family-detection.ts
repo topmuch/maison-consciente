@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db';
 import { sendPushToHousehold } from '@/lib/push-service';
-import { sendMail, isEmailConfiguredSync } from '@/lib/smtp-client';
+import { emitHouseholdEvent, type HouseholdEventType } from '@/lib/household-events';
+import { getAssistantName } from '@/lib/assistant-name';
 
 /* ═══════════════════════════════════════════════════════════════
    MAELLIS — Family Detection System (Prompt 2)
@@ -699,27 +700,39 @@ export async function checkFamilyAlerts(householdId: string, now: Date = new Dat
     }
   }
 
-  // ── Envoi des notifications (push foyer + email foyer pour les urgences)
+  // ── Envoi des notifications (push foyer + EMAIL du foyer — SaaS :
+  // serveur du foyer → plateforme ; urgent = immédiat, sinon résumé du soir)
+  const assistantName = await getAssistantName(householdId);
   for (const alert of alerts) {
     try {
-      await sendPushToHousehold(householdId, 'Maellis — Alerte famille', alert.message);
+      await sendPushToHousehold(householdId, `${assistantName} — Alerte famille`, alert.message);
       alert.notified = true; // notifié même sans push configuré (SSE interne)
     } catch {
       alert.notified = true;
     }
 
-    if (alert.type === 'absence_prolonged' && household?.contactEmail && isEmailConfiguredSync()) {
-      try {
-        const dur = alert.minutesSinceScan !== null ? humanDuration(alert.minutesSinceScan) : 'plus de 24 h';
-        await sendMail({
-          to: household.contactEmail,
-          subject: `Maellis — ${alert.memberName} injoignable depuis plus de 24 h`,
-          html: `<p>Bonjour,</p><p><strong>${alert.memberName}</strong> n'a effectué aucun scan à la maison depuis <strong>${dur}</strong>.</p><p>Si tout est normal, ignorez ce message. Dans le cas contraire, vérifiez son bien-être.</p><p>— Maellis, votre assistant domestique</p>`,
-        });
-      } catch {
-        // Email non configuré — silencieux
-      }
-    }
+    const eventType: HouseholdEventType =
+      alert.type === 'absence_prolonged'
+        ? 'absence_prolonged'
+        : alert.type === 'late_return'
+          ? 'late_return'
+          : alert.type === 'child_no_checkin'
+            ? 'no_checkin'
+            : 'no_scan';
+    const dur =
+      alert.type === 'absence_prolonged' && alert.minutesSinceScan !== null
+        ? humanDuration(alert.minutesSinceScan)
+        : null;
+    await emitHouseholdEvent(householdId, eventType, {
+      title: `${alert.memberName} — ${alert.message}`,
+      lines: [
+        dur ? `Durée d'absence : ${dur}` : 'Alerte automatique du suivi familial.',
+        'Si tout est normal, ignorez ce message. Dans le cas contraire, vérifiez son bien-être.',
+      ],
+      memberName: alert.memberName,
+    }).catch(() => {
+      /* email non configuré — silencieux */
+    });
   }
 
   return { alerts, checked: members.length };

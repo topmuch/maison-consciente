@@ -1174,6 +1174,7 @@ export function ScanPortalView({
                 {tabsCfg.includes('depannage') && !isEntrance && (
                   <TimeBriefingBand
                     accent={accent}
+                    zoneSlug={zoneSlug}
                     agenda={d.portal?.agenda ?? []}
                     health={(d.health ?? []).map((h) => ({ id: h.id, text: h.text }))}
                     missingItems={(d.shoppingList?.items ?? [])
@@ -1904,6 +1905,7 @@ export function ScanPortalView({
                             memberName={portalMemberName}
                             accent={accent}
                             cityName={d.portal?.cityName ?? null}
+                            zoneSlug={zoneSlug}
                           />
                         </motion.div>
                       )}

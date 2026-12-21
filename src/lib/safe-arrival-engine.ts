@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { sendPushToHousehold } from "@/lib/push-service";
-import { sendChildLateAlert } from "@/lib/email-service";
+import { emitHouseholdEvent } from "@/lib/household-events";
 
 /**
  * Check all pending safe arrival records and mark late ones.
@@ -55,13 +55,19 @@ export async function checkSafeArrivals(): Promise<{ checked: number; late: numb
       // Push failures are non-blocking
     });
 
-    // Send email alert to household owner
-    if (arrival.household?.contactEmail) {
+    // Email du foyer (SaaS : propriétaire + membres — urgent = immédiat)
+    {
       const expectedTime = arrival.expectedBefore.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-      await sendChildLateAlert(arrival.household.contactEmail, {
-        childName: arrival.memberName,
-        expectedTime,
-        lateMinutes,
+      await emitHouseholdEvent(arrival.householdId, 'safe_arrival_late', {
+        title: `${arrival.memberName} n'est pas rentré(e) — Safe Arrival`,
+        lines: [
+          `Rentrée prévue : ${expectedTime}`,
+          `Retard : ${lateMinutes} minutes`,
+          lateMinutes > 30
+            ? "Situation urgente — appel d'urgence recommandé."
+            : "Situation à surveiller.",
+        ],
+        memberName: arrival.memberName,
       }).catch(() => {
         // Email failures are non-blocking
       });
