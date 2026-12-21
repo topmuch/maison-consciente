@@ -15,8 +15,17 @@ import {
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { TemplateSelector } from '@/components/themes/TemplateSelector';
 import { NotificationSettingsPanel } from '@/components/notifications/NotificationSettingsPanel';
+
+/* Noms lisibles des templates (slug → affichage) */
+const TEMPLATE_NAMES: Record<string, string> = {
+  'nexus-modern': 'Template Luxe',
+  'dark': 'Template Dark (fond noir)',
+  'luxury-gold': 'Template Luxury Gold',
+  'family-warmth': 'Template Chaleur Familiale',
+  'noel-festif': 'Template Noël Festif',
+  'halloween-spooky': 'Template Halloween',
+};
 
 /* ═══════════════════════════════════════════════════════
    MAELLIS — Dashboard Settings Index Page
@@ -41,6 +50,13 @@ interface SettingsLink {
 }
 
 const SETTINGS_LINKS: SettingsLink[] = [
+  {
+    href: '/dashboard/settings/template',
+    label: 'Template',
+    description: 'Deux designs au choix : Luxe (l\u2019ancien) ou Dark (même design, fond noir sans images)',
+    icon: <Palette className="w-5 h-5" />,
+    color: 'text-purple-400 bg-purple-500/10 border-purple-500/20',
+  },
   {
     href: '/dashboard?view=maison',
     label: 'Menu du jour & WiFi (maison)',
@@ -167,7 +183,7 @@ export default function SettingsPage() {
                         Maison
                       </span>
                       <span className="text-[10px] text-muted-foreground">
-                        {household.templateSlug}
+                        {TEMPLATE_NAMES[household.templateSlug] || household.templateSlug}
                       </span>
                     </div>
                   </div>
@@ -212,15 +228,6 @@ export default function SettingsPage() {
             </motion.a>
           ))}
         </div>
-      </motion.div>
-
-      {/* Template Selector */}
-      <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0.6}>
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-4 flex items-center gap-2">
-          <Palette className="w-4 h-4" />
-          Thème visuel
-        </h2>
-        <TemplateSelector showSeasonal={false} />
       </motion.div>
 
       {/* Notification Settings */}

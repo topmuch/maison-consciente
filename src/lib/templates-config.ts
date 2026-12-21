@@ -1,8 +1,14 @@
 /* ═══════════════════════════════════════════════════════
    MAISON CONSCIENTE — Templates Configuration
 
-   5 visual identity templates including 2 seasonal ones.
+   6 visual identity templates including 2 seasonal ones.
    Each template defines CSS variables, layout mode, and font.
+
+   « Luxe » (slug nexus-modern) = le template historique —
+   design néon violet & cyan conservé à l'identique.
+   « Dark » = même architecture / même design, mais fond noir
+   pur SANS images ni halos de fond (voir bloc CSS
+   [data-template="dark"] dans globals.css).
    ═══════════════════════════════════════════════════════ */
 
 export interface TemplateConfig {
@@ -21,10 +27,10 @@ export interface TemplateConfig {
 export const TEMPLATES: Record<string, TemplateConfig> = {
   "nexus-modern": {
     slug: "nexus-modern",
-    name: "Nexus Modern",
-    description: "Épuré et technologique — design minimaliste noir & or",
-    preview: "🌐",
-    gradient: "linear-gradient(135deg, #020617 0%, #0f172a 100%)",
+    name: "Luxe",
+    description: "L'ancien template — design néon violet & cyan avec halos lumineux",
+    preview: "✨",
+    gradient: "linear-gradient(135deg, #160a2e 0%, #2a1747 60%, #0aa79b 130%)",
     cssVariables: {
       "--bg-primary": "#020617",
       "--bg-secondary": "#0f172a",
@@ -40,7 +46,30 @@ export const TEMPLATES: Record<string, TemplateConfig> = {
     layoutMode: "sidebar",
     fontFamily: "'Inter', sans-serif",
     seasonal: null,
-    tags: ["défaut", "moderne", "sombre"],
+    tags: ["défaut", "luxe", "néon"],
+  },
+  "dark": {
+    slug: "dark",
+    name: "Dark",
+    description: "Le même design que Luxe — fond noir pur, sans images ni halos de fond",
+    preview: "🌑",
+    gradient: "linear-gradient(135deg, #000000 0%, #101014 100%)",
+    cssVariables: {
+      "--bg-primary": "#000000",
+      "--bg-secondary": "#0a0a0c",
+      "--bg-card": "#101014",
+      "--text-primary": "#f5f5f7",
+      "--text-secondary": "#9d8ec4",
+      "--accent": "#00e5d0",
+      "--accent-light": "#5ff5e7",
+      "--accent-dark": "#00b3a4",
+      "--border": "rgba(255, 255, 255, 0.12)",
+      "--glow": "rgba(0, 229, 208, 0.25)",
+    },
+    layoutMode: "sidebar",
+    fontFamily: "'Inter', sans-serif",
+    seasonal: null,
+    tags: ["nouveau", "noir", "sans images"],
   },
   "luxury-gold": {
     slug: "luxury-gold",

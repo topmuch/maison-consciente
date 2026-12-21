@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin,
@@ -36,6 +37,23 @@ import {
 } from 'lucide-react';
 import { FamilyDetectionPanel } from '@/components/dashboard/family-detection-panel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
+/* Vraie carte interactive OpenStreetMap (bundle chargé côté client uniquement) */
+const FamilyMap = dynamic(() => import('@/components/dashboard/family-map'), {
+  ssr: false,
+  loading: () => (
+    <div className="backdrop-blur-xl bg-card/60 border border-border rounded-2xl p-6">
+      <div className="flex items-center gap-2 mb-4">
+        <MapPinned className="w-4 h-4 text-[#00e5d0]" />
+        <h2 className="text-sm font-semibold text-foreground/90">Carte de la famille</h2>
+      </div>
+      <div className="flex flex-col items-center justify-center h-[320px] sm:h-[420px] rounded-xl bg-muted/30 gap-3">
+        <Loader2 className="w-6 h-6 text-[#00e5d0] animate-spin" />
+        <span className="text-[11px] text-muted-foreground/70">Chargement de la carte interactive…</span>
+      </div>
+    </div>
+  ),
+});
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
@@ -202,126 +220,9 @@ function BatteryIcon({ level }: { level: number | null }) {
   return <BatteryWarning className="w-3.5 h-3.5 text-red-400" />;
 }
 
-/* ── Map Placeholder Component ── */
-
-function MapPlaceholder({ members }: { members: FamilyMember[] }) {
-  const homeMembers = members.filter((m) => m.status === 'home' && m.lastKnownLat && m.lastKnownLng);
-  const activeMembers = members.filter(
-    (m) => m.status !== 'offline' && m.lastKnownLat && m.lastKnownLng,
-  );
-
-  // Generate fake positions for the map dots (based on hash of id for consistency)
-  const getMapPosition = (id: string, index: number) => {
-    const hash = id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-    const x = 15 + ((hash * 17 + index * 31) % 70);
-    const y = 15 + ((hash * 23 + index * 37) % 60);
-    return { x, y };
-  };
-
-  return (
-    <Card className="backdrop-blur-xl bg-card/60 border border-border rounded-2xl overflow-hidden">
-      <div className="p-4 sm:p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <MapPinned className="w-4 h-4 text-[#00e5d0]" />
-          <h2 className="text-sm font-semibold text-foreground/90">Carte de la famille</h2>
-          <Badge variant="outline" className="ml-auto text-[10px] px-2 py-0.5 border-border text-muted-foreground bg-muted/50">
-            {activeMembers.length}/{members.length} en ligne
-          </Badge>
-        </div>
-
-        {/* Map Area */}
-        <div className="relative w-full h-[280px] sm:h-[360px] rounded-xl overflow-hidden bg-slate-900 dark:bg-[#221143] border border-border">
-          {/* Gradient map background */}
-          <div className="absolute inset-0 bg-gradient-to-br from-slate-800/50 via-slate-900 to-slate-800/30" />
-
-          {/* Grid lines */}
-          <div className="absolute inset-0 opacity-10">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div
-                key={`h-${i}`}
-                className="absolute w-full h-px bg-white/30"
-                style={{ top: `${(i + 1) * 12.5}%` }}
-              />
-            ))}
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={`v-${i}`}
-                className="absolute h-full w-px bg-white/30"
-                style={{ left: `${(i + 1) * 16.66}%` }}
-              />
-            ))}
-          </div>
-
-          {/* Home zone indicator */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border-2 border-emerald-500/30 bg-emerald-500/5 animate-pulse" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-            <Home className="w-4 h-4 text-emerald-400/60" />
-          </div>
-
-          {/* Member position dots */}
-          <AnimatePresence>
-            {activeMembers.map((member, index) => {
-              const pos = getMapPosition(member.id, index);
-              const statusConf = STATUS_CONFIG[member.status] || STATUS_CONFIG.offline;
-              const StatusIcon = statusConf.icon;
-              const isHomePos = member.status === 'home';
-
-              return (
-                <motion.div
-                  key={member.id}
-                  initial={{ scale: 0, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ delay: index * 0.1, type: 'spring', stiffness: 300 }}
-                  className="absolute flex flex-col items-center gap-1"
-                  style={{ left: `${pos.x}%`, top: `${pos.y}%`, transform: 'translate(-50%, -50%)' }}
-                >
-                  {/* Pulse ring */}
-                  {!isHomePos && (
-                    <motion.div
-                      className={`absolute w-8 h-8 rounded-full ${member.status === 'en_route' ? 'bg-cyan-500/20' : 'bg-sky-500/20'}`}
-                      animate={{ scale: [1, 1.8, 1], opacity: [0.4, 0, 0.4] }}
-                      transition={{ duration: 2, repeat: Infinity }}
-                    />
-                  )}
-                  {/* Dot */}
-                  <div
-                    className={`relative w-8 h-8 rounded-full flex items-center justify-center shadow-lg ${
-                      isHomePos
-                        ? 'bg-emerald-500 ring-2 ring-emerald-400/30'
-                        : member.status === 'en_route'
-                          ? 'bg-cyan-500 ring-2 ring-cyan-400/30'
-                          : 'bg-sky-500 ring-2 ring-sky-400/30'
-                    }`}
-                  >
-                    <span className="text-[10px] font-bold text-white">
-                      {member.name.charAt(0).toUpperCase()}
-                    </span>
-                  </div>
-                  {/* Label */}
-                  <span className="text-[9px] font-medium text-white/70 bg-black/40 px-1.5 py-0.5 rounded-full backdrop-blur-sm whitespace-nowrap">
-                    {member.name}
-                  </span>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-
-          {/* Loading overlay */}
-          <div className="absolute bottom-3 left-3 flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-black/50 backdrop-blur-md border border-white/10">
-            <Loader2 className="w-3 h-3 text-[#00e5d0] animate-spin" />
-            <span className="text-[10px] text-white/60">Carte interactive en cours de chargement...</span>
-          </div>
-
-          {/* Scale indicator */}
-          <div className="absolute bottom-3 right-3 flex items-center gap-1.5 text-white/30">
-            <div className="w-12 h-px bg-current" />
-            <span className="text-[8px]">500m</span>
-          </div>
-        </div>
-      </div>
-    </Card>
-  );
-}
+/* ── Carte de la famille : remplacée par le vrai composant interactif
+   FamilyMap (OpenStreetMap, coordonnées GPS réelles) — chargé en
+   dynamic import ci-dessus (ssr:false). ── */
 
 /* ── Member Card Component ──
    Photo de profil (uploadée) + actions Modifier / Supprimer +
@@ -1197,8 +1098,8 @@ export default function FamilyGeoPage() {
           {/* ── Alert Panel ── */}
           <AlertPanel members={members} />
 
-          {/* ── Map Section ── */}
-          <MapPlaceholder members={members} />
+          {/* ── Map Section — vraie carte interactive OpenStreetMap ── */}
+          <FamilyMap members={members} />
 
           {/* ── Family Members Grid ── */}
           <div>

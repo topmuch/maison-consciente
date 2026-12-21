@@ -14,12 +14,14 @@ import { cn } from '@/lib/utils';
 
 interface TemplateSelectorProps {
   showSeasonal?: boolean;
+  /** Slugs à masquer (ex. Luxe & Dark déjà présentés en grand ailleurs) */
+  excludeSlugs?: string[];
 }
 
-export function TemplateSelector({ showSeasonal = true }: TemplateSelectorProps) {
+export function TemplateSelector({ showSeasonal = true, excludeSlugs = [] }: TemplateSelectorProps) {
   const { template: currentTemplate, setTemplate, isTransitioning } = useTemplate();
 
-  const allTemplates = getAllTemplates();
+  const allTemplates = getAllTemplates().filter(t => !excludeSlugs.includes(t.slug));
   const baseTemplates = allTemplates.filter(t => !t.seasonal);
   const seasonalTemplates = allTemplates.filter(t => !!t.seasonal);
 

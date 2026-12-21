@@ -44,7 +44,10 @@ function getStoredSlug(): string | null {
 
 export function TemplateProvider({ children, initialSlug }: TemplateProviderProps) {
   const [currentSlug, setCurrentSlug] = useState<string>(() => {
-    return getStoredSlug() || initialSlug || 'nexus-modern';
+    /* Le choix du FOYER (serveur) prime toujours sur le cache navigateur —
+       SaaS : tous les membres voient le même template. Le localStorage
+       n'est qu'un cache d'instantanéité entre deux chargements. */
+    return initialSlug || getStoredSlug() || 'nexus-modern';
   });
   const [isTransitioning, setIsTransitioning] = useState(false);
 
@@ -65,7 +68,12 @@ export function TemplateProvider({ children, initialSlug }: TemplateProviderProp
     });
 
     // Set dark/light class based on template
-    const isDark = template.slug === 'nexus-modern' || template.slug === 'luxury-gold' || template.slug === 'noel-festif' || template.slug === 'halloween-spooky';
+    const isDark =
+      template.slug === 'nexus-modern' ||
+      template.slug === 'dark' ||
+      template.slug === 'luxury-gold' ||
+      template.slug === 'noel-festif' ||
+      template.slug === 'halloween-spooky';
     root.classList.toggle('dark', isDark);
 
     // Cleanup transition after animation
@@ -102,6 +110,7 @@ export function TemplateProvider({ children, initialSlug }: TemplateProviderProp
 // Quick lookup for validation
 const TEMPLATES_BY_SLUG: Record<string, boolean> = {
   'nexus-modern': true,
+  'dark': true,
   'luxury-gold': true,
   'family-warmth': true,
   'noel-festif': true,
