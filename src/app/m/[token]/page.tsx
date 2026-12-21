@@ -17,8 +17,8 @@
 import { useCallback, useEffect, use, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, ShoppingCart, XCircle } from 'lucide-react';
-import { SmartShopPortalCard } from '@/components/scan/portal-widgets';
+import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, XCircle } from 'lucide-react';
+import { SmartShopSection } from '@/components/scan/smart-shop-section';
 import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components/scan/portal-widgets';
 
 interface SmartShopData {
@@ -103,6 +103,18 @@ export function MemberScanClient({ token }: { token: string }) {
     [token]
   );
 
+  /* ── SmartShop : le scanner a pu modifier la liste / le budget →
+        recharge silencieuse des données (sans toucher aux autres états) ── */
+  const refreshSmartShop = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/family/scan-zones?token=${encodeURIComponent(token)}`);
+      const json = (await res.json()) as ScanZonesResponse;
+      if (json?.success) setSmartShop(json.smartShop ?? null);
+    } catch {
+      /* silencieux — l'affichage reste sur les dernières données */
+    }
+  }, [token]);
+
   /* ── Chargement ── */
   if (phase === 'loading') {
     return (
@@ -163,20 +175,17 @@ export function MemberScanClient({ token }: { token: string }) {
             <MapPin className="h-4 w-4" />
             Changer de pièce
           </button>
-          {/* SmartShop — courses & stock maison (comme sur les portails QR) */}
+          {/* SmartShop — onglet → sous-onglets « Liste des courses » / « Scanner » */}
           {smartShop && (
-            <div className="mt-5 border-t border-white/[0.08] pt-5 text-left">
-              <p className="mb-4 flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/45">
-                <ShoppingCart className="h-3.5 w-3.5" />
-                SmartShop — courses &amp; stock
-              </p>
-              <SmartShopPortalCard
+            <div className="mt-5 text-left">
+              <SmartShopSection
                 accent="#22e3c0"
                 list={smartShop.list}
                 pantry={smartShop.pantry}
                 budget={smartShop.budget}
                 history={smartShop.history}
                 zoneSlug={smartShop.zoneSlug}
+                onListChanged={() => void refreshSmartShop()}
               />
             </div>
           )}
@@ -236,20 +245,17 @@ export function MemberScanClient({ token }: { token: string }) {
           Ta présence est enregistrée instantanément — la famille sait où tu es.
         </p>
 
-        {/* SmartShop — courses & stock maison (comme sur les portails QR) */}
+        {/* SmartShop — onglet → sous-onglets « Liste des courses » / « Scanner » */}
         {smartShop && (
-          <div className="mt-7 border-t border-white/[0.08] pt-6 text-left">
-            <p className="mb-4 flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/45">
-              <ShoppingCart className="h-3.5 w-3.5" />
-              SmartShop — courses &amp; stock
-            </p>
-            <SmartShopPortalCard
+          <div className="mt-7 text-left">
+            <SmartShopSection
               accent="#22e3c0"
               list={smartShop.list}
               pantry={smartShop.pantry}
               budget={smartShop.budget}
               history={smartShop.history}
               zoneSlug={smartShop.zoneSlug}
+              onListChanged={() => void refreshSmartShop()}
             />
           </div>
         )}

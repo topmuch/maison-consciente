@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Loader2, MessageCircle, Phone, ShieldQuestion, X } from 'lucide-react';
+import { Loader2, MessageCircle, Phone, ShieldQuestion, Siren, X } from 'lucide-react';
 
 export interface PanicContact {
   id: string;
@@ -43,6 +43,7 @@ export function PanicButton({
   memberName,
   accent,
   cityName,
+  variant = 'corner',
 }: {
   zoneName: string;
   householdName: string;
@@ -50,6 +51,8 @@ export function PanicButton({
   memberName: string;
   accent: string;
   cityName: string | null;
+  /** corner = bouton discret fixé en bas-gauche · panel = gros bouton ROUGE dans l'onglet Panique */
+  variant?: 'corner' | 'panel';
 }) {
   const [open, setOpen] = useState(false);
   const [holding, setHolding] = useState(false);
@@ -152,38 +155,103 @@ export function PanicButton({
 
   return (
     <>
-      {/* ── Bouton discret (coin bas-gauche, opposé à l'orbe vocal) ── */}
-      <div className="fixed bottom-5 left-5 z-40 sm:bottom-6 sm:left-6">
-        <div className="relative h-12 w-12">
-          {holding && (
-            <svg className="absolute inset-0" viewBox="0 0 48 48" aria-hidden="true">
-              <circle
-                cx="24"
-                cy="24"
-                r="21"
-                fill="none"
-                stroke={accent}
-                strokeWidth="3"
-                strokeDasharray={`${progress * 132} 132`}
-                strokeLinecap="round"
-                transform="rotate(-90 24 24)"
-              />
-            </svg>
+      {variant === 'panel' ? (
+        /* ── PANNEAU ONGLET « PANIQUE » — gros bouton rouge (demande du foyer) ── */
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.06, duration: 0.4 }}
+          className="rounded-3xl border border-red-500/30 bg-[#180c11]/85 p-5 text-center backdrop-blur-xl"
+        >
+          <div className="mb-1 flex items-center justify-center gap-2">
+            <Siren className="h-5 w-5 text-red-400" />
+            <p className="text-sm font-black tracking-wide text-red-300">Bouton Panique</p>
+          </div>
+          <p className="mx-auto max-w-md text-[11px] leading-relaxed text-white/55">
+            Maintenez le bouton rouge <span className="font-bold text-white/80">1,2 seconde</span> —
+            sans son ni alerte. Un message WhatsApp pré-rempli (position GPS jointe) sera prêt
+            à être envoyé à vos contacts de confiance.
+          </p>
+
+          {contacts.length === 0 ? (
+            <p className="mt-4 rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-xs text-white/60">
+              Aucun contact de confiance configuré. Ajoutez des contacts d&apos;urgence
+              dans le dashboard — Vie pratique, onglet Urgence.
+            </p>
+          ) : (
+            <div className="relative mx-auto mt-5 flex h-44 w-44 items-center justify-center">
+              {holding && (
+                <svg className="absolute inset-0" viewBox="0 0 176 176" aria-hidden="true">
+                  <circle
+                    cx="88"
+                    cy="88"
+                    r="84"
+                    fill="none"
+                    stroke="#ef4444"
+                    strokeWidth="5"
+                    strokeDasharray={`${progress * 527.8} 527.8`}
+                    strokeLinecap="round"
+                    transform="rotate(-90 88 88)"
+                  />
+                </svg>
+              )}
+              <button
+                type="button"
+                onPointerDown={startHold}
+                onPointerUp={cancelHold}
+                onPointerLeave={cancelHold}
+                onContextMenu={(e) => e.preventDefault()}
+                aria-label="Bouton panique — maintenir 1,2 seconde"
+                title="Maintenir 1,2 s"
+                className="flex h-40 w-40 flex-col items-center justify-center gap-0.5 rounded-full bg-gradient-to-b from-red-500 to-red-700 shadow-[0_0_44px_rgba(239,68,68,0.5)] transition-transform active:scale-95"
+              >
+                <Siren className="h-12 w-12 text-white drop-shadow" />
+                <span className="text-2xl font-black tracking-[0.2em] text-white">SOS</span>
+              </button>
+            </div>
           )}
-          <button
-            type="button"
-            onPointerDown={startHold}
-            onPointerUp={cancelHold}
-            onPointerLeave={cancelHold}
-            onContextMenu={(e) => e.preventDefault()}
-            aria-label="Assistance discrète — maintenir appuyé"
-            title="Assistance — maintenir 1 s"
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-[#12101c]/70 text-white/45 backdrop-blur-xl transition-all hover:text-white/80 active:scale-95"
-          >
-            <ShieldQuestion className="h-5 w-5" />
-          </button>
+
+          {contacts.length > 0 && (
+            <p className="mt-4 text-[11px] text-white/45">
+              {contacts.length} contact{contacts.length > 1 ? 's' : ''} de confiance
+              prêt{contacts.length > 1 ? 's' : ''} à être alerté{contacts.length > 1 ? 's' : ''}
+            </p>
+          )}
+        </motion.section>
+      ) : (
+        /* ── Bouton discret (coin bas-gauche, opposé à l'orbe vocal) ── */
+        <div className="fixed bottom-5 left-5 z-40 sm:bottom-6 sm:left-6">
+          <div className="relative h-12 w-12">
+            {holding && (
+              <svg className="absolute inset-0" viewBox="0 0 48 48" aria-hidden="true">
+                <circle
+                  cx="24"
+                  cy="24"
+                  r="21"
+                  fill="none"
+                  stroke="#ef4444"
+                  strokeWidth="3"
+                  strokeDasharray={`${progress * 132} 132`}
+                  strokeLinecap="round"
+                  transform="rotate(-90 24 24)"
+                />
+              </svg>
+            )}
+            <button
+              type="button"
+              onPointerDown={startHold}
+              onPointerUp={cancelHold}
+              onPointerLeave={cancelHold}
+              onContextMenu={(e) => e.preventDefault()}
+              aria-label="Assistance discrète — maintenir appuyé"
+              title="Assistance — maintenir 1 s"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-red-500/35 bg-[#180c11]/75 text-red-400/80 backdrop-blur-xl transition-all hover:text-red-300 active:scale-95"
+            >
+              <ShieldQuestion className="h-5 w-5" />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── Voile d'assistance ── */}
       <AnimatePresence>

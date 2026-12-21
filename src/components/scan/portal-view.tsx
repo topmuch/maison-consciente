@@ -48,6 +48,7 @@ import {
   HeartPulse,
   Compass,
   AppWindow,
+  Siren,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -102,7 +103,6 @@ import {
   HoroscopeCard,
   EphemeridesCard,
   AgendaCard,
-  SmartShopPortalCard,
   type RadioStationData,
   type PortalData,
 } from '@/components/scan/portal-widgets';
@@ -117,6 +117,7 @@ import {
   type ShoppingFavData,
   type ExpiringProductData,
 } from '@/components/scan/life-widgets';
+import { SmartShopSection } from '@/components/scan/smart-shop-section';
 import { ScanVoiceIntegration } from '@/components/voice/scan-voice-assistant';
 import { CastTvModal } from '@/components/scan/cast-tv-modal';
 import { SoundBed } from '@/components/ambient/sound-bed';
@@ -137,11 +138,11 @@ import { SoundBed } from '@/components/ambient/sound-bed';
    recettes, ambiances, actualités, photos de la famille, SOS.
 
    ONGLETS PAR ZONE (chaque pièce ne montre que ce qui a du sens) :
-   • Salon / défaut  → Accueil · Divert. · Infos · Agenda · Courses · Famille · Photos · Messages
-   • Cuisine         → Accueil · RECETTES · Divert. · Infos · Agenda · Courses · Famille
-   • Chambre         → Accueil · Divert. · Infos · Agenda · Famille · Photos
-   • Entrée/hall     → Accueil · Infos · WiFi · Message (portail INVITÉ —
-     aucune donnée famille privée, filtrage serveur /api/scan)
+   • Salon / défaut  → Accueil · Adresses · Dépannage · Divert. · Infos · Agenda · SmartShop · Famille · Photos · Messages · Santé · Activités
+   • Cuisine         → Accueil · Tâches · RECETTES · Divert. · Infos · Agenda · SmartShop · Famille
+   • Chambre         → Accueil · Ménage · Divert. · Infos · Agenda · Famille · Photos · PANIQUE (rouge)
+   • Entrée/hall     → Accueil · Infos · WiFi · Message · Radio · PANIQUE (rouge)
+     (portail INVITÉ — aucune donnée famille privée, filtrage serveur /api/scan)
    • Bain / WC       → Accueil · Infos · Famille
    • Bureau          → Accueil · Divert. · Infos · Agenda · Famille
    • Extérieur       → Accueil · Infos · Agenda · Famille
@@ -210,7 +211,8 @@ type TabKey =
   | 'activites'
   | 'wifi'
   | 'messagerie'
-  | 'radio';
+  | 'radio'
+  | 'panique';
 
 const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   accueil: { label: 'Accueil', icon: Home },
@@ -223,7 +225,7 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   recettes: { label: 'Recettes', icon: ChefHat },
   infos: { label: 'Infos', icon: Newspaper },
   agenda: { label: 'Agenda', icon: CalendarDays },
-  shop: { label: 'Courses', icon: ShoppingCart },
+  shop: { label: 'SmartShop', icon: ShoppingCart },
   famille: { label: 'Famille', icon: UsersRound },
   photos: { label: 'Photos', icon: Images },
   messages: { label: 'Messages', icon: MessagesSquare },
@@ -232,6 +234,7 @@ const TAB_META: Record<TabKey, { label: string; icon: React.ElementType }> = {
   wifi: { label: 'WiFi', icon: Wifi },
   messagerie: { label: 'Laisser un message', icon: MessageSquareHeart },
   radio: { label: 'Radio', icon: Radio },
+  panique: { label: 'Panique', icon: Siren },
 };
 
 function zoneTabs(zoneName: string): TabKey[] {
@@ -243,12 +246,13 @@ function zoneTabs(zoneName: string): TabKey[] {
   if (n.includes('bain') || n.includes('bathroom') || n.includes('wc') || n.includes('toilette'))
     return ['accueil', 'infos', 'famille'];
   // Entrée : portail INVITÉ — accueil (WiFi) + infos + messagerie vocale
-  // (« Laisser un message ») + Radio juste en dessous.
+  // (« Laisser un message ») + Radio, puis Bouton PANIQUE ROUGE juste
+  // en dessous de la Radio (demande du foyer).
   // Aucune donnée famille privée (mur, post-its, statuts, courses).
   if (n.includes('entr') || n.includes('hall') || n.includes('couloir'))
-    return ['accueil', 'infos', 'wifi', 'messagerie', 'radio'];
+    return ['accueil', 'infos', 'wifi', 'messagerie', 'radio', 'panique'];
   if (n.includes('chambre') || n.includes('bedroom'))
-    return ['accueil', 'menage', 'divert', 'infos', 'agenda', 'famille', 'photos'];
+    return ['accueil', 'menage', 'divert', 'infos', 'agenda', 'famille', 'photos', 'panique'];
   if (n.includes('bureau') || n.includes('office'))
     return ['accueil', 'divert', 'infos', 'agenda', 'famille'];
   if (n.includes('jardin') || n.includes('garage') || n.includes('terrasse') || n.includes('ext'))
@@ -618,6 +622,15 @@ export function ScanPortalView({
   const handleTabClick = (t: TabKey) => {
     setTab(t);
     if (t === 'messages') openMessagesTab();
+  };
+
+  /* ── Rafraîchissement silencieux du payload /api/scan (après une
+        session scanner SmartShop : liste, budget, stock à jour)
+        SANS réinitialiser l'onglet courant ni l'affichage. ── */
+  const silentRefresh = async () => {
+    const result = await fetchScanData();
+    if ('error' in result || 'locked' in result) return;
+    setState((prev) => (prev.status === 'success' ? { status: 'success', data: result } : prev));
   };
 
   // Sync du badge avec chaque nouvelle charge du payload /api/scan
@@ -1056,7 +1069,6 @@ export function ScanPortalView({
               messages: entryUnread,
             };
             const hubHref = d.householdMaisonCode ? `/maison/${d.householdMaisonCode}` : '/';
-            const isBedroom = /chambre|bedroom/i.test(d.zone.name);
             let portalMemberName = '';
             try {
               portalMemberName = localStorage.getItem('mc-portal-member') || '';
@@ -1192,22 +1204,27 @@ export function ScanPortalView({
                       const meta = TAB_META[t];
                       const active = tab === t;
                       const badge = badgeFor[t] ?? 0;
+                      // Onglet PANIQUE : toujours rouge (demande du foyer),
+                      // même inactif — il doit se repérer d'un coup d'œil.
+                      const tabColor = t === 'panique' ? '#ef4444' : accent;
+                      const idleIconColor = t === 'panique' ? '#ef4444' : 'rgba(255,255,255,0.55)';
+                      const idleLabelColor = t === 'panique' ? 'rgba(239,68,68,0.85)' : 'rgba(255,255,255,0.45)';
                       return (
                         <button
                           key={t}
                           onClick={() => handleTabClick(t)}
                           className="group relative flex min-h-[54px] w-[54px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 transition-all duration-300 min-[1400px]:min-h-16 min-[1400px]:w-16"
-                          style={active ? { background: `${accent}26`, boxShadow: `0 0 18px ${accent}44` } : undefined}
+                          style={active ? { background: `${tabColor}26`, boxShadow: `0 0 18px ${tabColor}44` } : undefined}
                           aria-current={active ? 'page' : undefined}
                           title={meta.label}
                         >
                           <meta.icon
                             className="h-6 w-6 min-[1400px]:h-7 min-[1400px]:w-7"
-                            style={{ color: active ? accent : 'rgba(255,255,255,0.55)' }}
+                            style={{ color: active ? tabColor : idleIconColor }}
                           />
                           <span
                             className="mt-1 text-center text-[9.5px] font-bold leading-tight min-[1400px]:text-[10.5px]"
-                            style={{ color: active ? accent : 'rgba(255,255,255,0.45)' }}
+                            style={{ color: active ? tabColor : idleLabelColor }}
                           >
                             {meta.label}
                           </span>
@@ -1838,7 +1855,7 @@ export function ScanPortalView({
                         </motion.p>
                       )}
 
-                      {/* ═════ COURSES / SMARTSHOP ═════ */}
+                      {/* ═════ SMARTSHOP — onglet → sous-onglets « Liste des courses » / « Scanner » ═════ */}
                       {tab === 'shop' && portal && (
                         <motion.div
                           key="shop"
@@ -1847,26 +1864,49 @@ export function ScanPortalView({
                           exit={{ opacity: 0, y: -8 }}
                           transition={{ duration: 0.35 }}
                         >
-                          {/* Boutons rapides « il manque… » + péremption (Vie pratique) */}
-                          <ShopFavoritesCard
-                            accent={accent}
-                            favorites={d.life?.favorites ?? []}
-                            expiring={d.life?.expiring ?? []}
-                            zoneSlug={zoneSlug}
-                            delay={0.06}
-                          />
-                          <SmartShopPortalCard
+                          <SmartShopSection
                             accent={accent}
                             list={d.shoppingList}
                             pantry={portal.pantry}
                             budget={portal.budget}
                             history={portal.purchaseHistory}
                             zoneSlug={zoneSlug}
-                            delay={0.1}
+                            delay={0.06}
+                            listeHeader={
+                              <ShopFavoritesCard
+                                accent={accent}
+                                favorites={d.life?.favorites ?? []}
+                                expiring={d.life?.expiring ?? []}
+                                zoneSlug={zoneSlug}
+                                delay={0.06}
+                              />
+                            }
+                            onListChanged={() => void silentRefresh()}
                           />
                         </motion.div>
                       )}
                       {tab === 'shop' && !portal && renderWidget('courses', 0)}
+
+                      {/* ═════ PANIQUE — gros bouton ROUGE (QR entrée & chambre) ═════ */}
+                      {tab === 'panique' && (
+                        <motion.div
+                          key="panique"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.35 }}
+                        >
+                          <PanicButton
+                            variant="panel"
+                            zoneName={d.zone.name}
+                            householdName={d.zone.householdName}
+                            contacts={d.emergencyContacts}
+                            memberName={portalMemberName}
+                            accent={accent}
+                            cityName={d.portal?.cityName ?? null}
+                          />
+                        </motion.div>
+                      )}
 
                       {/* ═════ VIE PRATIQUE : bonnes adresses (QR salon) ═════ */}
                       {/* ═════ APPS — gros boutons Netflix/TikTok/Spotify… (QR salon) ═════ */}
@@ -2356,18 +2396,6 @@ export function ScanPortalView({
                     ...tvMediaVideos,
                   ]}
                 />
-
-                {/* ═══ PANIQUE / ASSISTANCE DISCRÈTE — appui long (Entrée & Chambre) ═══ */}
-                {(isEntrance || isBedroom) && (
-                  <PanicButton
-                    zoneName={d.zone.name}
-                    householdName={d.zone.householdName}
-                    contacts={d.emergencyContacts}
-                    memberName={portalMemberName}
-                    accent={accent}
-                    cityName={d.portal?.cityName ?? null}
-                  />
-                )}
               </motion.div>
               </AssistantNameProvider>
             );
