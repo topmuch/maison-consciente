@@ -13,8 +13,10 @@ RUN npm install -g bun
 
 WORKDIR /app
 
-# Dépendances d'abord — couche cachée tant que package.json/bun.lock sont inchangés
+# Dépendances d'abord — couche cachée tant que package.json/bun.lock/prisma sont inchangés
+# (le postinstall de package.json lance `prisma generate` → le schéma doit être présent)
 COPY package.json bun.lock ./
+COPY prisma ./prisma/
 RUN bun install --frozen-lockfile
 
 # Sources du dépôt (contexte de build Coolify) — recalculées à chaque déploiement
