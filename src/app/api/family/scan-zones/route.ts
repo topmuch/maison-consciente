@@ -6,7 +6,7 @@ import { pantryStatus } from "@/lib/pantry-utils";
    FAMILY SCAN ZONES — listing public pour le QR personnel
 
    GET /api/family/scan-zones?token=<scanQrToken>
-   → { member: { name, avatarColor }, zones: [{ qrCode, name }],
+   → { member: { name, avatarColor, avatarUrl, hasPhoto }, zones: [{ qrCode, name }],
        smartShop: { zoneSlug, list, pantry, budget, history } }
 
    Public (comme /api/family/scan) : le token personnel EST
@@ -50,6 +50,21 @@ export async function GET(req: NextRequest) {
       );
     }
     const householdId = member.householdId;
+
+    /* Photo du membre (MediaItem réservé « membre-avatar-<id> », même stockage
+       que la carte Famille). URL publique /api/media?id=…&v=… — même mécanisme
+       que les portails QR (getMemberAvatarUrls) : /api/family-members/<id>/avatar
+       est derrière la session dashboard, inaccessible depuis la page publique. */
+    const avatarItem = await prisma.mediaItem
+      .findFirst({
+        where: { householdId, name: `membre-avatar-${member.id}` },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, createdAt: true },
+      })
+      .catch(() => null);
+    const avatarUrl = avatarItem
+      ? `/api/media?id=${avatarItem.id}&v=${avatarItem.createdAt.getTime()}`
+      : null;
 
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -130,7 +145,13 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      member: { name: member.name, avatarColor: member.avatarColor || "#d4a853" },
+      member: {
+        id: member.id,
+        name: member.name,
+        avatarColor: member.avatarColor || "#d4a853",
+        avatarUrl,
+        hasPhoto: Boolean(avatarItem),
+      },
       zones: zones.map((z) => ({ qrCode: z.qrCode, name: z.name })),
       smartShop: actionZoneSlug
         ? {

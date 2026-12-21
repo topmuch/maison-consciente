@@ -19,6 +19,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, XCircle } from 'lucide-react';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
+import { MemberAvatar } from '@/components/scan/family-widgets';
 import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components/scan/portal-widgets';
 
 interface SmartShopData {
@@ -31,7 +32,7 @@ interface SmartShopData {
 
 interface ScanZonesResponse {
   success: boolean;
-  member?: { name: string; avatarColor: string };
+  member?: { name: string; avatarColor: string; avatarUrl?: string; hasPhoto?: boolean };
   zones?: Array<{ qrCode: string; name: string }>;
   smartShop?: SmartShopData | null;
   error?: string;
@@ -41,7 +42,12 @@ type Phase = 'loading' | 'choose' | 'scanning' | 'done' | 'error';
 
 export function MemberScanClient({ token }: { token: string }) {
   const [phase, setPhase] = useState<Phase>('loading');
-  const [member, setMember] = useState<{ name: string; avatarColor: string } | null>(null);
+  const [member, setMember] = useState<{
+    name: string;
+    avatarColor: string;
+    avatarUrl?: string;
+    hasPhoto?: boolean;
+  } | null>(null);
   const [zones, setZones] = useState<Array<{ qrCode: string; name: string }>>([]);
   const [selectedZone, setSelectedZone] = useState<{ qrCode: string; name: string } | null>(null);
   const [smartShop, setSmartShop] = useState<SmartShopData | null>(null);
@@ -156,6 +162,16 @@ export function MemberScanClient({ token }: { token: string }) {
           className="w-full max-w-sm rounded-3xl border border-[#22e3c0]/25 bg-[#22e3c0]/[0.06] p-6 text-center backdrop-blur-xl"
         >
           <CheckCircle2 className="mx-auto mb-3 h-12 w-12 text-[#22e3c0]" />
+          {member && (
+            <div className="mx-auto mb-3 flex justify-center">
+              <MemberAvatar
+                name={member.name}
+                avatarColor={member.avatarColor}
+                avatarUrl={member.hasPhoto ? member.avatarUrl : null}
+                className="h-14 w-14 text-xl"
+              />
+            </div>
+          )}
           <h1 className="mb-1 text-xl font-bold text-white">Bienvenue {member.name} !</h1>
           <p className="mb-5 text-sm text-white/65">
             Tu es identifié(e) — <span className="font-semibold text-white/85">{selectedZone.name}</span>
@@ -204,12 +220,13 @@ export function MemberScanClient({ token }: { token: string }) {
       >
         <div className="mb-6 text-center">
           {member && (
-            <div
-              className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full text-2xl font-bold text-white shadow-lg"
-              style={{ backgroundColor: member.avatarColor }}
-              aria-hidden="true"
-            >
-              {member.name.charAt(0).toUpperCase()}
+            <div className="mx-auto mb-4 flex justify-center">
+              <MemberAvatar
+                name={member.name}
+                avatarColor={member.avatarColor}
+                avatarUrl={member.hasPhoto ? member.avatarUrl : null}
+                className="h-16 w-16 text-2xl"
+              />
             </div>
           )}
           <h1 className="mb-1.5 flex items-center justify-center gap-2 text-xl font-bold text-white">

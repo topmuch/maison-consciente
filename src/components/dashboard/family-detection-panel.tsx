@@ -12,6 +12,7 @@ import {
   Clock,
   FileDown,
   Fingerprint,
+  ImagePlus,
   Info,
   Loader2,
   LogIn,
@@ -20,6 +21,7 @@ import {
   Save,
   ScrollText,
   Soup,
+  Trash2,
   Users,
   UtensilsCrossed,
   X,
@@ -412,21 +414,51 @@ function MemberAvatar({
   name,
   color,
   className,
+  avatarUrl,
+  imgKey,
+  onPhotoStatus,
 }: {
   name: string;
   color: string;
   className?: string;
+  /** Photo réelle du membre (endpoint /api/family-members/<id>/avatar) —
+      repli automatique sur l'initiale si absente ou illisible. */
+  avatarUrl?: string | null;
+  /** Change de clé pour recharger l'image après upload/suppression. */
+  imgKey?: number;
+  /** Remonte l'état de la photo (chargée → true, échec → false). */
+  onPhotoStatus?: (ok: boolean) => void;
 }) {
+  const showPhoto = Boolean(avatarUrl);
   return (
     <span
       aria-hidden="true"
       className={cn(
-        'flex w-11 h-11 rounded-full items-center justify-center text-base font-semibold shrink-0 border border-border',
+        'relative flex w-11 h-11 rounded-full items-center justify-center text-base font-semibold shrink-0 border border-border overflow-hidden',
         className,
       )}
       style={{ backgroundColor: `${color}30`, color }}
     >
+      {/* Initiale toujours rendue (couche de fond) : visible si la photo
+          est absente (404) ou masquée après une erreur de chargement */}
       {name.charAt(0).toUpperCase()}
+      {showPhoto && avatarUrl ? (
+        <img
+          key={`${avatarUrl}#${imgKey ?? 0}`}
+          src={avatarUrl}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+          onLoad={(e) => {
+            e.currentTarget.style.display = '';
+            onPhotoStatus?.(true);
+          }}
+          onError={(e) => {
+            /* 404 ou image illisible → masque l'img, l'initiale dessous apparaît */
+            e.currentTarget.style.display = 'none';
+            onPhotoStatus?.(false);
+          }}
+        />
+      ) : null}
     </span>
   );
 }
@@ -464,6 +496,12 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
   const [qrShown, setQrShown] = useState(false);
   const [qrLoading, setQrLoading] = useState(false);
   const [confirmRegen, setConfirmRegen] = useState(false);
+
+  /* Photo du membre sur le badge QR (endpoint avatar, upload compressé) */
+  const [photoVersion, setPhotoVersion] = useState(0);
+  const [hasPhoto, setHasPhoto] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const selectedMember = members.find((m) => m.id === selectedId) ?? null;
 
@@ -505,6 +543,8 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
     setQrShown(false);
     setConfirmRegen(false);
     setSaveFeedback(null);
+    setHasPhoto(false);
+    setPhotoVersion((v) => v + 1);
     void loadPatterns(false);
   }, [loadPatterns]);
 
@@ -621,6 +661,70 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
     }
   }, [selectedId, onSessionExpired]);
 
+  /* ── Photo du badge : recadrage carré 256px côté client puis POST avatar ── */
+  const pickPhoto = useCallback(
+    async (file: File | undefined) => {
+      if (!selectedId || !file) return;
+      setPhotoBusy(true);
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('read'));
+          reader.readAsDataURL(file);
+        });
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('canvas');
+        const side = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+        const out = canvas.toDataURL('image/jpeg', 0.85);
+        const res = await apiFetch<{ success: boolean }>(
+          `/api/family-members/${encodeURIComponent(selectedId)}/avatar`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dataBase64: out, mimeType: 'image/jpeg' }),
+          },
+        );
+        if (!res.success) throw new Error('save');
+        setPhotoVersion((v) => v + 1);
+        toast.success('Photo enregistrée — visible sur le QR et à l\u2019identification');
+      } catch (err) {
+        if (err instanceof Error && err.message === 'read') {
+          toast.error('Fichier illisible');
+        } else {
+          toast.error(handleFetchError(err, onSessionExpired));
+        }
+      } finally {
+        setPhotoBusy(false);
+      }
+    },
+    [selectedId, onSessionExpired],
+  );
+
+  const removePhoto = useCallback(async () => {
+    if (!selectedId) return;
+    setPhotoBusy(true);
+    try {
+      await apiFetch(`/api/family-members/${encodeURIComponent(selectedId)}/avatar`, {
+        method: 'DELETE',
+      });
+      setHasPhoto(false);
+      setPhotoVersion((v) => v + 1);
+      toast.success('Photo retirée');
+    } catch (err) {
+      toast.error(handleFetchError(err, onSessionExpired));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }, [selectedId, onSessionExpired]);
+
   /* ── Render ── */
 
   if (members.length === 0) {
@@ -658,7 +762,12 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
                 !m.isActive && 'opacity-60',
               )}
             >
-              <MemberAvatar name={m.name} color={m.avatarColor} className="w-8 h-8 text-sm" />
+              <MemberAvatar
+                name={m.name}
+                color={m.avatarColor}
+                avatarUrl={`/api/family-members/${m.id}/avatar`}
+                className="w-8 h-8 text-sm"
+              />
               <span className="flex flex-col items-start">
                 <span
                   className={cn(
@@ -975,6 +1084,75 @@ function MembersHabitsTab({ members, onSessionExpired }: TabProps) {
               <QrCode className="w-3.5 h-3.5" style={{ color: TEAL }} />
               QR personnel
             </h3>
+
+            {/* Bandeau identité : la photo du membre s'affiche sur le badge QR
+                imprimé et sur la page d'identification /m/<token> */}
+            <div className="flex items-center gap-3 rounded-xl border border-border bg-background/40 px-3 py-3 mb-3">
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  void pickPhoto(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                disabled={photoBusy}
+                title={hasPhoto ? 'Changer la photo' : 'Ajouter une photo'}
+                aria-label={`Photo de ${selectedMember.name} — cliquer pour ${hasPhoto ? 'changer' : 'ajouter'}`}
+                className="group relative rounded-full shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00e5d0]/60"
+              >
+                <MemberAvatar
+                  name={selectedMember.name}
+                  color={selectedMember.avatarColor}
+                  avatarUrl={`/api/family-members/${selectedMember.id}/avatar?v=${photoVersion}`}
+                  imgKey={photoVersion}
+                  onPhotoStatus={setHasPhoto}
+                  className="w-14 h-14 text-lg"
+                />
+                <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#00e5d0] text-[#04201c] shadow-md group-hover:scale-110 transition-transform">
+                  {photoBusy ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-3 h-3" />
+                  )}
+                </span>
+              </button>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-foreground truncate">
+                  {selectedMember.name}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {ROLE_LABELS[selectedMember.role] || selectedMember.role}
+                </p>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={photoBusy}
+                    className="min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-[#00e5d0]/30 bg-[#00e5d0]/[0.06] px-2.5 text-[11px] font-semibold text-[#00e5d0] hover:bg-[#00e5d0]/15 transition-colors disabled:opacity-50"
+                  >
+                    <ImagePlus className="w-3 h-3" />
+                    {hasPhoto ? 'Changer la photo' : 'Ajouter une photo'}
+                  </button>
+                  {hasPhoto && (
+                    <button
+                      type="button"
+                      onClick={() => void removePhoto()}
+                      disabled={photoBusy}
+                      className="min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-[#ff6b4a]/25 bg-[#ff6b4a]/[0.05] px-2.5 text-[11px] font-semibold text-[#ff6b4a] hover:bg-[#ff6b4a]/15 transition-colors disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Retirer
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
 
             {!qrShown ? (
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
