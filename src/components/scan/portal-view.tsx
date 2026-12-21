@@ -97,6 +97,10 @@ import { TimeBriefingBand } from '@/components/scan/time-briefing';
 import { FamilyTasksCard, type FamilyTaskItem } from '@/components/scan/family-tasks-card';
 import { AppliancesCard, type ApplianceItem } from '@/components/scan/appliances-card';
 import { PanicButton } from '@/components/scan/panic-button';
+import {
+  HousekeeperJournal,
+  type HousekeeperJournalLog,
+} from '@/components/housekeeper/housekeeper-journal';
 import { YouTubeShowcaseCard, type ScanYouTubeData, type ScanYouTubeItem } from '@/components/scan/youtube-showcase';
 import {
   RadioCard,
@@ -337,6 +341,10 @@ interface ScanResult {
   mediaVideos?: MediaLibraryItem[];
   /** Messages non lus laissés sur le QR de l'entrée (badge Onglet Messages). */
   entryUnread?: number;
+  /** Module 2 « Infos ménage » — mouvements femme de ménage non vus par la famille (badge Onglet Messages). */
+  housekeeperUnread?: number;
+  /** Message d'urgence pré-rempli (module Panique du dashboard) — 1ʳᵉ ligne du WhatsApp du bouton panique. */
+  panicMessage?: string | null;
   /** QR Salon — onglet Santé (rappels du foyer : médicaments, RDV…) */
   health?: ScanHealthItem[];
   /** QR Salon — onglet Activités (sorties & partenaires de la conciergerie) */
@@ -466,9 +474,15 @@ export function ScanPortalView({
   const [discoMeal, setDiscoMeal] = useState<DiscoveryMeal | null>(null);
   // ── Onglet Messages (Feature 3) : messages laissés sur le QR entrée ──
   const [entryMsgs, setEntryMsgs] = useState<EntryMessageData[] | null>(null);
-  const [entryMsgsLoading, setEntryMsgsLoading] = useState(false);
-  // Badge non-lus : null → valeur du payload /api/scan, sinon valeur live (SSE)
+  const [entryMsgsLoading, setEntryMsgsLoading] = useState(false);  // Badge non-lus : null → valeur du payload /api/scan, sinon valeur live (SSE)
   const [entryUnreadState, setEntryUnreadState] = useState<number | null>(null);
+
+  /* ── Module 2 « Infos ménage » : sous-onglets de l'onglet Messages du salon ── */
+  const [msgSub, setMsgSub] = useState<'entree' | 'menage'>('entree');
+  const [hkUnreadState, setHkUnreadState] = useState<number | null>(null);
+  const [hkLogs, setHkLogs] = useState<HousekeeperJournalLog[] | null>(null);
+  const [hkName, setHkName] = useState<string | null>(null);
+  const [hkLoading, setHkLoading] = useState(false);
   // ── Présence unifiée (FIX) : tenue dans l'état du composant pour se
   // rafraîchir immédiatement après « C'est moi ! » (voir refreshFamilyStatus).
   const [familyStatus, setFamilyStatus] = useState<ScanResult['familyStatus'] | null>(null);
@@ -624,6 +638,42 @@ export function ScanPortalView({
     if (t === 'messages') openMessagesTab();
   };
 
+  /* ── Module 2 « Infos ménage » : journal de la femme de ménage ──
+     Sous-onglet du salon : charge le journal puis marque les mouvements
+     majeurs (arrivée / départ / terminé / anomalie) comme vus → le
+     badge ménage de l'onglet Messages repasse à zéro. */
+  const fetchHousekeeper = async () => {
+    setHkLoading(true);
+    try {
+      const res = await fetch(`/api/scan/housekeeper?slug=${encodeURIComponent(zoneSlug)}`);
+      const data = await res.json();
+      if (data?.success) {
+        setHkLogs((data.logs ?? []) as HousekeeperJournalLog[]);
+        setHkName(data.housekeeperName ?? null);
+        setHkUnreadState(data.unread ?? 0);
+      }
+    } catch {
+      /* silencieux — le journal précédent reste affiché */
+    } finally {
+      setHkLoading(false);
+    }
+  };
+
+  const openMenageSub = () => {
+    setMsgSub('menage');
+    void fetchHousekeeper().then(() => {
+      fetch('/api/scan/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mark-housekeeper-read', zoneSlug }),
+      })
+        .then(() => setHkUnreadState(0))
+        .catch(() => {
+          /* non bloquant */
+        });
+    });
+  };
+
   /* ── Rafraîchissement silencieux du payload /api/scan (après une
         session scanner SmartShop : liste, budget, stock à jour)
         SANS réinitialiser l'onglet courant ni l'affichage. ── */
@@ -637,6 +687,7 @@ export function ScanPortalView({
   useEffect(() => {
     if (state.status === 'success') {
       setEntryUnreadState(state.data.entryUnread ?? 0);
+      setHkUnreadState(state.data.housekeeperUnread ?? 0);
       // Présence unifiée : réinitialisée à chaque scan de zone
       setFamilyStatus(state.data.familyStatus ?? null);
     }
@@ -1061,12 +1112,15 @@ export function ScanPortalView({
               (w) => !['weather', 'news', 'courses', 'media', 'medialib', 'recipes', 'timers'].includes(w)
             );
             const entryUnread = entryUnreadState ?? d.entryUnread ?? 0;
+            const hkUnread = hkUnreadState ?? d.housekeeperUnread ?? 0;
             const badgeFor: Partial<Record<TabKey, number>> = {
               divert: radioCount,
               agenda: agendaCount,
               shop: missingCount,
               photos: photos.length,
-              messages: entryUnread,
+              // Badge Onglet Messages = messages d'entrée non lus
+              // + mouvements femme de ménage non vus (Module 2)
+              messages: entryUnread + hkUnread,
             };
             const hubHref = d.householdMaisonCode ? `/maison/${d.householdMaisonCode}` : '/';
             let portalMemberName = '';
@@ -1906,6 +1960,7 @@ export function ScanPortalView({
                             accent={accent}
                             cityName={d.portal?.cityName ?? null}
                             zoneSlug={zoneSlug}
+                            panicMessage={d.panicMessage ?? null}
                           />
                         </motion.div>
                       )}
@@ -2058,11 +2113,103 @@ export function ScanPortalView({
                           exit={{ opacity: 0, y: -8 }}
                           transition={{ duration: 0.35 }}
                         >
-                          <PortalMessagesCard
-                            accent={accent}
-                            messages={entryMsgs ?? []}
-                            loading={entryMsgsLoading}
-                          />
+                          {/* ── Module 2 : deux sous-onglets — Messages de l'entrée | 🏠 Infos ménage ── */}
+                          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#12101c]/85 p-1.5 backdrop-blur-xl">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMsgSub('entree');
+                                if (entryMsgs === null) void fetchEntryMessages();
+                              }}
+                              className="relative flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-all sm:text-sm"
+                              style={
+                                msgSub === 'entree'
+                                  ? { background: `${accent}26`, color: accent, boxShadow: `0 0 14px ${accent}33` }
+                                  : { color: 'rgba(255,255,255,0.55)' }
+                              }
+                              aria-pressed={msgSub === 'entree'}
+                            >
+                              <MessagesSquare className="h-4 w-4" />
+                              Messages de l&apos;entrée
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (msgSub !== 'menage') openMenageSub();
+                              }}
+                              className="relative flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-all sm:text-sm"
+                              style={
+                                msgSub === 'menage'
+                                  ? { background: `${accent}26`, color: accent, boxShadow: `0 0 14px ${accent}33` }
+                                  : { color: 'rgba(255,255,255,0.55)' }
+                              }
+                              aria-pressed={msgSub === 'menage'}
+                            >
+                              <Sparkles className="h-4 w-4" />
+                              Infos ménage
+                              {hkUnread > 0 && (
+                                <span
+                                  className="flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold"
+                                  style={{ background: accent, color: '#0a0712' }}
+                                >
+                                  {hkUnread}
+                                </span>
+                              )}
+                            </button>
+                          </div>
+
+                          {msgSub === 'entree' ? (
+                            <PortalMessagesCard
+                              accent={accent}
+                              messages={entryMsgs ?? []}
+                              loading={entryMsgsLoading}
+                            />
+                          ) : (
+                            <motion.section
+                              initial={{ opacity: 0, y: 10 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.06, duration: 0.4 }}
+                              className="rounded-3xl border p-5 backdrop-blur-xl"
+                              style={{ borderColor: `${accent}44`, background: 'rgba(14,11,24,0.74)' }}
+                            >
+                              <div className="mb-3 flex items-center justify-between gap-2">
+                                <p
+                                  className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em]"
+                                  style={{ color: accent }}
+                                >
+                                  <Sparkles className="h-3.5 w-3.5" />
+                                  Journal {hkName ? `· ${hkName}` : 'ménage'}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => void fetchHousekeeper()}
+                                  className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-white/70 transition-colors hover:bg-white/[0.12]"
+                                  aria-label="Rafraîchir le journal ménage"
+                                >
+                                  <RefreshCw className={`h-3 w-3 ${hkLoading ? 'animate-spin' : ''}`} />
+                                  Actualiser
+                                </button>
+                              </div>
+                              {hkLoading && hkLogs === null ? (
+                                <div className="flex items-center justify-center py-10">
+                                  <Loader2 className="h-6 w-6 animate-spin" style={{ color: accent }} aria-label="Chargement du journal" />
+                                </div>
+                              ) : (
+                                <HousekeeperJournal
+                                  logs={hkLogs ?? []}
+                                  housekeeperName={hkName}
+                                  accent={accent}
+                                  scrollClass="max-h-[520px]"
+                                  emptyLabel="Aucune activité pour le moment — quand votre aide ménagère pointera (arrivée, pièces faites, terminé, anomalie), tout apparaîtra ici."
+                                />
+                              )}
+                              <p className="mt-3 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+                                Le journal complet se gère dans le dashboard — Zones &amp; QR →
+                                Femme de ménage. Chaque arrivée, départ et anomalie prévient
+                                aussi la famille par email.
+                              </p>
+                            </motion.section>
+                          )}
                         </motion.div>
                       )}
 

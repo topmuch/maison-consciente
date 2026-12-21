@@ -33,6 +33,7 @@ const actionsSchema = z.object({
     "post-message",
     "post-voice-message",
     "mark-entry-messages-read",
+    "mark-housekeeper-read",
     "toggle-list-item",
     "add-list-item",
     "playlist-play",
@@ -250,6 +251,36 @@ export async function POST(request: NextRequest) {
       });
 
       return NextResponse.json({ success: true, updated: updated.count });
+    }
+
+    /* ── Marquer le journal ménage comme vu par la famille ──
+       Appelé par le sous-onglet « Infos ménage » de l'onglet Messages
+       du portail salon : le badge ménage repasse à zéro (Module 2). */
+    if (action === "mark-housekeeper-read") {
+      if (!zoneSlug) {
+        return NextResponse.json(
+          { success: false, error: "Zone requise" },
+          { status: 400 }
+        );
+      }
+
+      const zone = await resolveZone(zoneSlug);
+      if (!zone) {
+        return NextResponse.json(
+          { success: false, error: "Zone inconnue" },
+          { status: 404 }
+        );
+      }
+
+      // La config existe dès que la femme de ménage a pointé (sinon rien à lire)
+      await db.housekeeperConfig
+        .updateMany({
+          where: { householdId: zone.householdId },
+          data: { familyReadAt: new Date() },
+        })
+        .catch(() => null);
+
+      return NextResponse.json({ success: true });
     }
 
     /* ── Cocher / décocher un article de la liste de courses ── */

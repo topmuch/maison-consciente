@@ -1344,6 +1344,8 @@ model HousekeeperConfig {
   contactName      String?
   contactPhone     String?
   contactWhatsapp  String?
+  /** Dernière consultation du journal par la famille (QR salon « Infos ménage ») — sert au badge non-lus. */
+  familyReadAt     DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   household        Household @relation(fields: [householdId], references: [id], onDelete: Cascade)

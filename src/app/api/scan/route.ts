@@ -357,6 +357,7 @@ export async function POST(request: NextRequest) {
       agendaEvents,
       reminderEvents,
       birthdayMembers,
+      housekeeperBadge,
       pantryProducts,
       purchaseHistory,
       pinnedNewsLinks,
@@ -616,6 +617,25 @@ export async function POST(request: NextRequest) {
           select: { id: true, name: true, birthDate: true, avatarColor: true },
         })
         .catch(() => []),
+      // Badge « Infos ménage » (Module 2) — mouvements majeurs de la femme
+      // de ménage (arrivée/départ/terminé/anomalie) non encore vus par la
+      // famille sur le QR salon (marquage lu via mark-housekeeper-read)
+      db.housekeeperConfig
+        .findUnique({ where: { householdId }, select: { familyReadAt: true } })
+        .then((cfg) =>
+          cfg
+            ? db.housekeeperLog
+                .count({
+                  where: {
+                    householdId,
+                    type: { in: ["arrival", "departure", "done", "issue"] },
+                    createdAt: { gt: cfg.familyReadAt ?? new Date(0) },
+                  },
+                })
+                .catch(() => 0)
+            : 0,
+        )
+        .catch(() => 0),
       // Stock maison (SmartShop)
       db.pantryProduct
         .findMany({
@@ -1088,6 +1108,14 @@ export async function POST(request: NextRequest) {
       })),
       // Badge de l'onglet Messages (messages non lus laissés sur le QR entrée)
       entryUnread: entryUnreadCount ?? 0,
+      // Badge « Infos ménage » (Module 2) — journal femme de ménage non vu
+      housekeeperUnread: housekeeperBadge ?? 0,
+      // Message d'urgence pré-rempli (module Panique du dashboard) — utilisé
+      // par le bouton panique des QR entrée & chambre
+      panicMessage:
+        typeof (hhSettings as { panicMessage?: unknown }).panicMessage === "string"
+          ? ((hhSettings as { panicMessage?: string }).panicMessage as string)
+          : null,
       // Météo temps réel
       weather,
       // Famille à la maison (statuts de présence réels) — masqués aux invités

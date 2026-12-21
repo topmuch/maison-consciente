@@ -123,6 +123,11 @@ const LifeHubView = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const PanicModule = dynamic(
+  () => import('@/components/panic/panic-module').then(m => ({ default: m.PanicModule })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const AnalyticsPanel = dynamic(
   () => import('@/components/dashboard/analytics-panel').then(m => ({ default: m.AnalyticsPanel })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -242,6 +247,9 @@ export function ViewRouter() {
 
     case 'life-hub':
       return <LifeHubView />;
+
+    case 'panic':
+      return <PanicModule />;
 
     case 'media':
       return <MediaLibrary />;

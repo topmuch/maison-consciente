@@ -45,6 +45,7 @@ export function PanicButton({
   cityName,
   zoneSlug,
   variant = 'corner',
+  panicMessage,
 }: {
   zoneName: string;
   householdName: string;
@@ -56,6 +57,9 @@ export function PanicButton({
   zoneSlug?: string;
   /** corner = bouton discret fixé en bas-gauche · panel = gros bouton ROUGE dans l'onglet Panique */
   variant?: 'corner' | 'panel';
+  /** Message d'urgence pré-rempli configuré dans le module Panique du dashboard
+   *  (défaut : « Je suis en urgence — venez chez moi ou appelez la police. ») */
+  panicMessage?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [holding, setHolding] = useState(false);
@@ -82,9 +86,11 @@ export function PanicButton({
     );
   }, []);
 
-  /* GPS demandé au montage : prêt AU moment de l'appui long */
+  /* GPS demandé au montage : prêt AU moment de l'appui long
+     (reporté hors du corps d'effet pour éviter tout setState synchrone) */
   useEffect(() => {
-    requestGeo();
+    const t = setTimeout(requestGeo, 0);
+    return () => clearTimeout(t);
   }, [requestGeo]);
 
   const cancelHold = useCallback(() => {
@@ -144,10 +150,16 @@ export function PanicButton({
 
   /* ── Message pré-rempli ── */
   const buildMessage = () => {
+    // 1ʳᵉ ligne : message du foyer (module Panique du dashboard),
+    // sinon message par défaut demandé par le foyer.
+    const urgency =
+      panicMessage && panicMessage.trim().length > 0
+        ? panicMessage.trim()
+        : 'Je suis en urgence — venez chez moi ou appelez la police.';
     const who = memberName ? `${memberName} a besoin d'aide` : "Quelqu'un a besoin d'aide";
     const lines = [
-      `🚨 DEMANDE D'AIDE — ${householdName}`,
-      `${who} (QR : ${zoneName})`,
+      `🚨 ${urgency}`,
+      `${who} — ${householdName} (QR : ${zoneName})`,
       '',
     ];
     if (geoState === 'ok' && geo) {
