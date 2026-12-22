@@ -6,6 +6,9 @@
   <title>Maellis — L'assistant domestique intelligent pour l'Afrique</title>
   <meta name="description" content="Transformez votre maison en maison intelligente avec Maellis. Sans hardware, sans installation : juste des QR codes. 500+ familles au Sénégal.">
   <link rel="stylesheet" href="/landing/styles.css">
+  <link rel="preload" as="image" href="/landing/hero-salon.png" fetchpriority="high">
+  <link rel="preload" as="font" type="font/woff2" href="/landing/fonts/poppins-700.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/landing/fonts/poppins-400.woff2" crossorigin>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236B46C1'/%3E%3Cpath d='M8 8h6v6H8zM18 8h6v6h-6zM8 18h6v6H8zM19 19h2v2h-2zM23 19h1v2h-1zM19 23h5v1h-5z' fill='white'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -46,88 +49,46 @@
   </header>
 
   <main>
-    <!-- ═══════════ SECTION 1 · HERO ═══════════ -->
-    <section class="hero" id="hero">
-      <div class="container hero-grid">
+    <!-- ═══════════ SECTION 1 · HERO IMMERSIF · SALON LUXUEUX + QR ═══════════ -->
+    <section class="hero--immersive" id="hero">
+      <div class="hero-bg" aria-hidden="true">
+        <img class="hero-bg-img" src="/landing/hero-salon.png" alt="" fetchpriority="high" data-parallax="0.15">
+        <div class="hero-overlay"></div>
+        <div class="hero-particles">
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="container hero-content">
         <div class="hero-copy">
-          <span class="badge-pill">🚀 Nouveau · Assistant domestique intelligent</span>
-          <h1 style="margin-top:22px; color: var(--purple);">Transformez votre maison en <em style="font-style:italic;">maison intelligente</em></h1>
-          <p class="hero-sub"><strong>Sans hardware. Sans installation.</strong> Juste des QR codes.</p>
+          <span class="badge-pill badge-pill--glass">✨ Nouveau · Assistant domestique intelligent</span>
+          <h1 class="hero-title">Votre maison devient intelligente.<br> D'un simple <em class="scan-accent">scan</em>.</h1>
+          <p class="hero-sub">Maellis transforme chaque pièce de votre maison en espace connecté grâce à des QR codes élégants. <strong>Pas de hardware. Pas d'installation.</strong> Juste votre smartphone.</p>
           <div class="hero-cta">
             <a class="btn btn--primary btn--lg" href="/connexion">Commencer gratuitement</a>
-            <a class="btn btn--outline btn--lg" href="/demo">Voir la démo</a>
+            <a class="btn btn--glass btn--lg" href="/demo">Voir la démo ▶</a>
           </div>
-          <div class="hero-stats" role="list" aria-label="Chiffres clés">
-            <div class="stat" role="listitem">
-              <span class="stat-num"><span class="counter" data-target="500">0</span>+</span>
-              <span class="stat-label">familles équipées</span>
-            </div>
-            <div class="stat" role="listitem">
-              <span class="stat-num">3</span>
-              <span class="stat-label">types de QR intelligents</span>
-            </div>
-            <div class="stat" role="listitem">
-              <span class="stat-num">≈ 5 €</span>
-              <span class="stat-label">par mois · 6 mois offerts</span>
-            </div>
+          <div class="hero-trust">
+            <span>🔒 Données chiffrées</span>
+            <span>🇸🇳 Made in Senegal</span>
+            <span>⭐ 500+ familles</span>
+            <span>⚡ Support 24/7</span>
           </div>
         </div>
 
-        <div class="hero-visual" aria-hidden="true">
-          <div class="blob" data-parallax="0.06">
-            <svg viewBox="0 0 600 560" preserveAspectRatio="xMidYMid meet">
-              <defs>
-                <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stop-color="#EDE9FE"/><stop offset="1" stop-color="#DDD3FB"/>
-                </linearGradient>
-                <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stop-color="#A78BFA"/><stop offset="1" stop-color="#22E3C0"/>
-                </linearGradient>
-              </defs>
-              <path fill="url(#g1)" d="M302 38c84-30 190-18 232 52 41 69 26 158-24 222-51 65-134 106-216 96-81-10-152-68-177-142-25-75 2-160 62-206 44-35 101-36 123-22z"/>
-              <circle cx="520" cy="120" r="34" fill="url(#g2)" opacity=".55"/>
-              <circle cx="70" cy="440" r="22" fill="#22E3C0" opacity=".4"/>
-              <circle cx="560" cy="420" r="14" fill="#F59E0B" opacity=".5"/>
-            </svg>
-          </div>
-
-          <div class="phone" data-parallax="-0.05">
-            <div class="phone-screen">
-              <div class="phone-notch"></div>
-              <div>
-                <div class="screen-hello">Bonjour, Ousmane 👋</div>
-                <div class="screen-sub">Tout le monde est à la maison</div>
-              </div>
-              <div class="screen-card">
-                <span class="sc-icon">🛒</span>
-                <div><b>SmartShop · Courses</b><small>Huile, riz, sucre — 3 articles</small></div>
-              </div>
-              <div class="screen-card teal">
-                <span class="sc-icon">🎬</span>
-                <div><b>Salon · À la une</b><small>Film du soir prêt à lancer</small></div>
-              </div>
-              <div class="screen-card gold">
-                <span class="sc-icon">👑</span>
-                <div><b>QR Maître · WiFi</b><small>Modifié il y a 2 jours</small></div>
-              </div>
-              <div class="screen-cta">Scannez · Identifiez · C'est fait</div>
-            </div>
-          </div>
-
-          <div class="qr-tile qr-tile--pers" data-parallax="0.10">
-            <span class="qt-icon">👤</span>
-            <div><b>QR Personnel</b><small>Chaque membre, son QR</small></div>
-          </div>
-          <div class="qr-tile qr-tile--zone" data-parallax="0.08">
-            <span class="qt-icon">🏠</span>
-            <div><b>QR Zone</b><small>Salon · Entrée · Chambre</small></div>
-          </div>
-          <div class="qr-tile qr-tile--master" data-parallax="0.12">
-            <span class="qt-icon">👑</span>
-            <div><b>QR Maître</b><small>Le propriétaire, aux commandes</small></div>
+        <div class="hero-qr">
+          <div class="qr-glass">
+            <img src="/landing/qr-hero.png" alt="QR code Maellis — ouvrir la démonstration" width="420" height="420">
+            <span class="qr-label">Scannez pour découvrir</span>
           </div>
         </div>
       </div>
+
+      <a class="hero-scroll" href="#solution" aria-label="Faire défiler vers la section Pourquoi Maellis">
+        <span>Découvrir Maellis</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v14M5 13l7 7 7-7"/></svg>
+      </a>
     </section>
 
     <!-- ═══════════ SECTION 2 · PROBLÈME / SOLUTION ═══════════ -->

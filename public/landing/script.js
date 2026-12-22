@@ -62,11 +62,14 @@
     }, { passive: true });
   }
 
-  /* ── Header : ombre au scroll ─────────────────────────────── */
+  /* ── Header : ombre au scroll + indicateur de scroll du hero ─ */
   var header = document.querySelector('.site-header');
-  if (header) {
+  var heroScroll = document.querySelector('.hero-scroll');
+  if (header || heroScroll) {
     var onScroll = function () {
-      header.classList.toggle('is-scrolled', (window.scrollY || 0) > 8);
+      var y = window.scrollY || 0;
+      if (header) header.classList.toggle('is-scrolled', y > 8);
+      if (heroScroll) heroScroll.classList.toggle('is-hidden', y > 80);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
