@@ -75,6 +75,16 @@ const nextConfig: NextConfig = {
     ];
   },
 
+  /* ── Landing premium (statique) : URLs propres ───────────── */
+  // Fichiers servis depuis public/landing/ — /landing et /landing/login
+  // pointent vers les HTML (les .html directs restent fonctionnels).
+  async rewrites() {
+    return [
+      { source: "/landing", destination: "/landing/index.html" },
+      { source: "/landing/login", destination: "/landing/login.html" },
+    ];
+  },
+
   /* ── Image remote patterns ───────────────────────────────── */
   images: {
     remotePatterns: [
