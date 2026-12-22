@@ -26,6 +26,7 @@ import {
   Check,
   Camera,
   Download,
+  ListChecks,
   Loader2,
   Minus,
   PackageCheck,
@@ -81,6 +82,17 @@ interface TicketState {
   pricesRecorded: number;
   pantryUpdated: number;
   synced: boolean;
+}
+
+/* Article de la liste de courses du foyer (panneau « Ma liste » du mode courses) */
+interface ListItemRow {
+  id: string;
+  productName: string;
+  brand?: string | null;
+  quantity: number;
+  unit: string;
+  priceCents: number;
+  isChecked: boolean;
 }
 
 interface ScanSessionProps {
@@ -200,6 +212,100 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
   const closeQueueRef = useRef(false);
   // Nom de l'acheteur (ticket de caisse) — /api/auth/me
   const [buyerName, setBuyerName] = useState<string>('');
+  // Panneau « Ma liste » : articles de la liste active du foyer, cochables au rayon
+  const [listItems, setListItems] = useState<ListItemRow[]>([]);
+  const [showMyList, setShowMyList] = useState(false);
+  // spentCents recalé par les coches (la page /shop ne rafraîchit pas ce champ toute seule)
+  const [spentOverride, setSpentOverride] = useState<number | null>(null);
+
+  /* ── « Ma liste » : articles de la liste active (chargés + cochables) ── */
+  const reloadListItems = useCallback(async () => {
+    if (!activeList?.id) {
+      setListItems([]);
+      return;
+    }
+    try {
+      const res = await fetch('/api/smart-shop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get-list', listId: activeList.id }),
+      });
+      const data = await res.json().catch(() => null);
+      const items = (data?.list?.items ?? []) as Array<Record<string, unknown>>;
+      setListItems(
+        items.map((it) => ({
+          id: String(it.id),
+          productName: String(it.productName ?? ''),
+          brand: (it.brand as string | null) ?? null,
+          quantity: Number(it.quantity ?? 1),
+          unit: String(it.unit ?? 'pièce'),
+          priceCents: Number(it.priceCents ?? 0),
+          isChecked: !!it.isChecked,
+        })),
+      );
+    } catch {
+      /* hors-ligne : on garde les articles déjà chargés */
+    }
+  }, [activeList?.id]);
+
+  /* Temps réel : ajouts/coches/suppressions des autres membres → liste à jour en direct */
+  useShopRealtime({
+    onEvent: (data) => {
+      if (data.listId !== undefined && data.listId !== activeList?.id) return;
+      switch (data.action) {
+        case 'item-added': {
+          const it = data.item as Record<string, unknown> | undefined;
+          if (it?.id) {
+            setListItems((prev) =>
+              prev.some((x) => x.id === String(it.id))
+                ? prev
+                : [
+                    ...prev,
+                    {
+                      id: String(it.id),
+                      productName: String(it.productName ?? ''),
+                      brand: (it.brand as string | null) ?? null,
+                      quantity: Number(it.quantity ?? 1),
+                      unit: String(it.unit ?? 'pièce'),
+                      priceCents: Number(it.priceCents ?? 0),
+                      isChecked: !!it.isChecked,
+                    },
+                  ],
+            );
+          }
+          break;
+        }
+        case 'item-toggled':
+          setListItems((prev) => prev.map((x) => (x.id === data.itemId ? { ...x, isChecked: !!data.isChecked } : x)));
+          if (typeof data.spentCents === 'number') setSpentOverride(data.spentCents);
+          break;
+        case 'item-deleted':
+          setListItems((prev) => prev.filter((x) => x.id !== data.itemId));
+          if (typeof data.spentCents === 'number') setSpentOverride(data.spentCents);
+          break;
+        case 'item-scanned': {
+          // Scan d'un article déjà dans la liste → état à jour (coché, quantité)
+          const it = data.item as Record<string, unknown> | undefined;
+          if (it?.id) {
+            setListItems((prev) =>
+              prev.map((x) =>
+                x.id === String(it.id)
+                  ? { ...x, isChecked: !!it.isChecked, quantity: Number(it.quantity ?? x.quantity) }
+                  : x,
+              ),
+            );
+          }
+          break;
+        }
+        case 'list-completed':
+          void reloadListItems();
+          break;
+        default:
+          break;
+      }
+    },
+    onReconnect: () => void reloadListItems(),
+  });
 
   const totalCents = useMemo(
     () => cart.reduce((s, it) => s + it.unitPriceCents * it.quantity, 0),
@@ -294,6 +400,13 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
       .then((data) => setBuyerName(String(data?.user?.name || '')))
       .catch(() => setBuyerName(''));
   }, [open]);
+
+  /* Articles de la liste active : chargés à l'ouverture (et si la liste change) */
+  useEffect(() => {
+    if (!open) return;
+    setSpentOverride(null);
+    void reloadListItems();
+  }, [open, reloadListItems]);
 
   /* Nouvelle session (bouton après clôture / première ouverture sans panier) */
   const startNewSession = useCallback(async () => {
@@ -475,6 +588,60 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
     }
   }, [sheet, activeList, adding, manualName, manualCat, sheetPrice, sheetQty, sheetUnit, onListChanged]);
 
+  /* ── PANNEAU « MA LISTE » : cocher un article acheté au rayon ── */
+  const toggleListItem = useCallback(
+    async (row: ListItemRow) => {
+      if (!activeList) return;
+      const nextChecked = !row.isChecked;
+      // Optimiste — revert si le serveur ne confirme pas
+      setListItems((prev) => prev.map((x) => (x.id === row.id ? { ...x, isChecked: nextChecked } : x)));
+      try {
+        const res = await fetch('/api/smart-shop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'toggle-item', listId: activeList.id, itemId: row.id }),
+        });
+        if (!res.ok) throw new Error('toggle');
+        const data = await res.json().catch(() => null);
+        if (data?.isChecked !== undefined) {
+          setListItems((prev) => prev.map((x) => (x.id === row.id ? { ...x, isChecked: !!data.isChecked } : x)));
+        }
+        if (typeof data?.spentCents === 'number') setSpentOverride(data.spentCents);
+        triggerHaptic('light');
+        if (nextChecked) playShopSfx('ding');
+        onListChanged?.();
+      } catch {
+        setListItems((prev) => prev.map((x) => (x.id === row.id ? { ...x, isChecked: row.isChecked } : x)));
+        toast.error('Cochage impossible — vérifiez le réseau');
+      }
+    },
+    [activeList, onListChanged],
+  );
+
+  /* Supprimer un article de la liste (depuis le panneau) */
+  const deleteListItem = useCallback(
+    async (row: ListItemRow) => {
+      if (!activeList) return;
+      setListItems((prev) => prev.filter((x) => x.id !== row.id));
+      try {
+        const res = await fetch('/api/smart-shop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete-item', listId: activeList.id, itemId: row.id }),
+        });
+        if (!res.ok) throw new Error('delete');
+        const data = await res.json().catch(() => null);
+        if (typeof data?.spentCents === 'number') setSpentOverride(data.spentCents);
+        triggerHaptic('light');
+        onListChanged?.();
+      } catch {
+        toast.error('Suppression impossible — vérifiez le réseau');
+        void reloadListItems();
+      }
+    },
+    [activeList, onListChanged, reloadListItems],
+  );
+
   /* ── Panier : quantité / prix / suppression ── */
   const updateItem = useCallback(
     (key: string, patch: Partial<SessionItem>) => {
@@ -582,7 +749,7 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
   );
 
   const budget = activeList?.budgetCents ?? 0;
-  const spent = (activeList?.spentCents ?? 0) + totalCents;
+  const spent = (spentOverride ?? activeList?.spentCents ?? 0) + totalCents;
   const budgetPct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
 
   if (!open) return null;
@@ -682,6 +849,31 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
                   </span>
                 </button>
               </div>
+
+              {/* Ma liste — articles à acheter, cochables au rayon */}
+              {activeList && (
+                <button
+                  onClick={() => setShowMyList(true)}
+                  className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-cyan-500/25 bg-cyan-500/10 px-4 py-3 text-left transition-colors hover:bg-cyan-500/20"
+                >
+                  <ListChecks className="h-6 w-6 shrink-0 text-cyan-300" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-white">
+                      Ma liste — {listItems.filter((x) => !x.isChecked).length} à acheter
+                      {listItems.length > 0 ? ` · ${listItems.length} article(s)` : ''}
+                    </span>
+                    <span className="block truncate text-[11px] text-white/55">
+                      {listItems.length === 0
+                        ? 'Liste vide — créez-la dans Smart Shop'
+                        : listItems
+                            .filter((x) => !x.isChecked)
+                            .slice(0, 4)
+                            .map((x) => x.productName)
+                            .join(' · ') || 'Tout est coché 🎉'}
+                    </span>
+                  </span>
+                </button>
+              )}
 
               {/* Budget du foyer */}
               {budget > 0 && (
@@ -1063,6 +1255,99 @@ export function ScanSession({ open, onClose, activeList, onListChanged, standalo
             </div>
           </footer>
         )}
+
+        {/* ═══ Panneau « Ma liste » (bottom sheet cochable) ═══ */}
+        <AnimatePresence>
+          {showMyList && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-[80] bg-black/60 backdrop-blur-sm"
+              onClick={() => setShowMyList(false)}
+            >
+              <motion.div
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-x-0 bottom-0 max-h-[78%] overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#12101c]"
+              >
+                {/* En-tête */}
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-bold text-white">{activeList?.name ?? 'Ma liste'}</p>
+                    <p className="text-[11px] text-white/50">
+                      {listItems.filter((x) => x.isChecked).length}/{listItems.length} coché(s)
+                      {activeList?.storeName ? ` · ${activeList.storeName}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowMyList(false)}
+                    aria-label="Fermer la liste"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 text-white/60 transition-colors hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                {/* Articles — tap = cocher / décocher */}
+                <div className="max-h-[52vh] overflow-y-auto px-3 py-2">
+                  {listItems.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-sm text-white/45">
+                      Liste vide — ajoutez des articles dans Smart Shop 📝
+                    </div>
+                  ) : (
+                    listItems.map((row) => (
+                      <div
+                        key={row.id}
+                        className={`flex items-center gap-2 rounded-2xl px-2 transition-opacity ${
+                          row.isChecked ? 'opacity-45' : ''
+                        }`}
+                      >
+                        <button
+                          onClick={() => void toggleListItem(row)}
+                          aria-label={row.isChecked ? `Décocher ${row.productName}` : `Cocher ${row.productName}`}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                            row.isChecked
+                              ? 'border-emerald-400 bg-emerald-400/25 text-emerald-300'
+                              : 'border-white/25 text-transparent hover:border-white/50'
+                          }`}
+                        >
+                          <Check className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => void toggleListItem(row)}
+                          className="min-w-0 flex-1 py-3 text-left"
+                        >
+                          <p
+                            className={`truncate text-sm font-semibold text-white ${
+                              row.isChecked ? 'line-through' : ''
+                            }`}
+                          >
+                            {row.productName}
+                            {row.quantity > 1 ? ` ×${row.quantity}` : ''}
+                          </p>
+                          <p className="truncate text-[11px] text-white/45">
+                            {row.brand ? `${row.brand} · ` : ''}
+                            {row.priceCents > 0 ? `${formatMoney(row.priceCents, currency)} / ${row.unit}` : row.unit}
+                          </p>
+                        </button>
+                        <button
+                          onClick={() => void deleteListItem(row)}
+                          aria-label={`Retirer ${row.productName} de la liste`}
+                          className="shrink-0 rounded-xl p-2 text-rose-400/60 transition-colors hover:bg-rose-500/10 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Temps réel — uniquement sur la page autonome /shop
             (le dashboard a déjà son propre listener) */}
