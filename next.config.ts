@@ -39,6 +39,9 @@ const nextConfig: NextConfig = {
               "img-src 'self' data: blob: https: http: https://www.themealdb.com https://image.tmdb.org https://*.googleusercontent.com https://images.unsplash.com https://via.placeholder.com",
               "font-src 'self' data:",
               "connect-src 'self' https://*.onesignal.com https://api.open-meteo.com https://api.themoviedb.org https://translate.googleapis.com https://*.sentry.io wss://",
+              // media-src data: — messages vocaux du QR entrée rejouis en
+              // data-URL (MAELLIS_AUDIO:) ; aligné sur la CSP du middleware.
+              "media-src 'self' blob: https: data:",
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",

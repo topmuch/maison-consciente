@@ -81,7 +81,10 @@ function securityHeaders(): Record<string, string> {
       "font-src 'self' data: https://cdn.jsdelivr.net",
       "connect-src 'self' https: wss: ws: https://api.stripe.com https://onesignal.com",
       "frame-src https://js.stripe.com https://hooks.stripe.com https://www.youtube-nocookie.com https://www.youtube.com",
-      "media-src 'self' blob: https:",
+      // media-src data: — les messages vocaux du QR entrée (MAELLIS_AUDIO:)
+      // sont stockés et rejouis en data-URL (audio/webm, audio/mp4 iPhone) ;
+      // sans data:, la réécoute et l'écoute famille étaient muettes (CSP).
+      "media-src 'self' blob: https: data:",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self' https:",
