@@ -500,9 +500,16 @@ function VoiceBubble({ accent, dataUrl }: { accent: string; dataUrl: string }) {
   );
 }
 
-/* ── Bouton enregistreur vocal (max 60 s) → /api/scan/actions ──
-   Exporté : réutilisé par l'onglet « Messagerie » du portail invité
-   (QR entrée) pour laisser un message vocal à la famille. */
+/* ── Enregistreur vocal SIMPLIFIÉ (max 60 s) → /api/scan/actions ──
+   Flux demandé par le foyer (QR entrée, aussi utilisé par les post-its) :
+   1. un appui → l'enregistrement démarre ;
+   2. un appui → l'enregistrement s'arrête (jamais d'envoi automatique) ;
+   3. on peut réécouter le message avant de l'envoyer ;
+   4. un appui sur « Envoyer » envoie l'enregistrement ;
+   5. message de succès.
+   Compat iPhone : Safari enregistre en audio/mp4 (pas de webm) — le
+   débit est limité et la taille est vérifiée avant l'envoi pour ne
+   jamais dépasser la limite de l'API (700 000 caractères base64). */
 export function VoiceRecordButton({
   zoneSlug,
   pinned,
@@ -514,148 +521,245 @@ export function VoiceRecordButton({
   accent: string;
   onSent?: (dataUrl: string) => void;
 }) {
-  const [recording, setRecording] = useState(false);
+  type Phase = 'idle' | 'recording' | 'recorded' | 'sending' | 'done';
+  const [phase, setPhase] = useState<Phase>('idle');
   const [seconds, setSeconds] = useState(0);
-  const [sending, setSending] = useState(false);
-  const [done, setDone] = useState(false);
+  const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const cleanup = () => {
+  const MAX_SECONDS = 60;
+
+  const clearTimer = () => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
+  };
+
+  const stopTracks = () => {
     try {
       recorderRef.current?.stream.getTracks().forEach((t) => t.stop());
     } catch {
       /* ignore */
     }
     recorderRef.current = null;
-    setRecording(false);
+  };
+
+  const reset = () => {
+    clearTimer();
+    stopTracks();
+    setPhase('idle');
     setSeconds(0);
-    // Enregistrement terminé → la musique de fond peut reprendre
+    setRecordedUrl(null);
+    // Plus de micro ouvert → la musique de fond peut reprendre
     window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
   };
 
-  const stop = (doSend: boolean) => {
+  /* ── 2. Second appui : arrêter — puis préparer la réécoute (étape 3) ── */
+  const stopRecording = () => {
     const rec = recorderRef.current;
     if (!rec) return;
-    rec.onstop = doSend
-      ? () => {
-          const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
-          cleanup();
-          if (blob.size < 2000) {
-            setError('Enregistrement vide — réessayez.');
-            return;
-          }
-          void send(blob);
+    clearTimer();
+    rec.onstop = () => {
+      const type = rec.mimeType || 'audio/webm';
+      const blob = new Blob(chunksRef.current, { type });
+      stopTracks();
+      if (blob.size < 1000) {
+        reset();
+        setError("Enregistrement trop court — parlez quelques secondes avant d'arrêter.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const dataUrl = String(reader.result);
+        // Garde-fou : l'API refuse au-delà de 700 000 caractères base64
+        if (dataUrl.length > 690_000) {
+          reset();
+          setError('Message trop long pour être envoyé — réenregistrez en parlant moins longtemps.');
+          return;
         }
-      : () => cleanup();
+        setRecordedUrl(dataUrl);
+        setPhase('recorded');
+        window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
+      };
+      reader.onerror = () => {
+        reset();
+        setError("Impossible de préparer l'enregistrement — réessayez.");
+      };
+      reader.readAsDataURL(blob);
+    };
     try {
       rec.stop();
     } catch {
-      cleanup();
+      reset();
     }
   };
 
+  /* ── 1. Premier appui : ouvrir le micro et enregistrer ── */
   const start = async () => {
     setError(null);
+    if (typeof MediaRecorder === 'undefined') {
+      setError("Votre navigateur ne permet pas l'enregistrement vocal — utilisez Chrome ou un Safari récent.");
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       chunksRef.current = [];
-      const rec = new MediaRecorder(stream);
+      // webm/opus partout où c'est supporté (fichier léger) ; Safari → mp4
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : undefined;
+      const rec = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 48000,
+      });
       rec.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
+      rec.onerror = () => {
+        reset();
+        setError('Enregistrement interrompu — réessayez.');
+      };
       rec.start();
       recorderRef.current = rec;
-      setRecording(true);
+      setPhase('recording');
       setSeconds(0);
       // Micro ouvert → la musique de fond se coupe pendant l'enregistrement
       window.dispatchEvent(new CustomEvent('maellis-audio-pause'));
       timerRef.current = setInterval(() => {
         setSeconds((s) => {
-          if (s >= 59) {
-            stop(true);
-            return s;
+          if (s >= MAX_SECONDS - 1) {
+            void stopRecording(); // auto-STOP uniquement — jamais d'envoi auto
+            return MAX_SECONDS;
           }
           return s + 1;
         });
       }, 1000);
     } catch {
-      setError('Micro indisponible ou non autorisé.');
+      window.dispatchEvent(new CustomEvent('maellis-audio-resume'));
+      setError('Micro indisponible ou autorisation refusée — autorisez le micro puis réessayez.');
     }
   };
 
-  const send = async (blob: Blob) => {
-    setSending(true);
+  /* ── 4. Envoi (après réécoute) puis 5. succès ── */
+  const send = async () => {
+    if (!recordedUrl) return;
+    setPhase('sending');
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
       const res = await fetch('/api/scan/actions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'post-voice-message',
           zoneSlug,
-          audio: dataUrl,
+          audio: recordedUrl,
           pinned,
         }),
       });
       if (res.ok) {
-        setDone(true);
-        onSent?.(dataUrl);
-        setTimeout(() => setDone(false), 2500);
+        setPhase('done');
+        onSent?.(recordedUrl);
+        setRecordedUrl(null);
+        setTimeout(() => setPhase('idle'), 4000);
       } else {
-        setError('Envoi impossible — réessayez.');
+        setPhase('recorded');
+        setError('Envoi impossible — vérifiez la connexion puis réessayez.');
       }
     } catch {
-      setError('Connexion impossible.');
-    } finally {
-      setSending(false);
+      setPhase('recorded');
+      setError('Connexion impossible — réessayez.');
     }
   };
 
+  const mm = Math.floor(seconds / 60);
+  const ss = String(seconds % 60).padStart(2, '0');
+
   return (
     <div className="mt-2.5">
-      <div className="flex items-center gap-2">
+      {/* ÉTAPES 1-2 : un seul gros bouton — un appui = une action */}
+      {(phase === 'idle' || phase === 'recording') && (
         <button
-          onClick={() => (recording ? stop(true) : void start())}
-          disabled={sending}
-          className="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition-transform hover:scale-105 disabled:opacity-40"
+          onClick={() => (phase === 'recording' ? stopRecording() : void start())}
+          className={`flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl px-4 text-sm font-bold transition-transform active:scale-[0.98] ${
+            phase === 'recording' ? 'animate-pulse' : ''
+          }`}
           style={{
-            background: recording ? 'rgba(255,107,74,0.2)' : `${accent}26`,
-            color: recording ? '#ff8a6b' : accent,
+            background: phase === 'recording' ? 'rgba(255,107,74,0.22)' : `${accent}26`,
+            color: phase === 'recording' ? '#ff8a6b' : accent,
+            border: `1px solid ${phase === 'recording' ? 'rgba(255,107,74,0.45)' : `${accent}44`}`,
           }}
-          aria-label={recording ? 'Arrêter et envoyer le message vocal' : 'Laisser un message vocal'}
+          aria-label={phase === 'recording' ? 'Arrêter l\u2019enregistrement' : 'Commencer l\u2019enregistrement'}
         >
-          {recording ? (
+          {phase === 'recording' ? (
             <>
-              <Square className="h-3.5 w-3.5 fill-current" />
-              {seconds}s — arrêter &amp; envoyer
+              <Square className="h-4 w-4 fill-current" />
+              Appuyez pour arrêter — {mm}:{ss}
             </>
           ) : (
             <>
-              <Mic className="h-4 w-4" />
-              Message vocal
+              <Mic className="h-5 w-5" />
+              Appuyez pour enregistrer votre message
             </>
           )}
         </button>
-        {sending && <span className="text-xs text-white/50">Envoi…</span>}
-        {done && (
-          <p className="flex items-center gap-1 text-xs" style={{ color: accent }}>
-            <CheckCircle2 className="h-3.5 w-3.5" /> Message vocal envoyé
+      )}
+      {phase === 'recording' && (
+        <p className="mt-1.5 text-center text-[11px] text-white/45">
+          Parlez après le premier appui — vous pourrez réécouter avant d&apos;envoyer.
+        </p>
+      )}
+
+      {/* ÉTAPE 3 : réécoute avant envoi */}
+      {(phase === 'recorded' || phase === 'sending') && recordedUrl && (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+          <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/60">
+            <Play className="h-3.5 w-3.5" style={{ color: accent }} />
+            Étape 3 — Réécoutez votre message
           </p>
-        )}
-      </div>
-      {error && <p className="mt-1.5 text-xs text-[#ff8a6b]">{error}</p>}
+          <audio controls preload="metadata" src={recordedUrl} className="h-10 w-full" />
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              onClick={reset}
+              disabled={phase === 'sending'}
+              className="flex h-11 items-center gap-1.5 rounded-xl border border-white/15 px-3.5 text-xs font-semibold text-white/75 transition-colors hover:bg-white/5 disabled:opacity-40"
+              aria-label="Annuler et réenregistrer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Refaire
+            </button>
+            <button
+              onClick={() => void send()}
+              disabled={phase === 'sending'}
+              className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold transition-transform active:scale-[0.98] disabled:opacity-50"
+              style={{ background: `${accent}dd`, color: '#0a0712' }}
+              aria-label="Envoyer le message vocal"
+            >
+              <Send className="h-4 w-4" />
+              {phase === 'sending' ? 'Envoi en cours…' : 'Envoyer le message'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ÉTAPE 5 : message de succès */}
+      {phase === 'done' && (
+        <div
+          className="flex items-center justify-center gap-2 rounded-2xl border p-4"
+          style={{ borderColor: `${accent}55`, background: `${accent}14` }}
+        >
+          <CheckCircle2 className="h-5 w-5" style={{ color: accent }} />
+          <p className="text-sm font-bold" style={{ color: accent }}>
+            Message vocal envoyé — merci !
+          </p>
+        </div>
+      )}
+
+      {error && <p className="mt-1.5 text-xs leading-relaxed text-[#ff8a6b]">{error}</p>}
     </div>
   );
 }
