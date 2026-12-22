@@ -9,6 +9,7 @@ import { FloatingMaellisAssistant } from '@/components/voice/floating-assistant'
 import { VoiceAnnouncements } from '@/components/voice/voice-announcements';
 import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
 import { useAppStore } from '@/store/app-store';
+import { APP_VERSION } from '@/lib/app-version';
 import {
   LayoutDashboard,
   Grid3X3,
@@ -917,6 +918,9 @@ export function DashboardClientShell({
               <div className="max-w-7xl mx-auto mt-6 pt-4 border-t border-border">
                 <p className="text-center text-xs text-muted-foreground">
                   Maellis — Maison Consciente &copy; {new Date().getFullYear()}
+                  <span className="ml-2 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-400/90">
+                    v{APP_VERSION}
+                  </span>
                 </p>
               </div>
             </footer>

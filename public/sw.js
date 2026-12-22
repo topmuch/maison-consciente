@@ -11,10 +11,10 @@
    • Images : CACHE-FIRST (30 jours).
    • Activate : purge des caches des versions précédentes.
 
-   • Version: maellis-v4-postfix
+   • Version: maellis-v5 (purge totale des caches v4 au redéploiement)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v4";
+const CACHE_VERSION = "maellis-v5";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 

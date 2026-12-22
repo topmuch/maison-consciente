@@ -7,8 +7,8 @@
 
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { APP_VERSION } from "@/lib/app-version";
 
-const APP_VERSION = process.env.npm_package_version || "1.0.0";
 const START_TIME = Date.now();
 
 export async function GET() {
