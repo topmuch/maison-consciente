@@ -11,10 +11,10 @@
    • Images : CACHE-FIRST (30 jours).
    • Activate : purge des caches des versions précédentes.
 
-   • Version: maellis-v7 (purge totale des caches v6 au redéploiement)
+   • Version: maellis-v8 (purge totale des caches v7 au redéploiement — nouveau hero salon + calque sombre)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v7";
+const CACHE_VERSION = "maellis-v8";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 

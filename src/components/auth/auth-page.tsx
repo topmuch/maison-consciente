@@ -3,7 +3,10 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { Sparkles, Mail, Lock, User, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import {
+  Sparkles, Mail, Lock, User, Eye, EyeOff, ArrowLeft,
+  QrCode, ShieldCheck, Zap, Headphones, Star, ShieldAlert,
+} from 'lucide-react';
 import Link from 'next/link';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -11,62 +14,191 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 
+/* ═══════════════════════════════════════════════════════
+   MAELLIS — Page d'authentification professionnelle
+   Design split-screen : panneau infos à gauche, formulaire à droite.
+   Deux variantes séparées :
+     • variant="client" → /connexion         (foyers, onglets Connexion/Inscription)
+     • variant="admin"  → /connexion/admin   (superadmin, connexion seule + contrôle de rôle)
+   ═══════════════════════════════════════════════════════ */
+
+type AuthVariant = 'client' | 'admin';
+
 /* ─── Animation Variants ─── */
 const cardVariants = {
-  hidden: { opacity: 0, y: 30, scale: 0.96 },
+  hidden: { opacity: 0, y: 24, scale: 0.98 },
   visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
-};
-
-const brandVariants = {
-  hidden: { opacity: 0, y: -15 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.5, delay: 0.15, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
-};
-
-const logoVariants = {
-  hidden: { opacity: 0, scale: 0.5 },
-  visible: {
-    opacity: 1,
-    scale: 1,
-    transition: { duration: 0.7, delay: 0.05, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+    opacity: 1, y: 0, scale: 1,
+    transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
   },
 };
 
 const formVariants = {
-  enter: (direction: number) => ({
-    opacity: 0,
-    x: direction > 0 ? 40 : -40,
-    filter: 'blur(4px)',
-  }),
+  enter: (direction: number) => ({ opacity: 0, x: direction > 0 ? 36 : -36, filter: 'blur(4px)' }),
   center: {
-    opacity: 1,
-    x: 0,
-    filter: 'blur(0px)',
-    transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+    opacity: 1, x: 0, filter: 'blur(0px)',
+    transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
   },
-  exit: (direction: number) => ({
-    opacity: 0,
-    x: direction > 0 ? -40 : 40,
-    filter: 'blur(4px)',
-    transition: { duration: 0.25, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  }),
+  exit: (direction: number) => ({ opacity: 0, x: direction > 0 ? -36 : 36, filter: 'blur(4px)', transition: { duration: 0.24 } }),
 };
 
-/* ─── Amber Spinner ─── */
-function AmberSpinner() {
+const staggerParent = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.09, delayChildren: 0.1 } },
+};
+
+const staggerChild = {
+  hidden: { opacity: 0, y: 18 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] } },
+};
+
+/* ─── Violet Spinner ─── */
+function VioletSpinner() {
   return (
     <span className="relative flex items-center justify-center w-5 h-5">
-      <span className="absolute inset-0 rounded-full border-2 border-amber-200 dark:border-amber-800" />
-      <span className="absolute inset-0 rounded-full border-2 border-transparent border-t-amber-500 animate-spin" />
+      <span className="absolute inset-0 rounded-full border-2 border-violet-200/60" />
+      <span className="absolute inset-0 rounded-full border-2 border-transparent border-t-white animate-spin" />
     </span>
+  );
+}
+
+/* ─── Illustration QR maison (rappel du landing premium) ─── */
+function QrHouseArt() {
+  return (
+    <div className="relative w-full max-w-[300px] aspect-[220/190]" aria-hidden="true">
+      {/* Halos décoratifs */}
+      <div className="absolute -top-10 -left-10 w-44 h-44 rounded-full bg-[#22E3C0]/15 blur-3xl" />
+      <div className="absolute -bottom-8 -right-8 w-52 h-52 rounded-full bg-white/10 blur-3xl" />
+      <svg width="100%" viewBox="0 0 220 190" fill="none" className="relative drop-shadow-2xl">
+        <rect x="6" y="6" width="208" height="178" rx="28" fill="rgba(255,255,255,.09)" stroke="rgba(255,255,255,.28)" strokeWidth="2" />
+        <path d="M60 84h34v34H60zM126 84h34v34h-34zM60 126h34v34H60zM128 128h14v14h-14zM148 128h8v14h-8zM128 148h30v6h-30z" fill="rgba(255,255,255,.92)" />
+        <path d="M98 60l52 40M98 60v14M150 100v-14" stroke="rgba(255,255,255,.6)" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="98" cy="60" r="10" fill="#22E3C0" />
+        <circle cx="150" cy="100" r="7" fill="#F59E0B" />
+      </svg>
+    </div>
+  );
+}
+
+/* ─── Panneau gauche : informations produit (client) ─── */
+function ClientInfoPanel() {
+  const features = [
+    { icon: QrCode, title: 'QR codes élégants', text: 'Chaque pièce devient connectée — un simple scan depuis votre téléphone.' },
+    { icon: Zap, title: '0 € de hardware', text: 'Pas de travaux, pas d\u2019installation. Vos smartphones suffisent.' },
+    { icon: ShieldCheck, title: 'Données chiffrées', text: 'Vos informations de foyer restent privées et sécurisées.' },
+    { icon: Headphones, title: 'Support 24/7', text: 'Une équipe à votre écoute — Made in Senegal, pensé pour chez vous.' },
+  ];
+  return (
+    <>
+      <motion.div variants={staggerParent} initial="hidden" animate="visible" className="relative z-10 flex items-center gap-3">
+        <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white/12 border border-white/20 backdrop-blur-sm">
+          <Sparkles className="w-5.5 h-5.5 text-white" strokeWidth={1.6} />
+        </span>
+        <span className="text-2xl font-bold tracking-tight">
+          Maellis<span className="text-[#22E3C0]">.</span>
+        </span>
+      </motion.div>
+
+      <motion.div variants={staggerParent} initial="hidden" animate="visible" className="relative z-10 mt-auto">
+        <motion.h2 variants={staggerChild} className="text-3xl xl:text-4xl font-bold leading-tight tracking-tight">
+          Votre maison devient intelligente.
+          <br />
+          <span className="text-[#22E3C0]">D&apos;un simple scan.</span>
+        </motion.h2>
+
+        <motion.p variants={staggerChild} className="mt-4 text-sm leading-relaxed text-white/75 max-w-md">
+          L&apos;Habitation Intelligente — QR codes, SmartShop, détection famille et journaux du ménage,
+          réunis dans un tableau de bord d&apos;exception.
+        </motion.p>
+
+        <motion.ul variants={staggerParent} initial="hidden" animate="visible" className="mt-8 space-y-5">
+          {features.map((f) => (
+            <motion.li key={f.title} variants={staggerChild} className="flex items-start gap-3.5">
+              <span className="mt-0.5 inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white/10 border border-white/15 flex-none">
+                <f.icon className="w-4 h-4 text-[#22E3C0]" strokeWidth={1.8} />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-white">{f.title}</span>
+                <span className="block text-[13px] leading-relaxed text-white/65 max-w-sm">{f.text}</span>
+              </span>
+            </motion.li>
+          ))}
+        </motion.ul>
+      </motion.div>
+
+      <motion.div variants={staggerChild} initial="hidden" animate="visible" className="relative z-10 space-y-4">
+        <figure className="border-l-2 border-[#22E3C0]/60 pl-4">
+          <blockquote className="text-[15px] font-medium leading-relaxed text-white/90">
+            « Maellis a transformé notre quotidien. C&apos;est simple, élégant et efficace. »
+          </blockquote>
+          <figcaption className="mt-2 text-xs text-white/60">— Aminata Diop, Dakar</figcaption>
+        </figure>
+        <div className="flex items-center gap-2 text-xs text-white/70">
+          <span className="flex items-center gap-0.5">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Star key={i} className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+            ))}
+          </span>
+          <span>500+ familles nous font confiance</span>
+        </div>
+        <p className="text-[11px] text-white/45 tracking-wide">© 2025 Maellis — Tous droits réservés</p>
+      </motion.div>
+    </>
+  );
+}
+
+/* ─── Panneau gauche : informations administration (superadmin) ─── */
+function AdminInfoPanel() {
+  const points = [
+    { icon: ShieldCheck, title: 'Accès strictement réservé', text: 'Comptes super-administrateurs uniquement — chaque connexion est journalisée.' },
+    { icon: QrCode, title: 'Supervision des foyers', text: 'Utilisateurs, zones QR, journaux d\u2019audit et santé de la plateforme.' },
+    { icon: Zap, title: 'Intervention rapide', text: 'Diagnostic, support et maintenance sans quitter la console.' },
+  ];
+  return (
+    <>
+      <motion.div variants={staggerParent} initial="hidden" animate="visible" className="relative z-10 flex items-center gap-3">
+        <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white/12 border border-white/20 backdrop-blur-sm">
+          <ShieldAlert className="w-5.5 h-5.5 text-[#F59E0B]" strokeWidth={1.6} />
+        </span>
+        <span className="text-2xl font-bold tracking-tight">
+          Maellis<span className="text-[#F59E0B]">.</span>
+          <span className="ml-3 align-middle inline-flex items-center rounded-full border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F59E0B]">
+            Administration
+          </span>
+        </span>
+      </motion.div>
+
+      <motion.div variants={staggerParent} initial="hidden" animate="visible" className="relative z-10 mt-auto">
+        <motion.h2 variants={staggerChild} className="text-3xl xl:text-4xl font-bold leading-tight tracking-tight">
+          Espace Super
+          <span className="text-[#F59E0B]">-Administration</span>
+        </motion.h2>
+        <motion.p variants={staggerChild} className="mt-4 text-sm leading-relaxed text-white/75 max-w-md">
+          Console réservée à l&apos;équipe Maellis. Authentification renforcée, accès contrôlé par rôle.
+        </motion.p>
+        <motion.ul variants={staggerParent} initial="hidden" animate="visible" className="mt-8 space-y-5">
+          {points.map((f) => (
+            <motion.li key={f.title} variants={staggerChild} className="flex items-start gap-3.5">
+              <span className="mt-0.5 inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white/10 border border-white/15 flex-none">
+                <f.icon className="w-4 h-4 text-[#F59E0B]" strokeWidth={1.8} />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-white">{f.title}</span>
+                <span className="block text-[13px] leading-relaxed text-white/65 max-w-sm">{f.text}</span>
+              </span>
+            </motion.li>
+          ))}
+        </motion.ul>
+      </motion.div>
+
+      <motion.div variants={staggerChild} initial="hidden" animate="visible" className="relative z-10">
+        <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-xs text-white/70">
+          <ShieldAlert className="w-4 h-4 text-[#F59E0B] flex-none" />
+          Toute tentative d&apos;accès non autorisée est enregistrée (IP, horodatage).
+        </div>
+        <p className="mt-4 text-[11px] text-white/45 tracking-wide">© 2025 Maellis — Console interne</p>
+      </motion.div>
+    </>
   );
 }
 
@@ -76,12 +208,23 @@ function safeNextUrl(sessionId: string): string {
   if (typeof window === 'undefined') return `/dashboard?s=${sessionId}`;
   const next = new URLSearchParams(window.location.search).get('next');
   if (!next || !next.startsWith('/') || next.startsWith('//')) return `/dashboard?s=${sessionId}`;
-  // /dashboard consomme ?s= ; les autres pages (ex. /shop) s'en servent via le cookie
   return next.startsWith('/dashboard') ? `${next}${next.includes('?') ? '&' : '?'}s=${sessionId}` : next;
 }
 
 /* ─── Main Auth Page ─── */
-export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: () => void; prefillType?: 'home' | null; onRegisterSuccess?: (householdType: string) => void } = {}) {
+export function AuthPage({
+  onBack,
+  prefillType,
+  onRegisterSuccess,
+  variant = 'client',
+}: {
+  onBack?: () => void;
+  prefillType?: 'home' | null;
+  onRegisterSuccess?: (householdType: string) => void;
+  variant?: AuthVariant;
+} = {}) {
+  const isAdmin = variant === 'admin';
+
   const [activeTab, setActiveTab] = useState<'login' | 'register' | null>(prefillType ? 'register' : null);
   const [direction, setDirection] = useState(0);
 
@@ -108,58 +251,46 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
     setActiveTab(value as 'login' | 'register');
   };
 
-  // Auto-switch to register tab if prefillType is set
   useEffect(() => {
     if (prefillType && activeTab === null) {
       setActiveTab('register');
     }
   }, [prefillType, activeTab]);
 
-  // Default to login if no tab is set yet
   const effectiveTab = activeTab || 'login';
 
   /* ─── Validation helpers ─── */
-  const validateEmail = (email: string) =>
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const validateEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   const validateLogin = () => {
-    if (!loginEmail.trim()) {
-      toast.error('Veuillez saisir votre adresse e-mail');
-      return false;
-    }
-    if (!validateEmail(loginEmail)) {
-      toast.error('Adresse e-mail invalide');
-      return false;
-    }
-    if (!loginPassword) {
-      toast.error('Veuillez saisir votre mot de passe');
-      return false;
-    }
+    if (!loginEmail.trim()) { toast.error('Veuillez saisir votre adresse e-mail'); return false; }
+    if (!validateEmail(loginEmail)) { toast.error('Adresse e-mail invalide'); return false; }
+    if (!loginPassword) { toast.error('Veuillez saisir votre mot de passe'); return false; }
     return true;
   };
 
   const validateRegister = () => {
-    if (!regName.trim() || regName.trim().length < 2) {
-      toast.error('Le nom doit contenir au moins 2 caractères');
-      return false;
-    }
-    if (!regEmail.trim()) {
-      toast.error('Veuillez saisir votre adresse e-mail');
-      return false;
-    }
-    if (!validateEmail(regEmail)) {
-      toast.error('Adresse e-mail invalide');
-      return false;
-    }
-    if (!regPassword || regPassword.length < 8) {
-      toast.error('Le mot de passe doit contenir au moins 8 caractères');
-      return false;
-    }
-    if (regPassword !== regConfirmPassword) {
-      toast.error('Les mots de passe ne correspondent pas');
-      return false;
-    }
+    if (!regName.trim() || regName.trim().length < 2) { toast.error('Le nom doit contenir au moins 2 caractères'); return false; }
+    if (!regEmail.trim()) { toast.error('Veuillez saisir votre adresse e-mail'); return false; }
+    if (!validateEmail(regEmail)) { toast.error('Adresse e-mail invalide'); return false; }
+    if (!regPassword || regPassword.length < 8) { toast.error('Le mot de passe doit contenir au moins 8 caractères'); return false; }
+    if (regPassword !== regConfirmPassword) { toast.error('Les mots de passe ne correspondent pas'); return false; }
     return true;
+  };
+
+  /* ─── Session persistence: 3-layer fallback (cookie serveur + cookie JS + localStorage) ─── */
+  const persistSession = (sessionId: string) => {
+    document.cookie = `mc-session=${sessionId}; path=/; SameSite=Lax; max-age=${30 * 24 * 60 * 60}`;
+    try { localStorage.setItem('mc-session', sessionId); } catch {}
+  };
+
+  /* Invalide proprement la session si le rôle ne correspond pas (page admin) */
+  const discardSession = async () => {
+    document.cookie = 'mc-session=; path=/; SameSite=Lax; max-age=0';
+    try { localStorage.removeItem('mc-session'); } catch {}
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+    } catch {}
   };
 
   /* ─── API Handlers ─── */
@@ -182,19 +313,18 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
         return;
       }
 
-      // ── Session persistence: 3-layer fallback ──
-      // Layer 1: Server Set-Cookie (handled by browser automatically)
-      // Layer 2: document.cookie (fallback for restricted cookie contexts)
-      // Layer 3: localStorage + URL param (ultimate fallback for iframes/proxies)
-      if (data.sessionId) {
-        // Layer 2: client-side cookie
-        document.cookie = `mc-session=${data.sessionId}; path=/; SameSite=Lax; max-age=${30*24*60*60}`;
-        // Layer 3: store in localStorage
-        try { localStorage.setItem('mc-session', data.sessionId); } catch {}
+      // ── Page superadmin : refuse tout compte qui n'a pas le rôle superadmin ──
+      if (isAdmin && data.user?.role !== 'superadmin') {
+        await discardSession();
+        toast.error("Ce compte n'est pas un compte super-administrateur.", {
+          description: 'Utilisez la connexion client classique.',
+        });
+        return;
       }
 
-      toast.success('Bienvenue !');
-      // Redirect with session in URL as fallback — middleware will set the cookie
+      if (data.sessionId) persistSession(data.sessionId);
+
+      toast.success(isAdmin ? 'Console administrateur — bienvenue !' : 'Bienvenue !');
       setTimeout(() => {
         window.location.href = safeNextUrl(data.sessionId);
       }, 300);
@@ -232,13 +362,10 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
         return;
       }
 
-      // ── Session persistence: 3-layer fallback (same as login) ──
-      if (data.sessionId) {
-        document.cookie = `mc-session=${data.sessionId}; path=/; SameSite=Lax; max-age=${30*24*60*60}`;
-        try { localStorage.setItem('mc-session', data.sessionId); } catch {}
-      }
+      if (data.sessionId) persistSession(data.sessionId);
 
       toast.success('Compte créé avec succès !');
+      onRegisterSuccess?.('home');
       setTimeout(() => {
         window.location.href = safeNextUrl(data.sessionId);
       }, 300);
@@ -251,341 +378,383 @@ export function AuthPage({ onBack, prefillType, onRegisterSuccess }: { onBack?: 
     }
   };
 
+  const inputCls =
+    'h-11 rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:border-violet-600 focus:ring-violet-600/20 transition-all duration-300';
+  const focusIcon = 'group-focus-within:text-violet-600';
+
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center p-4 bg-muted/50 overflow-hidden">
-      {/* ─── Decorative Background ─── */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-        {/* Warm amber gradient wash */}
-        <div className="absolute inset-0 bg-gradient-to-br from-amber-50/80 via-background to-orange-50/50 dark:from-amber-950/20 dark:via-background dark:to-orange-950/10" />
+    <div className="min-h-screen flex flex-col lg:flex-row bg-background">
+      {/* ═══════════ GAUCHE · Panneau d'informations (desktop) ═══════════ */}
+      <aside
+        className={`relative hidden lg:flex lg:w-[46%] xl:w-[44%] flex-col gap-10 overflow-hidden p-10 xl:p-14 text-white ${
+          isAdmin
+            ? 'bg-gradient-to-br from-[#1E0B3C] via-[#2E1065] to-[#4C1D95]'
+            : 'bg-gradient-to-br from-[#2E1065] via-[#4C1D95] to-[#6B46C1]'
+        }`}
+      >
+        {/* Orbes décoratifs */}
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          <div className="absolute -top-32 -right-32 w-[420px] h-[420px] rounded-full bg-[#22E3C0]/10 blur-[110px]" />
+          <div className="absolute -bottom-40 -left-24 w-[480px] h-[480px] rounded-full bg-[#F59E0B]/10 blur-[130px]" />
+          <div className="absolute top-1/2 left-1/3 w-[300px] h-[300px] rounded-full bg-white/5 blur-[100px]" />
+        </div>
 
-        {/* Top-right soft orb */}
-        <div className="absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full bg-amber-200/20 dark:bg-amber-500/5 blur-[120px]" />
+        {isAdmin ? <AdminInfoPanel /> : <ClientInfoPanel />}
 
-        {/* Bottom-left soft orb */}
-        <div className="absolute -bottom-40 -left-40 w-[600px] h-[600px] rounded-full bg-orange-200/15 dark:bg-orange-500/5 blur-[140px]" />
+        {/* Filigrane QR posé en bas à droite du panneau (jamais sous le texte) */}
+        <div className="pointer-events-none absolute -bottom-6 -right-6 hidden xl:block opacity-25 w-[240px]">
+          <QrHouseArt />
+        </div>
+      </aside>
 
-        {/* Center-right subtle glow */}
-        <div className="absolute top-1/3 right-1/4 w-[300px] h-[300px] rounded-full bg-amber-100/20 dark:bg-amber-600/5 blur-[100px]" />
+      {/* ═══════════ BANDEAU MARQUE (mobile) ═══════════ */}
+      <div
+        className={`lg:hidden relative overflow-hidden px-6 pt-8 pb-10 text-white ${
+          isAdmin
+            ? 'bg-gradient-to-br from-[#1E0B3C] via-[#2E1065] to-[#4C1D95]'
+            : 'bg-gradient-to-br from-[#2E1065] via-[#4C1D95] to-[#6B46C1]'
+        }`}
+      >
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          <div className="absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[#22E3C0]/10 blur-3xl" />
+        </div>
+        <div className="relative z-10 flex items-center gap-3">
+          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/12 border border-white/20">
+            {isAdmin ? (
+              <ShieldAlert className="w-5 h-5 text-[#F59E0B]" strokeWidth={1.6} />
+            ) : (
+              <Sparkles className="w-5 h-5 text-white" strokeWidth={1.6} />
+            )}
+          </span>
+          <span className="text-xl font-bold tracking-tight">
+            Maellis<span className={isAdmin ? 'text-[#F59E0B]' : 'text-[#22E3C0]'}>.</span>
+          </span>
+          {isAdmin && (
+            <span className="ml-auto inline-flex items-center rounded-full border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#F59E0B]">
+              Administration
+            </span>
+          )}
+        </div>
+        <h2 className="relative z-10 mt-6 text-2xl font-bold leading-snug">
+          {isAdmin ? (
+            <>Espace Super<span className="text-[#F59E0B]">-Administration</span></>
+          ) : (
+            <>Votre maison devient intelligente.<br /><span className="text-[#22E3C0]">D&apos;un simple scan.</span></>
+          )}
+        </h2>
+        {!isAdmin && (
+          <p className="relative z-10 mt-2 text-[13px] text-white/70">L&apos;Habitation Intelligente — simple, élégante, sécurisée.</p>
+        )}
       </div>
 
-      {/* ─── Back to Home Link ─── */}
-      {onBack && (
-        <Link
-          href="/"
-          onClick={(e) => { e.preventDefault(); onBack(); }}
-          className="absolute top-6 left-6 z-20 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors duration-200"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Retour
-        </Link>
-      )}
-
-      {/* ─── Content Container ─── */}
-      <motion.div
-        variants={cardVariants}
-        initial="hidden"
-        animate="visible"
-        className="relative z-10 w-full max-w-[420px] flex flex-col items-center"
-      >
-        {/* ─── Brand Header ─── */}
-        <motion.div
-          variants={brandVariants}
-          initial="hidden"
-          animate="visible"
-          className="text-center mb-8"
-        >
-          {/* Sparkles Logo */}
-          <motion.div
-            variants={logoVariants}
-            initial="hidden"
-            animate="visible"
-            className="inline-flex items-center justify-center w-[4.5rem] h-[4.5rem] rounded-2xl mb-5 bg-amber-100 dark:bg-amber-900/30 border border-amber-200/60 dark:border-amber-700/40 shadow-lg shadow-amber-500/10"
+      {/* ═══════════ DROITE · Formulaire de connexion ═══════════ */}
+      <main className="relative flex-1 flex items-center justify-center p-6 pt-20 sm:p-10 sm:pt-24 lg:p-14">
+        {/* Retour */}
+        {onBack && (
+          <Link
+            href={isAdmin ? '/connexion' : '/'}
+            onClick={(e) => { e.preventDefault(); onBack(); }}
+            className="absolute top-6 left-6 z-20 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors duration-200"
           >
-            <Sparkles className="w-8 h-8 text-amber-500 dark:text-amber-400" strokeWidth={1.5} />
-          </motion.div>
+            <ArrowLeft className="w-4 h-4" />
+            {isAdmin ? 'Espace client' : 'Retour'}
+          </Link>
+        )}
 
-          {/* Brand Name */}
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
-            Maellis
-          </h1>
+        <motion.div variants={cardVariants} initial="hidden" animate="visible" className="w-full max-w-[460px]">
+          {/* Titre de la zone formulaire */}
+          <div className="mb-8">
+            {isAdmin && (
+              <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3.5 py-1.5 text-xs font-semibold text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300">
+                <ShieldAlert className="w-3.5 h-3.5" />
+                Accès restreint — superadministrateurs
+              </span>
+            )}
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">
+              {isAdmin ? 'Console administrateur' : effectiveTab === 'register' ? 'Créer votre compte' : 'Bon retour parmi nous'}
+            </h1>
+            <p className="text-sm text-muted-foreground mt-2.5 leading-relaxed">
+              {isAdmin
+                ? 'Connectez-vous avec vos identifiants internes Maellis.'
+                : effectiveTab === 'register'
+                  ? 'Quelques secondes suffisent pour connecter votre foyer.'
+                  : 'Connectez-vous pour accéder à votre maison intelligente.'}
+            </p>
+          </div>
 
-          {/* Subtitle */}
-          <p className="text-sm text-muted-foreground mt-2 tracking-wide">
-            L&apos;Habitation Intelligente
+          <Card className="w-full bg-background/80 backdrop-blur-md border border-border rounded-2xl overflow-hidden shadow-xl shadow-black/5 dark:shadow-black/20">
+            <CardContent className="p-6 pt-5 space-y-5">
+              {/* ── Onglets (uniquement côté client) ── */}
+              {!isAdmin && (
+                <Tabs value={effectiveTab} onValueChange={handleTabChange} className="w-full">
+                  <TabsList className="relative w-full grid grid-cols-2 h-11 rounded-xl p-1 bg-muted">
+                    <TabsTrigger
+                      value="login"
+                      className="relative z-10 text-sm font-medium transition-colors duration-200 data-[state=active]:text-foreground data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=inactive]:text-muted-foreground rounded-lg cursor-pointer"
+                    >
+                      Connexion
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="register"
+                      className="relative z-10 text-sm font-medium transition-colors duration-200 data-[state=active]:text-foreground data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=inactive]:text-muted-foreground rounded-lg cursor-pointer"
+                    >
+                      Inscription
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              )}
+
+              {/* ── Avertissement (page admin : connexion seule) ── */}
+              {isAdmin && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/70 bg-amber-50 px-4 py-3 text-[13px] text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                  <ShieldAlert className="w-4 h-4 mt-0.5 flex-none" />
+                  <span>
+                    Aucune inscription ici. Les comptes super-administrateurs sont créés en interne.
+                  </span>
+                </div>
+              )}
+
+              {/* ── Formulaires animés ── */}
+              <AnimatePresence mode="wait" custom={direction}>
+                {effectiveTab === 'login' ? (
+                  <motion.form
+                    key="login-form"
+                    custom={direction}
+                    variants={formVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    onSubmit={handleLogin}
+                    className="space-y-4"
+                  >
+                    {/* Email */}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="login-email" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Adresse e-mail
+                      </Label>
+                      <div className="relative group">
+                        <Mail className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors ${focusIcon}`} />
+                        <Input
+                          id="login-email"
+                          type="email"
+                          placeholder={isAdmin ? 'admin@maison-consciente.com' : 'vous@exemple.com'}
+                          value={loginEmail}
+                          onChange={(e) => setLoginEmail(e.target.value)}
+                          disabled={isLoading}
+                          autoComplete="email"
+                          className={`pl-10 ${inputCls}`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Password */}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="login-password" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Mot de passe
+                      </Label>
+                      <div className="relative group">
+                        <Lock className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors ${focusIcon}`} />
+                        <Input
+                          id="login-password"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="••••••••"
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          disabled={isLoading}
+                          autoComplete={isAdmin ? 'off' : 'current-password'}
+                          className={`pl-10 pr-10 ${inputCls}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-violet-600 transition-colors duration-200"
+                          aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Submit */}
+                    <motion.div whileTap={{ scale: 0.98 }} className="pt-1">
+                      <Button
+                        type="submit"
+                        disabled={isLoading}
+                        className={`w-full h-11 rounded-xl font-semibold text-sm tracking-wide border-0 text-white ${
+                          isAdmin
+                            ? 'bg-gradient-to-r from-[#2E1065] to-[#6B46C1] shadow-md shadow-violet-900/25 hover:shadow-lg hover:shadow-violet-900/30 hover:opacity-95'
+                            : 'bg-[#6B46C1] hover:bg-[#5B3AA6] shadow-md shadow-violet-600/20 hover:shadow-lg hover:shadow-violet-600/30'
+                        } disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300`}
+                      >
+                        {isLoading ? (
+                          <span className="flex items-center justify-center gap-2.5">
+                            <VioletSpinner />
+                            Connexion…
+                          </span>
+                        ) : isAdmin ? (
+                          'Accéder à la console'
+                        ) : (
+                          'Se connecter'
+                        )}
+                      </Button>
+                    </motion.div>
+                  </motion.form>
+                ) : (
+                  <motion.form
+                    key="register-form"
+                    custom={direction}
+                    variants={formVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    onSubmit={handleRegister}
+                    className="space-y-4"
+                  >
+                    {/* Name */}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-name" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Nom complet
+                      </Label>
+                      <div className="relative group">
+                        <User className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors ${focusIcon}`} />
+                        <Input
+                          id="reg-name"
+                          type="text"
+                          placeholder="Jean Dupont"
+                          value={regName}
+                          onChange={(e) => setRegName(e.target.value)}
+                          disabled={isLoading}
+                          autoComplete="name"
+                          className={`pl-10 ${inputCls}`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Email */}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-email" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Adresse e-mail
+                      </Label>
+                      <div className="relative group">
+                        <Mail className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors ${focusIcon}`} />
+                        <Input
+                          id="reg-email"
+                          type="email"
+                          placeholder="vous@exemple.com"
+                          value={regEmail}
+                          onChange={(e) => setRegEmail(e.target.value)}
+                          disabled={isLoading}
+                          autoComplete="email"
+                          className={`pl-10 ${inputCls}`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Password */}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-password" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Mot de passe
+                      </Label>
+                      <div className="relative group">
+                        <Lock className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors ${focusIcon}`} />
+                        <Input
+                          id="reg-password"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="Min. 8 caractères"
+                          value={regPassword}
+                          onChange={(e) => setRegPassword(e.target.value)}
+                          disabled={isLoading}
+                          autoComplete="new-password"
+                          className={`pl-10 pr-10 ${inputCls}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-violet-600 transition-colors duration-200"
+                          aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Confirm Password */}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-confirm" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Confirmer le mot de passe
+                      </Label>
+                      <div className="relative group">
+                        <Lock className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors ${focusIcon}`} />
+                        <Input
+                          id="reg-confirm"
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          placeholder="••••••••"
+                          value={regConfirmPassword}
+                          onChange={(e) => setRegConfirmPassword(e.target.value)}
+                          disabled={isLoading}
+                          autoComplete="new-password"
+                          className={`pl-10 pr-10 ${inputCls}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-violet-600 transition-colors duration-200"
+                          aria-label={showConfirmPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                        >
+                          {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Submit */}
+                    <motion.div whileTap={{ scale: 0.98 }} className="pt-1">
+                      <Button
+                        type="submit"
+                        disabled={isLoading}
+                        className="w-full h-11 rounded-xl bg-[#6B46C1] hover:bg-[#5B3AA6] text-white font-semibold text-sm tracking-wide border-0 shadow-md shadow-violet-600/20 hover:shadow-lg hover:shadow-violet-600/30 disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300"
+                      >
+                        {isLoading ? (
+                          <span className="flex items-center justify-center gap-2.5">
+                            <VioletSpinner />
+                            Inscription…
+                          </span>
+                        ) : (
+                          'Créer un compte'
+                        )}
+                      </Button>
+                    </motion.div>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+            </CardContent>
+          </Card>
+
+          {/* ─── Séparation des espaces : client ↔ superadmin ─── */}
+          <div className="mt-7 flex items-center justify-center">
+            <Link
+              href={isAdmin ? '/connexion' : '/connexion/admin'}
+              className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-violet-600 transition-colors duration-200"
+            >
+              {isAdmin ? (
+                <>
+                  <User className="w-3.5 h-3.5" />
+                  Vous êtes un foyer ? Connexion client
+                </>
+              ) : (
+                <>
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  Vous êtes administrateur ? Espace super-admin
+                </>
+              )}
+            </Link>
+          </div>
+
+          {/* ─── Pied de page ─── */}
+          <p className="mt-8 text-center text-xs text-muted-foreground tracking-wide">
+            © 2025 Maellis — Tous droits réservés
           </p>
         </motion.div>
-
-        {/* ─── Auth Card ─── */}
-        <Card className="w-full bg-background/80 backdrop-blur-md border border-border rounded-2xl overflow-hidden shadow-xl shadow-black/5 dark:shadow-black/20">
-          <CardContent className="p-6 pt-5 space-y-5">
-            {/* Tabs */}
-            <Tabs
-              value={effectiveTab}
-              onValueChange={handleTabChange}
-              className="w-full"
-            >
-              <TabsList className="relative w-full grid grid-cols-2 h-11 rounded-xl p-1 bg-muted">
-                <TabsTrigger
-                  value="login"
-                  className="relative z-10 text-sm font-medium transition-colors duration-200 data-[state=active]:text-foreground data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=inactive]:text-muted-foreground rounded-lg cursor-pointer"
-                >
-                  Connexion
-                </TabsTrigger>
-                <TabsTrigger
-                  value="register"
-                  className="relative z-10 text-sm font-medium transition-colors duration-200 data-[state=active]:text-foreground data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=inactive]:text-muted-foreground rounded-lg cursor-pointer"
-                >
-                  Inscription
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            {/* Animated Form Content */}
-            <AnimatePresence mode="wait" custom={direction}>
-              {effectiveTab === 'login' ? (
-                <motion.form
-                  key="login-form"
-                  custom={direction}
-                  variants={formVariants}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                  onSubmit={handleLogin}
-                  className="space-y-4"
-                >
-                  {/* Email */}
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="login-email"
-                      className="text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                    >
-                      Adresse e-mail
-                    </Label>
-                    <div className="relative group">
-                      <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors group-focus-within:text-amber-500" />
-                      <Input
-                        id="login-email"
-                        type="email"
-                        placeholder="vous@exemple.com"
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        disabled={isLoading}
-                        className="h-11 pl-10 rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:border-amber-500 focus:ring-amber-500/20 transition-all duration-300"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Password */}
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="login-password"
-                      className="text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                    >
-                      Mot de passe
-                    </Label>
-                    <div className="relative group">
-                      <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors group-focus-within:text-amber-500" />
-                      <Input
-                        id="login-password"
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
-                        value={loginPassword}
-                        onChange={(e) => setLoginPassword(e.target.value)}
-                        disabled={isLoading}
-                        className="h-11 pl-10 pr-10 rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:border-amber-500 focus:ring-amber-500/20 transition-all duration-300"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-amber-500 transition-colors duration-200"
-                        aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                      >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Submit */}
-                  <motion.div whileTap={{ scale: 0.98 }}>
-                    <Button
-                      type="submit"
-                      disabled={isLoading}
-                      className="w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm tracking-wide border-0 mt-2 shadow-sm shadow-amber-500/20 hover:shadow-md hover:shadow-amber-500/25 disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300"
-                    >
-                      {isLoading ? (
-                        <span className="flex items-center justify-center gap-2.5">
-                          <AmberSpinner />
-                          Connexion…
-                        </span>
-                      ) : (
-                        'Se connecter'
-                      )}
-                    </Button>
-                  </motion.div>
-                </motion.form>
-              ) : (
-                <motion.form
-                  key="register-form"
-                  custom={direction}
-                  variants={formVariants}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                  onSubmit={handleRegister}
-                  className="space-y-4"
-                >
-                  {/* Name */}
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="reg-name"
-                      className="text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                    >
-                      Nom complet
-                    </Label>
-                    <div className="relative group">
-                      <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors group-focus-within:text-amber-500" />
-                      <Input
-                        id="reg-name"
-                        type="text"
-                        placeholder="Jean Dupont"
-                        value={regName}
-                        onChange={(e) => setRegName(e.target.value)}
-                        disabled={isLoading}
-                        className="h-11 pl-10 rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:border-amber-500 focus:ring-amber-500/20 transition-all duration-300"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Email */}
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="reg-email"
-                      className="text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                    >
-                      Adresse e-mail
-                    </Label>
-                    <div className="relative group">
-                      <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors group-focus-within:text-amber-500" />
-                      <Input
-                        id="reg-email"
-                        type="email"
-                        placeholder="vous@exemple.com"
-                        value={regEmail}
-                        onChange={(e) => setRegEmail(e.target.value)}
-                        disabled={isLoading}
-                        className="h-11 pl-10 rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:border-amber-500 focus:ring-amber-500/20 transition-all duration-300"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Password */}
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="reg-password"
-                      className="text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                    >
-                      Mot de passe
-                    </Label>
-                    <div className="relative group">
-                      <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors group-focus-within:text-amber-500" />
-                      <Input
-                        id="reg-password"
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="Min. 8 caractères"
-                        value={regPassword}
-                        onChange={(e) => setRegPassword(e.target.value)}
-                        disabled={isLoading}
-                        className="h-11 pl-10 pr-10 rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:border-amber-500 focus:ring-amber-500/20 transition-all duration-300"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-amber-500 transition-colors duration-200"
-                        aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                      >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Confirm Password */}
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="reg-confirm"
-                      className="text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                    >
-                      Confirmer le mot de passe
-                    </Label>
-                    <div className="relative group">
-                      <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground transition-colors group-focus-within:text-amber-500" />
-                      <Input
-                        id="reg-confirm"
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
-                        value={regConfirmPassword}
-                        onChange={(e) => setRegConfirmPassword(e.target.value)}
-                        disabled={isLoading}
-                        className="h-11 pl-10 pr-10 rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:border-amber-500 focus:ring-amber-500/20 transition-all duration-300"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-amber-500 transition-colors duration-200"
-                        aria-label={showConfirmPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                      >
-                        {showConfirmPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Submit */}
-                  <motion.div whileTap={{ scale: 0.98 }}>
-                    <Button
-                      type="submit"
-                      disabled={isLoading}
-                      className="w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm tracking-wide border-0 mt-2 shadow-sm shadow-amber-500/20 hover:shadow-md hover:shadow-amber-500/25 disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300"
-                    >
-                      {isLoading ? (
-                        <span className="flex items-center justify-center gap-2.5">
-                          <AmberSpinner />
-                          Inscription…
-                        </span>
-                      ) : (
-                        'Créer un compte'
-                      )}
-                    </Button>
-                  </motion.div>
-                </motion.form>
-              )}
-            </AnimatePresence>
-          </CardContent>
-        </Card>
-
-        {/* ─── Divider ─── */}
-        <div className="w-64 my-6 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
-
-        {/* ─── Footer ─── */}
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5, duration: 0.5 }}
-          className="text-center text-xs text-muted-foreground tracking-wide"
-        >
-          © 2025 Maellis — Tous droits réservés
-        </motion.p>
-      </motion.div>
+      </main>
     </div>
   );
 }
