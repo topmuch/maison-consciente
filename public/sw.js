@@ -11,10 +11,10 @@
    • Images : CACHE-FIRST (30 jours).
    • Activate : purge des caches des versions précédentes.
 
-   • Version: maellis-v5 (purge totale des caches v4 au redéploiement)
+   • Version: maellis-v6 (purge totale des caches v5 au redéploiement)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v5";
+const CACHE_VERSION = "maellis-v6";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 

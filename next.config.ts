@@ -76,13 +76,21 @@ const nextConfig: NextConfig = {
   },
 
   /* ── Landing premium (statique) : URLs propres ───────────── */
-  // Fichiers servis depuis public/landing/ — /landing et /landing/login
-  // pointent vers les HTML (les .html directs restent fonctionnels).
+  // Fichiers servis depuis public/landing/ — la RACINE / sert le
+  // landing violet : beforeFiles passe AVANT les routes filesystem
+  // (un rewrite afterFiles ne gagnerait jamais contre page.tsx).
+  // /landing et /landing/login pointent vers les HTML (les .html
+  // directs restent fonctionnels).
   async rewrites() {
-    return [
-      { source: "/landing", destination: "/landing/index.html" },
-      { source: "/landing/login", destination: "/landing/login.html" },
-    ];
+    return {
+      beforeFiles: [
+        { source: "/", destination: "/landing/index.html" },
+        { source: "/landing", destination: "/landing/index.html" },
+        { source: "/landing/login", destination: "/landing/login.html" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
 
   /* ── Image remote patterns ───────────────────────────────── */
