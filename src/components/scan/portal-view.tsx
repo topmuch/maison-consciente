@@ -1319,8 +1319,11 @@ export function ScanPortalView({
                       // Onglet PANIQUE : toujours rouge (demande du foyer),
                       // même inactif — il doit se repérer d'un coup d'œil.
                       const tabColor = t === 'panique' ? '#ef4444' : accent;
-                      const idleIconColor = t === 'panique' ? '#ef4444' : 'rgba(255,255,255,0.55)';
-                      const idleLabelColor = t === 'panique' ? 'rgba(239,68,68,0.85)' : 'rgba(255,255,255,0.45)';
+                      // Onglets inactifs en BLANC (demande du foyer — lisibilité
+                      // maximale sur tous les QR codes) ; l'onglet actif garde
+                      // la couleur d'accent + halo, PANIQUE reste rouge.
+                      const idleIconColor = t === 'panique' ? '#ef4444' : '#ffffff';
+                      const idleLabelColor = t === 'panique' ? 'rgba(239,68,68,0.85)' : '#ffffff';
                       return (
                         <button
                           key={t}
@@ -1380,10 +1383,6 @@ export function ScanPortalView({
                               >
                                 Bonjour, bienvenue chez {d.zone.householdName} 👋
                               </p>
-                              <p className="mt-2 text-sm leading-relaxed text-white/70">
-                                Nous sommes peut-être absents — laissez-nous un message vocal
-                                🎙️ ou connectez-vous à notre WiFi 📶
-                              </p>
                               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                                 <button
                                   onClick={() => setTab('messagerie')}
@@ -1418,21 +1417,33 @@ export function ScanPortalView({
                               className="mb-4 overflow-hidden rounded-3xl border border-white/10 shadow-2xl backdrop-blur-xl"
                               style={{ background: 'rgba(14,11,24,0.72)' }}
                             >
-                              <div className="relative aspect-[2.6/1] w-full min-[1400px]:aspect-[3.4/1]">
+                              {/* Bandeau PLUS HAUT + affiche complète : l'ancien
+                                  aspect 2.6/1 (3.4/1 desktop) rognait la miniature
+                                  16:9 en plein visage. Désormais : miniature intacte
+                                  (object-contain) sur fond flouté de la même image,
+                                  voile noir réservé au bas pour le titre. */}
+                              <div className="relative aspect-[16/9] w-full min-[1400px]:aspect-[2.6/1]">
                                 {heroItem.thumbnail ? (
-                                   
-                                  <img
-                                    src={heroItem.thumbnail}
-                                    alt={heroItem.title}
-                                    className="absolute inset-0 h-full w-full object-cover"
-                                  />
+                                  <>
+                                    <img
+                                      src={heroItem.thumbnail}
+                                      alt=""
+                                      aria-hidden
+                                      className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
+                                    />
+                                    <img
+                                      src={heroItem.thumbnail}
+                                      alt={heroItem.title}
+                                      className="absolute inset-0 h-full w-full object-contain"
+                                    />
+                                  </>
                                 ) : (
                                   <div
                                     className="absolute inset-0"
                                     style={{ background: `linear-gradient(135deg, ${accent}44, rgba(0,0,0,0.6))` }}
                                   />
                                 )}
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
                                 <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
                                   <div className="min-w-0">
                                     <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>
