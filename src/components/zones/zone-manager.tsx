@@ -33,6 +33,7 @@ import {
   Clapperboard,
   LayoutGrid,
   ImagePlus,
+  UserPlus,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -66,6 +67,7 @@ import { BatchExportQR } from './BatchExportQR';
 import { NFCPairing } from './NFCPairing';
 import { ScanAnalytics } from './ScanAnalytics';
 import { HousekeeperQRPanel } from './housekeeper-panel';
+import { GuestQRPanel } from './guest-panel';
 import { useAuthStore } from '@/store/auth-store';
 
 /* ═══════════════════════════════════════════════════════════════
@@ -641,7 +643,7 @@ function MaisonQrPanel() {
   );
 }
 
-type ZoneTab = 'zones' | 'maison-qr' | 'qr-femme' | 'custom-qr' | 'batch-export' | 'nfc' | 'analytics';
+type ZoneTab = 'zones' | 'maison-qr' | 'qr-femme' | 'qr-invite' | 'custom-qr' | 'batch-export' | 'nfc' | 'analytics';
 
 export function ZoneManager() {
   const { setView } = useAppStore();
@@ -1127,6 +1129,7 @@ export function ZoneManager() {
           { value: 'zones' as ZoneTab, label: 'Zones', icon: MapPin },
           { value: 'maison-qr' as ZoneTab, label: 'QR Maison', icon: Home },
           { value: 'qr-femme' as ZoneTab, label: 'QRCode Femme', icon: Sparkles },
+          { value: 'qr-invite' as ZoneTab, label: 'QR Invité', icon: UserPlus },
           { value: 'custom-qr' as ZoneTab, label: 'QR Logo', icon: QrCode },
           { value: 'batch-export' as ZoneTab, label: 'Export PDF', icon: Download },
           { value: 'nfc' as ZoneTab, label: 'NFC', icon: Sparkles },
@@ -1159,6 +1162,23 @@ export function ZoneManager() {
           ) : (
             <div className="glass rounded-2xl inner-glow border-white/[0.06] p-12 text-center">
               <p className="text-sm text-[#64748b]">Seuls les propriétaires peuvent gérer le QR Femme de ménage.</p>
+            </div>
+          )}
+        </motion.div>
+      )}
+
+      {/* ── QR Invité Tab (passes temporaires 4-72 h + journal entrée/sortie) ── */}
+      {activeTab === 'qr-invite' && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
+        >
+          {canManage ? (
+            <GuestQRPanel />
+          ) : (
+            <div className="glass rounded-2xl inner-glow border-white/[0.06] p-12 text-center">
+              <p className="text-sm text-[#64748b]">Seuls les propriétaires peuvent gérer les passes invités.</p>
             </div>
           )}
         </motion.div>

@@ -36,7 +36,11 @@ export interface HouseholdEmailSettings {
   immediate: boolean;
   /** Résumé quotidien (du soir) des événements du foyer. */
   summary: boolean;
+  /** Rapport hebdomadaire automatique (dimanche 19h). */
+  weeklyReport: boolean;
   lastSummaryAt: string | null;
+  /** Date du dernier envoi du rapport hebdomadaire (anti-doublon). */
+  lastWeeklyAt: string | null;
 }
 
 export const DEFAULT_EMAIL_SETTINGS: HouseholdEmailSettings = {
@@ -50,7 +54,9 @@ export const DEFAULT_EMAIL_SETTINGS: HouseholdEmailSettings = {
   fromName: "",
   immediate: true,
   summary: true,
+  weeklyReport: true,
   lastSummaryAt: null,
+  lastWeeklyAt: null,
 };
 
 /** Préréglages serveur — le mot de passe reste à saisir par le foyer. */
@@ -114,7 +120,9 @@ export function parseEmailSettings(raw: unknown): HouseholdEmailSettings {
     fromName: typeof r.fromName === "string" ? r.fromName : "",
     immediate: r.immediate !== false,
     summary: r.summary !== false,
+    weeklyReport: r.weeklyReport !== false,
     lastSummaryAt: typeof r.lastSummaryAt === "string" ? r.lastSummaryAt : null,
+    lastWeeklyAt: typeof r.lastWeeklyAt === "string" ? r.lastWeeklyAt : null,
   };
 }
 
@@ -141,6 +149,7 @@ export async function saveHouseholdEmailSettings(
         ? encryptSecret(patch.newPassword.trim())
         : current.passEnc,
     lastSummaryAt: patch.lastSummaryAt ?? current.lastSummaryAt,
+    lastWeeklyAt: patch.lastWeeklyAt ?? current.lastWeeklyAt,
   };
   delete (next as unknown as Record<string, unknown>).newPassword;
   await prisma.household.update({
@@ -323,10 +332,11 @@ export async function getRecipients(householdId: string): Promise<Recipient[]> {
 /**
  * Envoie un email aux destinataires du foyer.
  * @param scope « all » = propriétaire + membres reçoit-tout · « summary » = propriétaire + membres résumé (+ reçoit-tout)
+ *             · « weekly » = rapport hebdomadaire (mêmes destinataires que le résumé)
  */
 export async function sendToHouseholdRecipients(
   householdId: string,
-  options: { subject: string; html: string; scope: "all" | "summary" },
+  options: { subject: string; html: string; scope: "all" | "summary" | "weekly" },
 ): Promise<{ sent: number; errors: string[] }> {
   const cfg = await resolveEmailConfig(householdId);
   if (!cfg) return { sent: 0, errors: ["Email non configuré"] };

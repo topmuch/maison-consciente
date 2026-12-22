@@ -35,12 +35,16 @@ export function useShopRealtime({ onEvent, onReconnect }: UseShopRealtimeOptions
 
   // Refs pour éviter de recréer la connexion à chaque rendu
   const handlerRef = useRef(onEvent);
-  handlerRef.current = onEvent;
   const reconnectRef = useRef(onReconnect);
-  reconnectRef.current = onReconnect;
   const esRef = useRef<EventSource | null>(null);
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wasOfflineRef = useRef(false);
+
+  // Synchronisation des callbacks après chaque rendu (jamais pendant le rendu)
+  useEffect(() => {
+    handlerRef.current = onEvent;
+    reconnectRef.current = onReconnect;
+  });
 
   // Identité du membre courant — pour distinguer « mes actions »
   // des actions des autres membres du foyer

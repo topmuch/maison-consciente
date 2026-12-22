@@ -1,25 +1,46 @@
 /* ═══════════════════════════════════════════════════════
-   MAELLIS — Maison Consciente — Service Worker v4
+   MAELLIS — Maison Consciente — Service Worker v5
 
-   Correctif « Application error » après redéploiement :
+   Stratégies de cache :
    • Navigations (HTML) : NETWORK-FIRST — jamais de HTML périmé.
      (L'ancienne version servait le HTML en cache via
      stale-while-revalidate : après un déploiement, la page
      chargée en mémoire perdait ses chunks JS supprimés →
      ChunkLoadError → « Application error ».)
+     Fallback hors-ligne : page dédiée /offline.
    • /_next/static/* (assets hashés, immuables) : CACHE-FIRST.
    • Images : CACHE-FIRST (30 jours).
+   • GET /api ciblés (/api/family/scan-zones, /api/scan,
+     /api/recipes, /api/menu/today) : STALE-WHILE-REVALIDATE —
+     réponse du cache immédiate + refresh réseau en arrière-plan
+     (cache API mis à jour si succès). Les autres /api/* restent
+     exclus du cache (toujours en direct), y compris tous les
+     POST/PUT/DELETE.
    • Activate : purge des caches des versions précédentes.
 
-   • Version: maellis-v8 (purge totale des caches v7 au redéploiement — nouveau hero salon + calque sombre)
+   • Version: maellis-v9 (purge totale des caches v8 — mode
+     hors-ligne renforcé : SWR API + fallback /offline)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v8";
+const CACHE_VERSION = "maellis-v9";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
+const API_CACHE = `${CACHE_VERSION}-api`;
 
-// Page de secours hors-ligne (HTML frais mis en cache à chaque navigation réussie)
-const OFFLINE_FALLBACK = "/";
+// Page de secours hors-ligne (HTML frais mis en cache à l'install
+// puis à chaque navigation réussie)
+const OFFLINE_FALLBACK = "/offline";
+
+// ─── API ciblées : stale-while-revalidate (GET uniquement) ───
+// Match exact sur le pathname — la query string est préservée dans
+// la clé de cache (ex. /api/scan?slug=cuisine). Les autres routes
+// /api/* restent exclues du cache comme auparavant.
+const SWR_API_PATHS = new Set([
+  "/api/family/scan-zones",
+  "/api/scan",
+  "/api/recipes",
+  "/api/menu/today",
+]);
 
 // ─── Install ───
 self.addEventListener("install", (event) => {
@@ -27,7 +48,7 @@ self.addEventListener("install", (event) => {
     // addAll échoue tout l'install si une seule URL 404 → on tolère les échecs
     caches.open(STATIC_CACHE).then((cache) =>
       Promise.allSettled(
-        [OFFLINE_FALLBACK, "/manifest.json", "/logo.svg", "/icon-192.png", "/icon-512.png"].map(
+        ["/", OFFLINE_FALLBACK, "/manifest.json", "/logo.svg", "/icon-192.png", "/icon-512.png"].map(
           (url) => cache.add(url)
         )
       )
@@ -42,7 +63,9 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== STATIC_CACHE && key !== IMAGE_CACHE)
+          .filter(
+            (key) => key !== STATIC_CACHE && key !== IMAGE_CACHE && key !== API_CACHE
+          )
           .map((key) => caches.delete(key))
       )
     )
@@ -50,20 +73,60 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// ─── Stale-while-revalidate (API GET ciblées) ───
+// Réponse du cache immédiate si disponible ; le réseau rafraîchit
+// le cache en arrière-plan. Premier passage (cache froid) : on
+// attend la réponse réseau. Échec réseau sans cache : 503 JSON.
+async function staleWhileRevalidate(event) {
+  const { request } = event;
+  const cache = await caches.open(API_CACHE);
+  const cached = await cache.match(request);
+
+  const refresh = fetch(request)
+    .then((response) => {
+      if (response && response.ok) {
+        // cache.put peut rejeter (Set-Cookie, etc.) → toléré
+        cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    // Réponse immédiate depuis le cache + refresh en arrière-plan
+    event.waitUntil(refresh);
+    return cached;
+  }
+
+  const response = await refresh;
+  if (response && response.ok) return response;
+  return new Response(
+    JSON.stringify({ success: false, error: "Hors ligne — aucune donnée en cache." }),
+    { status: 503, headers: { "Content-Type": "application/json" } }
+  );
+}
+
 // ─── Fetch ───
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Skip non-GET
+  // Skip non-GET (POST /api/family/scan, /api/scan/actions, etc.
+  // ne sont JAMAIS interceptés ni mis en cache)
   if (request.method !== "GET") return;
-
-  // Skip API calls — toujours en direct
-  if (url.pathname.startsWith("/api/")) return;
 
   // Skip Chrome extensions & autres origines (CDN externes)
   if (url.protocol === "chrome-extension:") return;
   if (url.origin !== self.location.origin) return;
+
+  // ─── API : uniquement les GET ciblés en stale-while-revalidate ───
+  // Tout le reste de /api/* reste en direct, sans interception.
+  if (url.pathname.startsWith("/api/")) {
+    if (SWR_API_PATHS.has(url.pathname)) {
+      event.respondWith(staleWhileRevalidate(event));
+    }
+    return;
+  }
 
   // ─── 1) Navigations (documents HTML): NETWORK-FIRST ───
   // Règle critique: ne JAMAIS répondre avec un HTML périmé,

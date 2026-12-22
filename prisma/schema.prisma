@@ -17,6 +17,8 @@ datasource db {
 enum ReminderType {
   general
   medication
+  vaccine
+  checkup
   birthday
   appointment
 }
@@ -164,6 +166,21 @@ model Household {
    * ═══ APPAREILS & GARANTIES — Vie pratique (QR salon) ═══
    */
   appliances         HouseholdAppliance[]
+  /**
+   * ═══ INVITÉS TEMPORAIRES — QR 24 h & journal d'entrée/sortie ═══
+   */
+  guestPasses        GuestPass[]
+  guestLogs          GuestLog[]
+  /**
+   * ═══ STAFF MAISON — intervenants & notes de performance ═══
+   */
+  housekeeperStaff   HousekeeperStaff[]
+  housekeeperReviews HousekeeperReview[]
+  /**
+   * ═══ CARNET SANTÉ FAMILIAL ═══
+   */
+  healthProfiles     HealthProfile[]
+  healthDocuments    HealthDocument[]
 }
 
 /**
@@ -620,14 +637,18 @@ model Reminder {
   type           ReminderType @default(general)
   isRecurring    Boolean      @default(false)
   recurrenceRule String?
+  everyNDays     Int? // récurrence vaccins « tous les N jours » (ex : 180)
+  memberId       String? // cible : membre du foyer (carnet santé)
   notified       Boolean      @default(false)
   createdAt      DateTime     @default(now())
   household      Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  member         FamilyMember? @relation(fields: [memberId], references: [id], onDelete: SetNull)
   lastFiredAt    DateTime? // dernier déclenchement réel (scheduler + rattrapage)
   nextFireAt     DateTime? // prochaine occurrence calculée (index scheduler)
 
   @@index([householdId, triggerAt(sort: Asc)])
   @@index([nextFireAt])
+  @@index([memberId])
 }
 
 /**
@@ -753,6 +774,10 @@ model FamilyMember {
   memberScans        MemberScan[]
   household          Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
   birthDate          DateTime? // Date de naissance — anniversaires affichés sur le QR (J-7)
+  /** Carnet santé de ce membre (profil 1-1) */
+  healthProfile      HealthProfile?
+  /** Rappels ciblant ce membre (médicaments, vaccins) */
+  reminders          Reminder[]
 
   @@index([householdId, isActive])
   @@index([trackingToken])
@@ -1365,14 +1390,64 @@ model HousekeeperLog {
   id          String             @id @default(uuid())
   householdId String
   configId    String?
+  staffId     String? // intervenant qui a effectué l'action (staff maison)
   type        String
   payload     String             @default("{}")
   createdAt   DateTime           @default(now())
   household   Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
   config      HousekeeperConfig? @relation(fields: [configId], references: [id], onDelete: SetNull)
+  staff       HousekeeperStaff?  @relation(fields: [staffId], references: [id], onDelete: SetNull)
 
   @@index([householdId, createdAt(sort: Desc)])
   @@index([type])
+  @@index([staffId, createdAt(sort: Desc)])
+}
+
+/**
+ * ═══ STAFF MAISON — intervenant identifié avec badge QR révocable ═══
+ * badgeToken : « HKST-<uuid> », encodé dans le QR du badge personnel.
+ * Le QR du badge pointe vers /menage/<slug>?staff=<badgeToken> (identification
+ * automatique au pointage). Révocable instantanément (isActive=false).
+ */
+model HousekeeperStaff {
+  id          String    @id @default(uuid())
+  householdId String
+  name        String
+  phone       String?
+  role        String    @default("menage") // "menage" | "cuisine" | "jardin" | "gardien" | "autre"
+  badgeToken  String    @unique
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  logs        HousekeeperLog[]
+  reviews     HousekeeperReview[]
+
+  @@index([householdId, isActive])
+}
+
+/**
+ * ═══ NOTE DE PERFORMANCE MENSUELLE — staff maison ═══
+ * periodMonth : "2026-01". Pré-remplie automatiquement depuis les logs
+ * (ponctualité = arrivées avant l'heure convenue, tâches faites, anomalies),
+ * ajustable manuellement. Une note par staff et par mois.
+ */
+model HousekeeperReview {
+  id          String            @id @default(uuid())
+  householdId String
+  staffId     String
+  periodMonth String // "2026-01"
+  rating      Int // note globale 1-5
+  punctuality Int? // ponctualité 1-5
+  quality     Int? // qualité du travail 1-5
+  comment     String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  household   Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  staff       HousekeeperStaff  @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, periodMonth])
+  @@index([householdId, periodMonth])
 }
 
 /**
@@ -1443,4 +1518,96 @@ model HouseholdAppliance {
   household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId])
+}
+
+/**
+ * ═══ INVITÉ TEMPORAIRE — QR valable 24 h (invité, artisan, livreur) ═══
+ * token : « GPAS-<uuid> », page publique /g/<token>. Le token EST
+ * l'autorisation ; expire automatiquement (expiresAt), révocable (revokedAt).
+ * allowedZoneIds : JSON array des zoneIds où l'invité peut circuler.
+ */
+model GuestPass {
+  id             String     @id @default(uuid())
+  householdId    String
+  token          String     @unique
+  guestName      String
+  guestType      String     @default("invite") // "invite" | "artisan" | "livreur"
+  company        String? // société de l'artisan (optionnel)
+  phone          String?
+  allowedZoneIds String     @default("[]") // JSON array de zoneIds autorisés
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  createdBy      String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  household      Household  @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  logs           GuestLog[]
+
+  @@index([householdId, expiresAt(sort: Desc)])
+  @@index([householdId, revokedAt])
+}
+
+/**
+ * ═══ JOURNAL D'ENTRÉE/SORTIE INVITÉ ═══
+ * type : "arrival" | "departure" | "note"
+ * payload : JSON libre { note, zoneName, method } — même pattern que
+ * HousekeeperLog : l'état courant du jour est dérivé des logs.
+ */
+model GuestLog {
+  id          String    @id @default(uuid())
+  householdId String
+  guestPassId String
+  type        String
+  payload     String    @default("{}")
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  guestPass   GuestPass @relation(fields: [guestPassId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, createdAt(sort: Desc)])
+  @@index([guestPassId, createdAt(sort: Desc)])
+}
+
+/**
+ * ═══ CARNET SANTÉ — profil par membre (1-1 FamilyMember) ═══
+ */
+model HealthProfile {
+  id          String           @id @default(uuid())
+  householdId String
+  memberId    String           @unique
+  bloodType   String? // "A+", "O-", …
+  allergies   String           @default("[]") // JSON array: ["arachide", "pénicilline"]
+  conditions  String           @default("[]") // JSON array: maladies chroniques
+  doctorName  String? // médecin traitant
+  doctorPhone String?
+  insurance   String? // mutuelle / assurance santé
+  notes       String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  household   Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  member      FamilyMember     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  documents   HealthDocument[]
+
+  @@index([householdId])
+}
+
+/**
+ * ═══ DOCUMENT SANTÉ — ordonnances, vaccins, analyses (fichier via MediaItem) ═══
+ * Le fichier binaire/base64 vit dans MediaItem (nom réservé « sante-doc-<docId> ») ;
+ * cette table porte les métadonnées. category : "ordonnance" | "vaccin" |
+ * "analyse" | "rapport" | "autre".
+ */
+model HealthDocument {
+  id          String        @id @default(uuid())
+  householdId String
+  profileId   String
+  title       String
+  category    String        @default("autre")
+  mediaItemId String        @unique
+  expiresAt   DateTime? // date d'expiration (ordonnance, certificat)
+  createdAt   DateTime      @default(now())
+  household   Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  profile     HealthProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, profileId])
+  @@index([category])
 }

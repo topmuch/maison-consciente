@@ -36,6 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { FamilyDetectionPanel } from '@/components/dashboard/family-detection-panel';
+import { HealthBook } from '@/components/family/health-book';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 /* Vraie carte interactive OpenStreetMap (bundle chargé côté client uniquement) */
@@ -287,7 +288,6 @@ function MemberCard({
             <div className="relative shrink-0">
               <Avatar className="w-11 h-11 sm:w-12 sm:h-12 border-2 border-border">
                 {!avatarFailed && (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={`/api/family-members/${member.id}/avatar?_=${member.updatedAt || ''}`}
                     alt={member.name}
@@ -641,7 +641,6 @@ function EditMemberModal({
         <div className="mb-5 flex items-center gap-4">
           <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-border">
             {!avatarFailed && hasPhoto ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img
                 key={avatarVersion}
                 src={`/api/family-members/${member.id}/avatar?_=${avatarVersion}`}
@@ -1183,6 +1182,9 @@ export default function FamilyGeoPage() {
               </motion.div>
             )}
           </div>
+
+          {/* ── Carnet santé familial (profils, vaccins, documents partagés) ── */}
+          <HealthBook />
 
           {/* ── Quick Actions Bottom Bar ── */}
           <motion.div variants={fadeUp} initial="initial" animate="animate">

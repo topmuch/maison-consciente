@@ -25,7 +25,7 @@ export function AppsGrid({ apps, accent }: { apps: AppShortcut[]; accent: string
     window.addEventListener('pagehide', onHide, { once: true });
     window.addEventListener('blur', onHide, { once: true });
     try {
-      window.location.href = a.scheme;
+      window.location.assign(a.scheme);
     } catch {
       left = true; // scheme invalide — repli direct
     }

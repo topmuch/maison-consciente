@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/core/db";
 import { requireHousehold } from "@/core/auth/guards";
 import crypto from "crypto";
+import { HOUSEKEEPER_ROLE_LABELS } from "@/lib/housekeeper-staff";
 
 /* ═══════════════════════════════════════════════════════
    QR FEMME DE MÉNAGE — API de paramétrage (dashboard)
 
    GET  /api/housekeeper/config
-     → { success, config, logs }  (config = null si non activé)
+     → { success, config, logs, staff[], reviews[] }  (config = null si non activé)
    PUT  /api/housekeeper/config   (upsert complet)
      body: { housekeeperName, dailyNotes[], checklist{}, supplies{},
              stockItems[], whatsappAlerts, departure[], contactName,
@@ -127,26 +128,63 @@ function serializeConfig(c: {
   };
 }
 
-/* ── GET : config du foyer + journal récent ── */
+/* ── GET : config du foyer + journal récent + staff + notes mensuelles ── */
 export async function GET() {
   try {
     const { householdId } = await requireHousehold();
     const config = await db.housekeeperConfig.findUnique({
       where: { householdId },
     });
-    const logs = await db.housekeeperLog.findMany({
-      where: { householdId },
-      orderBy: { createdAt: "desc" },
-      take: TAKE_LOGS,
-    });
+    const [logs, staff, reviews] = await Promise.all([
+      db.housekeeperLog.findMany({
+        where: { householdId },
+        orderBy: { createdAt: "desc" },
+        take: TAKE_LOGS,
+      }),
+      db.housekeeperStaff.findMany({
+        where: { householdId },
+        orderBy: { createdAt: "asc" },
+      }),
+      db.housekeeperReview.findMany({
+        where: { householdId },
+        orderBy: [{ periodMonth: "desc" }, { updatedAt: "desc" }],
+        include: { staff: { select: { name: true, role: true } } },
+        take: 100,
+      }),
+    ]);
     return NextResponse.json({
       success: true,
       config: config ? serializeConfig(config) : null,
       logs: logs.map((l) => ({
         id: l.id,
         type: l.type,
+        staffId: l.staffId,
         payload: safeParse<Record<string, unknown>>(l.payload, {}),
         createdAt: l.createdAt,
+      })),
+      staff: staff.map((s) => ({
+        id: s.id,
+        name: s.name,
+        phone: s.phone,
+        role: s.role,
+        roleLabel: HOUSEKEEPER_ROLE_LABELS[s.role] ?? s.role,
+        badgeToken: s.badgeToken,
+        isActive: s.isActive,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+      })),
+      reviews: reviews.map((r) => ({
+        id: r.id,
+        staffId: r.staffId,
+        periodMonth: r.periodMonth,
+        rating: r.rating,
+        punctuality: r.punctuality,
+        quality: r.quality,
+        comment: r.comment,
+        staffName: r.staff?.name ?? null,
+        staffRole: r.staff?.role ?? null,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
       })),
     });
   } catch (err) {

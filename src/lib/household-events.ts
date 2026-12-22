@@ -41,6 +41,8 @@ export type HouseholdEventType =
   | "housekeeper_arrival"
   | "housekeeper_departure"
   | "housekeeper_alert"
+  | "guest_arrival"
+  | "guest_departure"
   | "guest_message"
   | "test";
 
@@ -71,6 +73,12 @@ export const EVENT_META: Record<HouseholdEventType, EventMeta> = {
   housekeeper_arrival: { label: "Ménage — arrivée", emoji: "🧹", urgent: false, priority: "normal" },
   housekeeper_departure: { label: "Ménage — départ", emoji: "🧹", urgent: false, priority: "normal" },
   housekeeper_alert: { label: "Ménage — alerte", emoji: "🧹", urgent: true, priority: "high" },
+  // Invités temporaires (QR /g/<token>) : arrivée = email IMMÉDIAT à la
+  // famille, départ = inclus au résumé du soir. priority "normal" + urgent
+  // true → envoi immédiat mais gabarit info (pas l'encadré rouge « Alerte
+  // de Sécurité », réservé aux vraies urgences).
+  guest_arrival: { label: "Invité — arrivée", emoji: "🚪", urgent: true, priority: "normal" },
+  guest_departure: { label: "Invité — départ", emoji: "🚪", urgent: false, priority: "normal" },
   guest_message: { label: "Message d'un invité", emoji: "✉️", urgent: false, priority: "normal" },
   test: { label: "Test", emoji: "✉️", urgent: false, priority: "normal" },
 };
@@ -147,7 +155,10 @@ export async function emitHouseholdEvent(
 
     const { name: assistantName, line } = await assistantSignature(householdId);
     const subject = personalizeText(`${meta.emoji} ${title} — Maison Consciente`, assistantName);
-    const content = meta.urgent
+    // Gabarit alerte (encadré rouge) réservé aux urgences réelles — les
+    // événements « urgent + normal » (ex : guest_arrival) partent aussi
+    // immédiatement mais avec le gabarit info lisible.
+    const content = meta.urgent && meta.priority !== "normal"
       ? alertContent(
           personalizeText(`${meta.emoji} ${title}`, assistantName),
           `Événement survenu dans votre foyer le ${humanTime()}.`,

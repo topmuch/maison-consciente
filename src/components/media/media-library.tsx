@@ -189,7 +189,7 @@ export default function MediaLibrary() {
                     aria-label={`Aperçu de ${item.name}`}
                   >
                     {isImage(item.mimeType) ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+                       
                       <img
                         src={`/api/media?id=${item.id}`}
                         alt={item.name}
@@ -259,7 +259,7 @@ export default function MediaLibrary() {
               onClick={(e) => e.stopPropagation()}
             >
               {isImage(preview.mimeType) && (
-                // eslint-disable-next-line @next/next/no-img-element
+                 
                 <img
                   src={`/api/media?id=${preview.id}`}
                   alt={preview.name}

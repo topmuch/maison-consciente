@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════
    API CRON PLAYLISTS — Programmation automatique
 
-   GET /api/cron/playlists
+   GET /api/cron/playlists?secret=<CRON_SECRET>
    Appelé par un cron externe (Coolify / cron-job.org) toutes
    les 5 minutes, ou manuellement. Pour chaque playlist :
    - jour + heure programmés atteints (fenêtre ±5 min)
@@ -14,7 +14,8 @@
    convenu (décision utilisateur).
    ═══════════════════════════════════════════════════════ */
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'crypto';
 import { db } from '@/core/db';
 
 export const dynamic = 'force-dynamic';
@@ -32,7 +33,27 @@ const DAY_NAMES = [
 const WINDOW_MIN = 5; // fenêtre de déclenchement autour de l'heure programmée
 const COOLDOWN_H = 12; // pas de doublon de notification pendant 12h
 
-export async function GET() {
+function safeCompare(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  try {
+    return timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  } catch {
+    return false;
+  }
+}
+
+export async function GET(req: NextRequest) {
+  /* ── Auth cron (même mécanique que les autres routes cron) ── */
+  const secret = req.nextUrl.searchParams.get("secret") ?? "";
+
+  if (!process.env.CRON_SECRET) {
+    console.error("[CRON] CRON_SECRET non configuré");
+    return NextResponse.json({ error: "CRON_SECRET non configuré" }, { status: 500 });
+  }
+  if (!safeCompare(secret, process.env.CRON_SECRET)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const now = new Date();
     const todayDay = DAY_NAMES[now.getDay()];

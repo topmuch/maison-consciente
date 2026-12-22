@@ -12,15 +12,22 @@
    4. propose d'ouvrir le portail de la pièce choisie ;
    5. donne accès au module SmartShop (liste de courses + stock
       maison) — même carte publique que sur les portails QR.
+
+   MODE HORS-LIGNE RENFORCÉ : chaque chargement réussi de
+   scan-zones est sauvegardé en IndexedDB (« dernier état connu »).
+   Si le réseau tombe, l'interface se rend quand même avec ces
+   données + un bandeau ambré, et les scans POST sont empilés
+   (clé « pending-scans ») puis rejoués au retour du réseau.
    ═══════════════════════════════════════════════════════════════ */
 
 import { useCallback, useEffect, use, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, XCircle } from 'lucide-react';
+import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, RefreshCw, WifiOff, XCircle } from 'lucide-react';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
 import { MemberAvatar } from '@/components/scan/family-widgets';
 import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components/scan/portal-widgets';
+import { appOffline, dateFR, scanZonesKey, startScanQueueListener } from '@/lib/app-offline';
 
 interface SmartShopData {
   zoneSlug: string;
@@ -40,6 +47,31 @@ interface ScanZonesResponse {
 
 type Phase = 'loading' | 'choose' | 'scanning' | 'done' | 'error';
 
+/* ── Bandeau hors-ligne discret (données du dernier état connu) ── */
+function OfflineBanner({ savedAt, onRetry }: { savedAt: number | null; onRetry: () => void }) {
+  if (savedAt === null) return null;
+  return (
+    <div
+      role="status"
+      className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.08] px-4 py-3 backdrop-blur-xl"
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <WifiOff className="h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+        <p className="text-xs font-medium text-amber-100/90">
+          Mode hors-ligne — données du {dateFR(savedAt)}
+        </p>
+      </div>
+      <button
+        onClick={onRetry}
+        className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-400/20"
+      >
+        <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+        Réessayer
+      </button>
+    </div>
+  );
+}
+
 export function MemberScanClient({ token }: { token: string }) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [member, setMember] = useState<{
@@ -53,45 +85,102 @@ export function MemberScanClient({ token }: { token: string }) {
   const [smartShop, setSmartShop] = useState<SmartShopData | null>(null);
   const [error, setError] = useState<string>('');
   const [scannedCount, setScannedCount] = useState(0);
+  // Mode hors-ligne : date du dernier état connu (bandeau ambré)
+  // + échec de chargement survenu sans réseau (écran d'erreur explicite)
+  // + scan POST empilé en file (synchronisation en attente)
+  const [offlineSince, setOfflineSince] = useState<number | null>(null);
+  const [failedOffline, setFailedOffline] = useState(false);
+  const [scanQueued, setScanQueued] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  /* Applique un payload scan-zones (frais ou sauvegardé) — true si exploitable */
+  const applyScanZones = useCallback((payload: ScanZonesResponse | null | undefined): boolean => {
+    if (!payload?.success || !payload.member || !payload.zones?.length) return false;
+    setMember(payload.member);
+    setZones(payload.zones);
+    setSmartShop(payload.smartShop ?? null);
+    return true;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       try {
         const res = await fetch(`/api/family/scan-zones?token=${encodeURIComponent(token)}`);
-        const json = (await res.json()) as ScanZonesResponse;
+        const json = (await res.json().catch(() => ({}))) as ScanZonesResponse;
         if (cancelled) return;
-        if (!res.ok || !json.success || !json.member || !json.zones?.length) {
+        if (res.ok && applyScanZones(json)) {
+          setOfflineSince(null);
+          setPhase('choose');
+          // Dernier état connu : sauvegarde pour un futur passage hors-ligne
+          void appOffline.savePayload<ScanZonesResponse>(scanZonesKey(token), {
+            data: json,
+            savedAt: Date.now(),
+          });
+          return;
+        }
+        if (res.status === 404) {
+          // Réponse autoritative du serveur : QR réellement inconnu
           setError(json.error || 'QR personnel non reconnu');
+          setFailedOffline(false);
           setPhase('error');
           return;
         }
-        setMember(json.member);
-        setZones(json.zones);
-        setSmartShop(json.smartShop ?? null);
-        setPhase('choose');
-      } catch {
-        if (!cancelled) {
-          setError('Connexion impossible — réessayez');
-          setPhase('error');
+        // Erreur serveur (500/502…) → tenter le dernier état connu
+        const payload = await appOffline.getPayload<ScanZonesResponse>(scanZonesKey(token));
+        if (cancelled) return;
+        if (applyScanZones(payload?.data)) {
+          setOfflineSince(payload?.savedAt ?? null);
+          setScanQueued(false);
+          setPhase('choose');
+          return;
         }
+        setError(json.error || 'Connexion impossible — réessayez');
+        setFailedOffline(false);
+        setPhase('error');
+      } catch {
+        // Réseau indisponible → dernier état connu IndexedDB
+        if (cancelled) return;
+        const payload = await appOffline.getPayload<ScanZonesResponse>(scanZonesKey(token));
+        if (cancelled) return;
+        if (applyScanZones(payload?.data)) {
+          setOfflineSince(payload?.savedAt ?? null);
+          setScanQueued(false);
+          setPhase('choose');
+          return;
+        }
+        const offline = !appOffline.isOnline();
+        setFailedOffline(offline);
+        setError(
+          offline
+            ? 'Vous êtes hors ligne et aucune donnée sauvegardée n\u2019est disponible pour ce QR. Reconnectez-vous une première fois avec du réseau.'
+            : 'Connexion impossible — réessayez'
+        );
+        setPhase('error');
       }
     };
     void load();
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, refreshKey, applyScanZones]);
+
+  /* Relance complète du chargement (bouton « Réessayer » du bandeau) */
+  const retryLoad = useCallback(() => {
+    setPhase('loading');
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   const identify = useCallback(
     async (zone: { qrCode: string; name: string }) => {
       setSelectedZone(zone);
       setPhase('scanning');
+      const body = { zoneSlug: zone.qrCode, scanQrToken: token, source: 'qr_personnel' };
       try {
         const res = await fetch('/api/family/scan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ zoneSlug: zone.qrCode, scanQrToken: token, source: 'qr_personnel' }),
+          body: JSON.stringify(body),
         });
         const json = (await res.json()) as { success?: boolean; error?: string };
         if (!res.ok || !json.success) {
@@ -99,11 +188,16 @@ export function MemberScanClient({ token }: { token: string }) {
           setPhase('error');
           return;
         }
+        setScanQueued(false);
         setScannedCount((c) => c + 1);
         setPhase('done');
       } catch {
-        setError('Connexion impossible — réessayez');
-        setPhase('error');
+        // Hors-ligne : le scan est empilé en IndexedDB (clé « pending-scans »)
+        // puis rejoué automatiquement au retour du réseau.
+        await appOffline.queuePendingScan(body);
+        setScanQueued(true);
+        setScannedCount((c) => c + 1);
+        setPhase('done');
       }
     },
     [token]
@@ -115,11 +209,34 @@ export function MemberScanClient({ token }: { token: string }) {
     try {
       const res = await fetch(`/api/family/scan-zones?token=${encodeURIComponent(token)}`);
       const json = (await res.json()) as ScanZonesResponse;
-      if (json?.success) setSmartShop(json.smartShop ?? null);
+      if (json?.success) {
+        setSmartShop(json.smartShop ?? null);
+        // Le réseau est revenu : le payload frais remplace le dernier état connu
+        setOfflineSince(null);
+        void appOffline.savePayload<ScanZonesResponse>(scanZonesKey(token), {
+          data: json,
+          savedAt: Date.now(),
+        });
+      }
     } catch {
       /* silencieux — l'affichage reste sur les dernières données */
     }
   }, [token]);
+
+  /* ── File des scans hors-ligne : rejouée à l'ouverture (si en ligne)
+        et automatiquement au retour du réseau (événement « online ») ── */
+  useEffect(() => {
+    if (appOffline.isOnline()) {
+      void appOffline.flushPendingScans();
+    }
+    const stop = startScanQueueListener((synced) => {
+      if (synced > 0) {
+        setScanQueued(false);
+        void refreshSmartShop();
+      }
+    });
+    return stop;
+  }, [refreshSmartShop]);
 
   /* ── Chargement ── */
   if (phase === 'loading') {
@@ -130,14 +247,25 @@ export function MemberScanClient({ token }: { token: string }) {
     );
   }
 
-  /* ── Erreur ── */
+  /* ── Erreur (état hors-ligne explicite quand le réseau est coupé) ── */
   if (phase === 'error') {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
         <div className="w-full max-w-sm rounded-3xl border border-white/[0.08] bg-white/[0.04] p-6 text-center backdrop-blur-xl">
-          <XCircle className="mx-auto mb-3 h-10 w-10 text-[#ff7a59]" />
-          <h1 className="mb-2 text-lg font-bold text-white">QR non reconnu</h1>
+          {failedOffline ? (
+            <WifiOff className="mx-auto mb-3 h-10 w-10 text-amber-300" aria-hidden />
+          ) : (
+            <XCircle className="mx-auto mb-3 h-10 w-10 text-[#ff7a59]" aria-hidden />
+          )}
+          <h1 className="mb-2 text-lg font-bold text-white">
+            {failedOffline ? 'Vous êtes hors ligne' : 'QR non reconnu'}
+          </h1>
           <p className="mb-5 text-sm leading-relaxed text-white/60">{error}</p>
+          {failedOffline && (
+            <p className="mb-5 text-xs leading-relaxed text-white/45">
+              Certaines fonctionnalités restent accessibles depuis vos QR déjà visités.
+            </p>
+          )}
           <button
             onClick={() => {
               setPhase('loading');
@@ -161,6 +289,9 @@ export function MemberScanClient({ token }: { token: string }) {
           animate={{ opacity: 1, scale: 1 }}
           className="w-full max-w-sm rounded-3xl border border-[#22e3c0]/25 bg-[#22e3c0]/[0.06] p-6 text-center backdrop-blur-xl"
         >
+          {offlineSince !== null && (
+            <OfflineBanner savedAt={offlineSince} onRetry={retryLoad} />
+          )}
           <CheckCircle2 className="mx-auto mb-3 h-12 w-12 text-[#22e3c0]" />
           {member && (
             <div className="mx-auto mb-3 flex justify-center">
@@ -177,6 +308,14 @@ export function MemberScanClient({ token }: { token: string }) {
             Tu es identifié(e) — <span className="font-semibold text-white/85">{selectedZone.name}</span>
             {scannedCount > 1 ? ` (${scannedCount} scans enregistrés)` : ''}
           </p>
+          {scanQueued && (
+            <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/[0.08] px-3 py-2.5">
+              <p className="text-[11px] leading-relaxed text-amber-100/90">
+                Ton identification est enregistrée sur cet appareil — elle sera
+                synchronisée automatiquement dès le retour du réseau.
+              </p>
+            </div>
+          )}
           <Link
             href={`/scan/${selectedZone.qrCode}`}
             className="mb-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#22e3c0]/15 text-sm font-semibold text-[#22e3c0] transition-colors hover:bg-[#22e3c0]/25"
@@ -218,6 +357,8 @@ export function MemberScanClient({ token }: { token: string }) {
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md"
       >
+        <OfflineBanner savedAt={offlineSince} onRetry={retryLoad} />
+
         <div className="mb-6 text-center">
           {member && (
             <div className="mx-auto mb-4 flex justify-center">

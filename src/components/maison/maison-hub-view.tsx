@@ -448,7 +448,7 @@ export function MaisonHubView({ code }: { code: string }) {
               <div className="hidden md:block" aria-hidden>
                 <div className="fixed inset-0 z-0">
                   {activePhoto ? (
-                    // eslint-disable-next-line @next/next/no-img-element
+                     
                     <img
                       src={activePhoto}
                       alt=""
@@ -599,7 +599,7 @@ export function MaisonHubView({ code }: { code: string }) {
                           >
                             <div className="relative h-[200px] w-full">
                               {photo ? (
-                                // eslint-disable-next-line @next/next/no-img-element
+                                 
                                 <img
                                   src={photo}
                                   alt={zone.name}
@@ -700,7 +700,7 @@ export function MaisonHubView({ code }: { code: string }) {
                           >
                             <div className="relative aspect-square w-full">
                               {photo ? (
-                                // eslint-disable-next-line @next/next/no-img-element
+                                 
                                 <img
                                   src={photo}
                                   alt={zone.name}

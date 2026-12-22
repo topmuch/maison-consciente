@@ -2255,7 +2255,7 @@ export function SmartShop() {
       void fetchLists();
       if (activeList?.id) void loadList(activeList.id);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [fetchLists, loadList, activeList?.id]);
 
   useEffect(() => {

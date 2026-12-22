@@ -15,8 +15,10 @@
 
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   ClipboardList,
+  Images,
   LogIn,
   LogOut,
   PackageX,
@@ -28,6 +30,8 @@ export interface HousekeeperJournalLog {
   type: string;
   payload: Record<string, unknown>;
   createdAt: string;
+  /** Staff maison identifié (optionnel — préfixe le nom dans les lignes) */
+  staffId?: string | null;
 }
 
 /* Libellés des zones de la checklist (payload.zone) */
@@ -57,28 +61,39 @@ function fmtDateTime(iso: string): string {
   });
 }
 
-/* Ligne principale racontée (style journal) */
+/* Ligne principale racontée (style journal) — le nom du staff identifié
+   (payload.staffName) est préfixé : « Fatou est arrivée à 09:15 ». */
 function logLine(log: HousekeeperJournalLog, housekeeperName: string | null): string {
   const p = log.payload || {};
-  const who = housekeeperName || 'La femme de ménage';
+  const staffName = typeof p.staffName === 'string' && p.staffName.trim() ? p.staffName.trim() : null;
+  const who = staffName || housekeeperName || 'La femme de ménage';
   switch (log.type) {
     case 'arrival':
       return `${who} est arrivé(e) à ${fmtTime(log.createdAt)}`;
     case 'departure':
-      return `Départ à ${fmtTime(log.createdAt)}`;
+      return staffName ? `${staffName} est parti(e) à ${fmtTime(log.createdAt)}` : `Départ à ${fmtTime(log.createdAt)}`;
     case 'task':
-      return `${zoneLabel(p.zone) || 'Pièce'} ✓${p.task ? ` · ${String(p.task)}` : ''}`;
+      return prefixStaff(staffName, `${zoneLabel(p.zone) || 'Pièce'} ✓${p.task ? ` · ${String(p.task)}` : ''}`);
     case 'departure_task':
-      return `Checklist de départ · ${String(p.task ?? 'vérifiée')} ✓`;
+      return prefixStaff(staffName, `Checklist de départ · ${String(p.task ?? 'vérifiée')} ✓`);
     case 'supply':
-      return `${String(p.item ?? 'Produit')} — plus de stock, ajouté à la liste`;
+      return prefixStaff(staffName, `${String(p.item ?? 'Produit')} — plus de stock, ajouté à la liste`);
     case 'issue':
-      return `Anomalie : ${String(p.note ?? 'signalée')}`;
+      return prefixStaff(staffName, `Anomalie : ${String(p.note ?? 'signalée')}`);
+    case 'photo_before':
+      return prefixStaff(staffName, `Photos avant — ${zoneLabel(p.zone) || 'pièce'}`);
+    case 'photo_after':
+      return prefixStaff(staffName, `Photos après — ${zoneLabel(p.zone) || 'pièce'}`);
     case 'done':
-      return `Ménage terminé à ${fmtTime(log.createdAt)}`;
+      return prefixStaff(staffName, `Ménage terminé à ${fmtTime(log.createdAt)}`);
     default:
       return `Journal · ${log.type}`;
   }
+}
+
+/* Préfixe « Fatou — » sur les lignes racontées quand le staff est identifié */
+function prefixStaff(staffName: string | null, line: string): string {
+  return staffName ? `${staffName} — ${line}` : line;
 }
 
 /* Photos du payload (dataURL) — directement consultables */
@@ -110,7 +125,8 @@ function LogPhotos({ photos, accent }: { photos: unknown; accent: string }) {
 }
 
 /* Couleur par type — arrivée/départ/terminé émeraude, anomalie rose,
-   stock orange, tâches cyan (cohérent dashboard & portail) */
+   stock orange, tâches cyan, photos AVANT violet / APRÈS teal
+   (cohérent dashboard & portail) */
 const TYPE_COLORS: Record<string, string> = {
   arrival: '#34d399',
   departure: '#fb7185',
@@ -118,6 +134,8 @@ const TYPE_COLORS: Record<string, string> = {
   departure_task: '#2dd4bf',
   supply: '#fb923c',
   issue: '#fb7185',
+  photo_before: '#a78bfa',
+  photo_after: '#22e3c0',
   done: '#34d399',
 };
 
@@ -135,6 +153,10 @@ function TypeIcon({ type }: { type: string }) {
       return <PackageX className={cls} />;
     case 'issue':
       return <AlertTriangle className={cls} />;
+    case 'photo_before':
+      return <Camera className={cls} />;
+    case 'photo_after':
+      return <Images className={cls} />;
     case 'done':
       return <Sparkles className={cls} />;
     default:

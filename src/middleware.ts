@@ -46,6 +46,7 @@ const PUBLIC_API_PATHS = [
   "/api/family/scan-zones", // Listing des pièces pour la page QR personnel /m/[token] (token = autorisation)
   "/api/family/status", // "Qui est à la maison ?" — public via zoneSlug, sinon auth interne
   "/api/housekeeper", // QR Femme de ménage — portal public par slug (config: auth dans le handler)
+  "/api/guest-passes/portal", // QR Invité — portail public par token (le token EST l'autorisation)
   "/api/assistant-name", // Nom public de l'assistant du foyer (orbe/annonces des portails QR)
   "/api/family-tasks", // Tâches familiales : dashboard protégé par guards ; portail public par zoneSlug
   "/api/portal-events", // Événements du portail QR (panique, checklist de nuit) — autorisés par zoneSlug

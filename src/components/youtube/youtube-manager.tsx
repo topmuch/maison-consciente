@@ -315,7 +315,7 @@ export function YoutubeManager() {
         <div className="relative overflow-hidden rounded-2xl border border-[var(--accent-primary)]/20">
           <div className="relative aspect-[2.6/1] w-full">
             {openCat.imageUrl || openCat.items.some((i) => i.youtubeId) ? (
-              // eslint-disable-next-line @next/next/no-img-element
+               
               <img
                 src={
                   openCat.imageUrl ||
@@ -387,7 +387,7 @@ export function YoutubeManager() {
                 />
                 {parseYouTubeId(itemForm.url) && (
                   <div className="mt-2 flex items-center gap-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    { }
                     <img
                       src={youTubeThumb(parseYouTubeId(itemForm.url) as string)}
                       alt="Aperçu"
@@ -488,7 +488,7 @@ export function YoutubeManager() {
             >
               <div className="relative aspect-video w-full">
                 {item.youtubeId ? (
-                  // eslint-disable-next-line @next/next/no-img-element
+                   
                   <img
                     src={youTubeThumb(item.youtubeId)}
                     alt={item.title}
@@ -638,7 +638,7 @@ export function YoutubeManager() {
               <div className="flex items-start gap-3">
                 <div className="relative h-20 w-32 shrink-0 overflow-hidden rounded-lg border border-border bg-foreground/5">
                   {catForm.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
+                     
                     <img src={catForm.imageUrl} alt="Rubrique" className="h-full w-full object-cover" />
                   ) : (
                     <div className="flex h-full items-center justify-center">
@@ -738,7 +738,7 @@ export function YoutubeManager() {
           >
             <div className="relative aspect-video w-full">
               {cat.imageUrl || cat.items.some((i) => i.youtubeId) ? (
-                // eslint-disable-next-line @next/next/no-img-element
+                 
                 <img
                   src={
                     cat.imageUrl ||

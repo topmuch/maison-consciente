@@ -159,6 +159,137 @@ export function listContent(items: ListItem[]): string {
     </table>`;
 }
 
+/**
+ * Échappe les caractères HTML d'un texte dynamique avant insertion
+ * dans un template d'email.
+ */
+export function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RAPPORT HEBDOMADAIRE — « Votre semaine avec Maellis »
+   Bilan des 7 derniers jours envoyé chaque dimanche soir.
+   Deux variantes : semaine animée (chiffres en évidence + sections)
+   ou semaine calme (bloc élégant « rien à signaler »).
+   ═══════════════════════════════════════════════════════════════ */
+
+export interface WeeklyStat {
+  /** Valeur affichée en évidence (nombre ou montant déjà formaté). */
+  value: string;
+  /** Libellé court sous la valeur. */
+  label: string;
+}
+
+export interface WeeklySection {
+  title: string;
+  /** Lignes de la section (HTML sûr : échappez les valeurs dynamiques). */
+  lines: string[];
+}
+
+/**
+ * Génère le contenu HTML du rapport hebdomadaire d'un foyer,
+ * dans le style de marque des autres templates (or sur fond clair).
+ */
+export function weeklyReportContent(params: {
+  title: string;
+  householdName: string;
+  periodLabel: string;
+  isEmpty: boolean;
+  stats: WeeklyStat[];
+  sections: WeeklySection[];
+}): string {
+  const { title, householdName, periodLabel, isEmpty, stats, sections } = params;
+
+  const intro = `
+    <h2 style="margin:0 0 10px 0;color:${BRAND.bodyText};font-size:20px;font-weight:700;line-height:1.3;">
+      ${title}
+    </h2>
+    <p style="margin:0;color:${BRAND.mutedText};font-size:14px;line-height:1.6;">
+      Voici le bilan de la semaine à « ${escapeHtml(householdName)} », ${periodLabel}.
+    </p>`;
+
+  /* ── Variante « semaine calme » ── */
+  if (isEmpty) {
+    return `
+    ${intro}
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:20px;">
+      <tr>
+        <td style="background-color:#faf9f5;border-left:4px solid ${BRAND.gold};padding:24px 28px;border-radius:0 8px 8px 0;">
+          <p style="margin:0 0 8px 0;color:${BRAND.gold};font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">
+            Semaine paisible
+          </p>
+          <h3 style="margin:0 0 10px 0;color:${BRAND.bodyText};font-size:18px;font-weight:700;line-height:1.3;">
+            Rien à signaler — tout est calme
+          </h3>
+          <p style="margin:0 0 8px 0;color:${BRAND.bodyText};font-size:15px;line-height:1.7;">
+            Aucune activité notable ces sept derniers jours : pas de scan, pas de tâche accomplie,
+            ni mouvement de courses ni passage du ménage. Votre maison a vécu en toute sérénité.
+          </p>
+          <p style="margin:0;color:${BRAND.mutedText};font-size:13px;line-height:1.6;">
+            Ce silence ne signifie pas que la surveillance est débranchée : un événement urgent
+            (bouton panique, retard de retour, alerte ménage) vous serait parvenu immédiatement.
+          </p>
+        </td>
+      </tr>
+    </table>`;
+  }
+
+  /* ── Grille de chiffres en évidence (2 colonnes par ligne) ── */
+  const statCell = (s: WeeklyStat) => `
+          <td width="50%" style="padding:18px 12px;text-align:center;border-bottom:1px solid #f1f5f9;">
+            <p style="margin:0;color:${BRAND.gold};font-size:24px;font-weight:700;line-height:1.15;">${s.value}</p>
+            <p style="margin:6px 0 0 0;color:${BRAND.mutedText};font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;">${s.label}</p>
+          </td>`;
+
+  const statRows: string[] = [];
+  for (let i = 0; i < stats.length; i += 2) {
+    const pair = stats.slice(i, i + 2);
+    let row = `<tr>${pair.map(statCell).join("")}</tr>`;
+    if (pair.length === 1) {
+      row = `<tr>${pair.map(statCell).join("")}<td width="50%" style="border-bottom:1px solid #f1f5f9;">&nbsp;</td></tr>`;
+    }
+    statRows.push(row);
+  }
+
+  /* ── Sections détaillées ── */
+  const sectionsHtml = sections
+    .map((sec) => {
+      if (!sec.lines.length) return "";
+      const items = sec.lines
+        .map(
+          (line) => `
+            <tr>
+              <td style="padding:7px 0;color:${BRAND.bodyText};font-size:14px;line-height:1.6;">
+                <span style="color:${BRAND.gold};font-size:12px;">&#9670;</span>&nbsp;&nbsp;${line}
+              </td>
+            </tr>`,
+        )
+        .join("");
+      return `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:22px;">
+      <tr>
+        <td>
+          <p style="margin:0 0 6px 0;color:${BRAND.gold};font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">${sec.title}</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">${items}</table>
+        </td>
+      </tr>
+    </table>`;
+    })
+    .join("");
+
+  return `
+    ${intro}
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:20px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+      ${statRows.join("")}
+    </table>
+    ${sectionsHtml}`;
+}
+
 /* ═══════════════════════════════════════════════════════════════
    MAIN TEMPLATE GENERATOR
    ═══════════════════════════════════════════════════════════════ */

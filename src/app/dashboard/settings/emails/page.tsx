@@ -33,8 +33,10 @@ interface EmailSettingsResponse {
     fromName: string;
     immediate: boolean;
     summary: boolean;
+    weeklyReport: boolean;
     hasPassword: boolean;
     lastSummaryAt: string | null;
+    lastWeeklyAt: string | null;
   };
   status: { ready: boolean; source: "household" | "global" | "env" | "none"; label: string };
   ownerEmail: string | null;
@@ -67,6 +69,7 @@ export default function EmailSettingsPage() {
     fromName: "",
     immediate: true,
     summary: true,
+    weeklyReport: true,
     customHost: "",
     customPort: 587,
     customSecure: false,
@@ -85,6 +88,7 @@ export default function EmailSettingsPage() {
         fromName: d.settings.fromName,
         immediate: d.settings.immediate,
         summary: d.settings.summary,
+        weeklyReport: d.settings.weeklyReport,
         customHost: "",
         customPort: 587,
         customSecure: false,
@@ -110,6 +114,7 @@ export default function EmailSettingsPage() {
         fromName: draft.fromName.trim(),
         immediate: draft.immediate,
         summary: draft.summary,
+        weeklyReport: draft.weeklyReport,
       };
       if (draft.provider === "custom") {
         body.host = draft.customHost.trim();
@@ -379,6 +384,37 @@ export default function EmailSettingsPage() {
               <span
                 className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${
                   draft.summary ? "left-[22px]" : "left-0.5"
+                }`}
+              />
+            </button>
+          </label>
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <p className="text-sm font-medium">Rapport hebdomadaire (dimanche 19h00)</p>
+              <p className="text-xs text-foreground/60">
+                Un bilan complet chaque dimanche soir : activités, présences, tâches, dépenses et vie
+                de maison.
+                {data?.settings.lastWeeklyAt
+                  ? ` Dernier envoi : ${new Date(data.settings.lastWeeklyAt).toLocaleDateString("fr-FR", {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                    })}.`
+                  : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draft.weeklyReport}
+              onClick={() => setDraft((p) => ({ ...p, weeklyReport: !p.weeklyReport }))}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                draft.weeklyReport ? "bg-cyan-500" : "bg-muted"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${
+                  draft.weeklyReport ? "left-[22px]" : "left-0.5"
                 }`}
               />
             </button>

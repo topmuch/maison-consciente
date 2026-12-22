@@ -54,6 +54,11 @@
       "name": "Messages",
       "url": "/?view=messages",
       "description": "Voir les messages du foyer"
+    },
+    {
+      "name": "Connexion",
+      "url": "/connexion",
+      "description": "Se connecter à votre espace Maellis"
     }
   ]
 }

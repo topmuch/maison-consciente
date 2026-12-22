@@ -9,8 +9,8 @@
       du foyer annoncent à voix haute (page QR + dashboard)
    3. Écrit une notification écrite dans Household.notificationLog
       (visible dans la cloche, même quand le MUTE est actif)
-   4. Avance la récurrence (hourly/daily/weekly/monthly) ou marque
-      le rappel ponctuel comme déclenché — rattrapage automatique
+   4. Avance la récurrence (hourly/daily/weekly/monthly/everyN) ou
+      marque le rappel ponctuel comme déclenché — rattrapage automatique
       à la réouverture de l'app (missedReminders du briefing).
 
    Les annonces fonctionnent même quand l'app n'est pas ouverte :
@@ -20,7 +20,7 @@
 import crypto from 'crypto';
 import { db } from '@/core/db';
 import { broadcastEvent } from '@/lib/sse';
-import { computeNextStrict, isValidRecurrence } from '@/lib/reminder-utils';
+import { computeNextStrict, isValidEveryNDays, isValidRecurrence } from '@/lib/reminder-utils';
 
 const TICK_MS = 30 * 1000;
 const MAX_BATCH = 30;
@@ -77,7 +77,17 @@ async function tick(): Promise<void> {
 
       // 3. Récurrence ou clôture
       const rule = reminder.recurrenceRule;
-      if (reminder.isRecurring && isValidRecurrence(rule)) {
+      // Règle "everyN" : avance de everyNDays jours (requis avec la règle)
+      const everyNReady =
+        rule === 'everyN' && isValidEveryNDays(reminder.everyNDays);
+      if (reminder.isRecurring && isValidRecurrence(rule) && everyNReady) {
+        const base = reminder.nextFireAt ?? now;
+        const next = computeNextStrict(rule, now, base, reminder.everyNDays);
+        await db.reminder.update({
+          where: { id: reminder.id },
+          data: { lastFiredAt: now, nextFireAt: next, triggerAt: next, notified: false },
+        });
+      } else if (reminder.isRecurring && isValidRecurrence(rule)) {
         const base = reminder.nextFireAt ?? now;
         const next = computeNextStrict(rule, now, base);
         await db.reminder.update({

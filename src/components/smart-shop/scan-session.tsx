@@ -180,7 +180,10 @@ function ScanSessionRealtime() {
     [],
   );
   const { status, ownUserId } = useShopRealtime({ onEvent: handler });
-  ownRef.current = ownUserId;
+  // Synchronisation après rendu — jamais pendant le rendu (règle react-hooks)
+  useEffect(() => {
+    ownRef.current = ownUserId;
+  }, [ownUserId]);
   return (
     <div className="fixed top-3 right-3 z-[70] flex items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 backdrop-blur">
       <span className={`h-1.5 w-1.5 rounded-full ${status === 'online' ? 'bg-emerald-400' : 'animate-pulse bg-red-400'}`} />

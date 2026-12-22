@@ -49,6 +49,7 @@ import {
   Compass,
   AppWindow,
   Siren,
+  WifiOff,
 } from 'lucide-react';
 import {
   MessagesCard,
@@ -125,6 +126,7 @@ import { SmartShopSection } from '@/components/scan/smart-shop-section';
 import { ScanVoiceIntegration } from '@/components/voice/scan-voice-assistant';
 import { CastTvModal } from '@/components/scan/cast-tv-modal';
 import { SoundBed } from '@/components/ambient/sound-bed';
+import { appOffline, dateFR, portalKey } from '@/lib/app-offline';
 
 /* ═══════════════════════════════════════════════════════════════
    PORTAIL FAMILIAL — CONCEPT 1 « COCKPIT IMMERSIF »
@@ -463,6 +465,9 @@ export function ScanPortalView({
   const [state, setState] = useState<ScanState>({ status: 'loading' });
   const [hour, setHour] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  // Mode hors-ligne : date du « dernier état connu » IndexedDB affiché
+  // (bandeau ambré + menu du jour / recettes sauvegardés par zone)
+  const [offlineSince, setOfflineSince] = useState<number | null>(null);
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState(false);
   // Concept 1 : navigation verticale à gauche — onglet selon la pièce
@@ -515,9 +520,27 @@ export function ScanPortalView({
               : data?.error || 'Une erreur est survenue lors du scan.',
         };
       }
+      // Succès : le payload devient le « dernier état connu » (IndexedDB)
+      // — menu du jour, recettes et widgets restent lisibles hors-ligne.
+      setOfflineSince(null);
+      void appOffline.savePayload(portalKey(zoneSlug), { data, savedAt: Date.now() });
       return data as ScanResult;
     } catch {
-      return { error: 'Connexion impossible. Vérifiez votre réseau.' };
+      // Réseau indisponible : repli sur le dernier état connu de cette zone
+      try {
+        const payload = await appOffline.getPayload(portalKey(zoneSlug));
+        if (payload?.data) {
+          setOfflineSince(payload.savedAt);
+          return payload.data as ScanResult;
+        }
+      } catch {
+        /* IndexedDB indisponible — on passe à l'erreur réseau classique */
+      }
+      return {
+        error: !appOffline.isOnline()
+          ? 'Vous êtes hors ligne et ce QR n\u2019a pas encore été visité. Reconnectez-vous puis réessayez.'
+          : 'Connexion impossible. Vérifiez votre réseau.',
+      };
     }
   };
 
@@ -978,6 +1001,30 @@ export function ScanPortalView({
       )}
 
       <div className="relative z-10 mx-auto flex w-full max-w-[1500px] flex-col px-3 pb-36 pt-4 min-[768px]:px-5 min-[1400px]:px-8 min-[1400px]:pb-40 min-[1400px]:pt-6">
+        {/* ─── BANDEAU HORS-LIGNE : dernier état connu IndexedDB (menu, recettes, widgets) ─── */}
+        {offlineSince !== null && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            role="status"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.08] px-4 py-2.5 backdrop-blur-xl"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <WifiOff className="h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+              <p className="truncate text-xs font-medium text-amber-100/90">
+                Mode hors-ligne — données du {dateFR(offlineSince)}
+              </p>
+            </div>
+            <button
+              onClick={() => void retryScan()}
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-400/20"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+              Réessayer
+            </button>
+          </motion.div>
+        )}
+
         <AnimatePresence mode="wait">
           {/* ─── LOADING ─── */}
           {state.status === 'loading' && (

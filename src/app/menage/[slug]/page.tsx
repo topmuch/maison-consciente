@@ -38,6 +38,7 @@ import {
   X,
   Plus,
   ChevronDown,
+  ChevronRight,
   HeartHandshake,
   Brush,
 } from 'lucide-react';
@@ -67,8 +68,20 @@ interface TodayState {
   departureTasks: Record<string, boolean>;
   supplies: Array<{ item: string; at: string }>;
   issues: Array<{ note: string; photos: string[]; at: string }>;
+  zonePhotos: Array<{ zone: string; phase: 'avant' | 'apres'; photos: string[]; at: string }>;
   doneAt: string | null;
   donePhotos: string[];
+}
+
+/* ── Staff maison (badge QR personnel) ── */
+interface PortalStaff {
+  id: string;
+  name: string;
+  role: string;
+}
+
+interface PortalStaffItem extends PortalStaff {
+  badgeToken: string;
 }
 
 type LoadState =
@@ -82,6 +95,18 @@ const ZONE_LABELS: Record<string, { label: string; emoji: string }> = {
   salle_de_bain: { label: 'Salle de bain', emoji: '🚿' },
   cuisine: { label: 'Cuisine', emoji: '🍳' },
 };
+
+/* Rôles du staff maison (écran « Qui êtes-vous ? ») */
+const STAFF_ROLE_LABELS: Record<string, string> = {
+  menage: 'Ménage',
+  cuisine: 'Cuisine',
+  jardin: 'Jardin',
+  gardien: 'Gardien',
+  autre: 'Autre',
+};
+
+/* Pastilles colorées des cartes d'identification (violet / teal / ambre…) */
+const STAFF_PICKER_COLORS = ['#a78bfa', '#22e3c0', '#fbbf24', '#fb7185', '#34d399', '#fb923c'];
 
 function zoneMeta(key: string) {
   return ZONE_LABELS[key] || { label: key, emoji: '🏠' };
@@ -150,6 +175,19 @@ export default function MenagePortalPage({
   const doneInputRef = useRef<HTMLInputElement>(null);
   const [showDoneModal, setShowDoneModal] = useState(false);
 
+  /* ── Staff maison identifié (badge QR) ── */
+  const [staff, setStaff] = useState<PortalStaff | null>(null);
+  const [staffRequired, setStaffRequired] = useState(false);
+  const [staffList, setStaffList] = useState<PortalStaffItem[]>([]);
+  const [showStaffPicker, setShowStaffPicker] = useState(false);
+  const [identifying, setIdentifying] = useState<string | null>(null);
+  const staffTokenRef = useRef<string | null>(null);
+
+  /* ── Photos avant / après par zone ── */
+  const zonePhotoInputRef = useRef<HTMLInputElement>(null);
+  const photoTargetRef = useRef<{ zone: string; phase: 'photo_before' | 'photo_after' } | null>(null);
+  const [zonePhotoBusy, setZonePhotoBusy] = useState<string | null>(null);
+
   /* ── Toast auto-hide ── */
   useEffect(() => {
     if (!toast) return;
@@ -159,11 +197,19 @@ export default function MenagePortalPage({
 
   const notify = useCallback((msg: string, ok = true) => setToast({ msg, ok }), []);
 
-  /* ── Chargement initial ── */
-  useEffect(() => {
-    (async () => {
+  /* ── Chargement initial (+ badge staff scanné dans l'URL ou mémorisé) ── */
+  const loadPortal = useCallback(
+    async (forcedToken?: string): Promise<void> => {
+      const lsKey = `maellis_hk_staff_${slug}`;
+      const urlToken = new URLSearchParams(window.location.search).get('staff');
+      const stored = localStorage.getItem(lsKey);
+      // Priorité : badge scanné dans l'URL > badge mémorisé (localStorage)
+      const token = forcedToken || urlToken || stored;
+      if (urlToken) localStorage.setItem(lsKey, urlToken);
+      const qs = new URLSearchParams({ slug });
+      if (token) qs.set('staff', token);
       try {
-        const res = await fetch(`/api/housekeeper/portal?slug=${encodeURIComponent(slug)}`);
+        const res = await fetch(`/api/housekeeper/portal?${qs.toString()}`);
         const data = await res.json();
         if (!res.ok || !data.success) {
           setState({ status: 'error', message: data.error || 'QR introuvable' });
@@ -172,21 +218,53 @@ export default function MenagePortalPage({
         setHouseholdName(data.householdName || '');
         setConfig(data.config as HousekeeperPortalConfig);
         setToday(data.today as TodayState);
+        const apiStaff = (data.staff || null) as PortalStaff | null;
+        setStaff(apiStaff);
+        if (apiStaff) {
+          // Badge valide : identification confirmée et mémorisée
+          if (token) {
+            localStorage.setItem(lsKey, token);
+            staffTokenRef.current = token;
+          }
+          setStaffRequired(false);
+          setShowStaffPicker(false);
+        } else {
+          // Token périmé / révoqué : purge locale puis écran de choix si besoin
+          if (stored) localStorage.removeItem(lsKey);
+          staffTokenRef.current = null;
+          const required = !!data.staffRequired;
+          setStaffRequired(required);
+          setStaffList((data.staffList || []) as PortalStaffItem[]);
+          setShowStaffPicker(required);
+        }
         setState({ status: 'ready' });
       } catch {
         setState({ status: 'error', message: 'Erreur de connexion' });
       }
-    })();
-  }, [slug]);
+    },
+    [slug],
+  );
 
-  /* ── Appel d'action générique ── */
+  useEffect(() => {
+    const run = async () => {
+      await loadPortal();
+    };
+    void run();
+  }, [loadPortal]);
+
+  /* ── Appel d'action générique (le badge staff est joint à chaque action) ── */
   const postAction = useCallback(
     async (action: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown> | null> => {
       try {
         const res = await fetch('/api/housekeeper/portal', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug, action, ...payload }),
+          body: JSON.stringify({
+            slug,
+            action,
+            staffToken: staffTokenRef.current || undefined,
+            ...payload,
+          }),
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -201,6 +279,68 @@ export default function MenagePortalPage({
     },
     [slug, notify],
   );
+
+  /* ── Identification staff (écran « Qui êtes-vous ? ») ── */
+  const identifyStaff = async (item: PortalStaffItem) => {
+    if (identifying) return;
+    setIdentifying(item.id);
+    try {
+      const res = await fetch('/api/housekeeper/portal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, action: 'identify_staff', staffToken: item.badgeToken }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.staff) {
+        localStorage.setItem(`maellis_hk_staff_${slug}`, item.badgeToken);
+        staffTokenRef.current = item.badgeToken;
+        setStaff(data.staff as PortalStaff);
+        setShowStaffPicker(false);
+        await loadPortal(item.badgeToken);
+        notify(`Bienvenue ${data.staff.name} — vous êtes identifié(e)`);
+      } else {
+        notify(data.error || 'Badge invalide', false);
+      }
+    } catch {
+      notify('Erreur réseau', false);
+    }
+    setIdentifying(null);
+  };
+
+  /* ── Photos AVANT / APRÈS par zone ── */
+  const openZonePhoto = (zone: string, phase: 'photo_before' | 'photo_after') => {
+    photoTargetRef.current = { zone, phase };
+    zonePhotoInputRef.current?.click();
+  };
+
+  const handleZonePhotoFile = async (files: FileList | null) => {
+    const target = photoTargetRef.current;
+    if (!files?.length || !target) return;
+    const photo = await compressPhoto(files[0]);
+    setZonePhotoBusy(`${target.zone}:${target.phase}`);
+    const r = await postAction(target.phase, { zone: target.zone, photos: [photo] });
+    if (r && today) {
+      setToday({
+        ...today,
+        zonePhotos: [
+          ...today.zonePhotos,
+          {
+            zone: target.zone,
+            phase: target.phase === 'photo_before' ? 'avant' : 'apres',
+            photos: [photo],
+            at: new Date().toISOString(),
+          },
+        ],
+      });
+      notify(
+        target.phase === 'photo_before'
+          ? 'Photo AVANT enregistrée — la famille la verra dans le journal'
+          : 'Photo APRÈS enregistrée — la famille la verra dans le journal',
+      );
+    }
+    setZonePhotoBusy(null);
+    photoTargetRef.current = null;
+  };
 
   /* ── Pointage ── */
   const handleArrival = async () => {
@@ -381,10 +521,98 @@ export default function MenagePortalPage({
 
   if (!config || !today) return null;
 
-  const greeting = config.housekeeperName ? `Bonjour ${config.housekeeperName}` : 'Bonjour';
+  const greeting = staff?.name
+    ? `Bonjour ${staff.name}`
+    : config.housekeeperName
+      ? `Bonjour ${config.housekeeperName}`
+      : 'Bonjour';
+
+  /* ── Écran « Qui êtes-vous ? » : le foyer a du staff actif et
+     aucun badge valide n'a été fourni (URL ni localStorage) ── */
+  if (showStaffPicker && staffRequired) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#0b1120] px-4 py-10 text-white">
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, y: -16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -16 }}
+              className={`fixed left-1/2 top-4 z-[120] w-[92%] max-w-sm -translate-x-1/2 rounded-2xl border px-4 py-3 text-sm font-medium shadow-xl ${
+                toast.ok
+                  ? 'border-emerald-500/40 bg-emerald-950/95 text-emerald-200'
+                  : 'border-rose-500/40 bg-rose-950/95 text-rose-200'
+              }`}
+            >
+              {toast.msg}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-amber-400/80">
+          Portail ménage · {householdName}
+        </p>
+        <h1 className="mt-2 font-serif text-2xl font-bold">Qui êtes-vous ?</h1>
+        <p className="mt-1.5 max-w-xs text-center text-xs leading-relaxed text-white/50">
+          Choisissez votre nom : vos pointages et photos seront signés à votre prénom.
+        </p>
+        <div className="mt-6 grid w-full max-w-sm gap-2.5">
+          {staffList.map((s, i) => {
+            const color = STAFF_PICKER_COLORS[i % STAFF_PICKER_COLORS.length];
+            return (
+              <button
+                key={s.id}
+                onClick={() => void identifyStaff(s)}
+                disabled={identifying !== null}
+                className="flex min-h-[68px] items-center gap-3 rounded-3xl border border-white/10 bg-white/[0.05] px-4 py-3 text-left transition-all hover:border-white/25 active:scale-[0.98] disabled:opacity-60"
+              >
+                <span
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold"
+                  style={{ background: `${color}33`, color }}
+                  aria-hidden="true"
+                >
+                  {s.name.charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-white/90">{s.name}</span>
+                  <span className="block text-[11px] text-white/50">
+                    {STAFF_ROLE_LABELS[s.role] || s.role}
+                  </span>
+                </span>
+                {identifying === s.id ? (
+                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-amber-300" />
+                ) : (
+                  <ChevronRight className="h-5 w-5 shrink-0 text-white/30" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {staffList.length === 0 && (
+          <p className="mt-6 text-center text-xs text-white/50">Aucun personnel enregistré pour le moment.</p>
+        )}
+        <p className="mt-7 max-w-xs text-center text-[11px] leading-relaxed text-white/30">
+          Badge perdu ou téléphone changé ? Scannez simplement votre QR personnel,
+          ou demandez au propriétaire de vous en imprimer un nouveau.
+        </p>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#0b1120] pb-16 text-white">
+      {/* ── Input photo caché (Avant / Après par zone) ── */}
+      <input
+        ref={zonePhotoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          void handleZonePhotoFile(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
       {/* ── Toast ── */}
       <AnimatePresence>
         {toast && (
@@ -459,6 +687,21 @@ export default function MenagePortalPage({
       </section>
 
       <div className="space-y-5 px-4 pt-2">
+        {/* ═══ BANDEAU IDENTIFICATION STAFF ═══ */}
+        {staff && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-violet-500/30 bg-violet-500/10 px-3.5 py-2.5">
+            <p className="text-[11px] text-violet-200">
+              Vous êtes identifié(e) comme <strong className="font-bold">{staff.name}</strong>
+            </p>
+            <button
+              onClick={() => setShowStaffPicker(true)}
+              className="shrink-0 text-[10px] font-semibold text-white/45 underline underline-offset-2"
+            >
+              Ce n&apos;est pas vous ?
+            </button>
+          </div>
+        )}
+
         {/* ═══ 2. CONSIGNE DU JOUR / PRIORITÉS ═══ */}
         {config.dailyNotes.length > 0 && (
           <section className="overflow-hidden rounded-3xl border border-amber-500/40 bg-amber-500/10">
@@ -576,6 +819,34 @@ export default function MenagePortalPage({
                               </button>
                             );
                           })}
+                          {/* Photos AVANT / APRÈS — preuves pour la famille */}
+                          <div className="mt-1 flex gap-2">
+                            {(
+                              [
+                                { phase: 'photo_before' as const, label: 'Avant', cls: 'border-violet-500/40 bg-violet-500/15 text-violet-300' },
+                                { phase: 'photo_after' as const, label: 'Après', cls: 'border-teal-500/40 bg-teal-500/15 text-teal-300' },
+                              ]
+                            ).map(({ phase, label, cls }) => {
+                              const count = today.zonePhotos.filter(
+                                (zp) => zp.zone === zoneKey && zp.phase === (phase === 'photo_before' ? 'avant' : 'apres'),
+                              ).length;
+                              return (
+                                <button
+                                  key={phase}
+                                  onClick={() => openZonePhoto(zoneKey, phase)}
+                                  disabled={zonePhotoBusy !== null}
+                                  className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all active:scale-[0.98] disabled:opacity-50 ${cls}`}
+                                >
+                                  {zonePhotoBusy === `${zoneKey}:${phase}` ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Camera className="h-4 w-4" />
+                                  )}
+                                  Photo {label}{count > 0 ? ` (${count})` : ''}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </motion.div>
                     )}
