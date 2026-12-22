@@ -1,23 +1,24 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Check, Moon, Sparkles, Palette, ChevronLeft, Images, Info } from 'lucide-react';
+import { Check, Moon, QrCode, ChevronLeft, Info } from 'lucide-react';
 import Link from 'next/link';
-import { TemplateSelector } from '@/components/themes/TemplateSelector';
 import { useTemplate } from '@/components/themes/TemplateProvider';
 import { cn } from '@/lib/utils';
 
 /* ═══════════════════════════════════════════════════════
    MAISON CONSCIENTE — Onglet « Template » des Paramètres
 
-   Deux choix principaux :
-   - LUXE   : le template historique (design néon violet &
-              cyan, halos lumineux, images de fond).
-   - DARK   : le même design / la même architecture, mais
-              fond noir pur, sans images ni halos de fond.
+   Ce choix pilote le DESIGN DES PAGES QR (portails salon,
+   chambre, cuisine, entrée…) — PAS le dashboard, qui garde
+   toujours son design Luxe historique.
 
-   Les autres templates existants restent disponibles
-   plus bas (« Autres templates » + saisonniers).
+   Deux choix :
+   - ANCIEN : le template QR historique — photo de la pièce
+     en fond plein écran + halos violets/corail.
+   - DARK : exactement la même architecture (mêmes widgets,
+     mêmes onglets, mêmes cartes), mais fond noir pur, sans
+     aucune image ni halo de fond.
    ═══════════════════════════════════════════════════════ */
 
 const fadeUp = {
@@ -25,9 +26,9 @@ const fadeUp = {
   animate: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] } },
 };
 
-/* ── Aperçu miniature fidèle au design réel du dashboard ── */
+/* ── Aperçu miniature fidèle au portail QR réel ── */
 
-function MiniPreview({ variant }: { variant: 'luxe' | 'dark' }) {
+function MiniPreviewQr({ variant }: { variant: 'ancien' | 'dark' }) {
   const isDark = variant === 'dark';
   return (
     <div
@@ -39,77 +40,72 @@ function MiniPreview({ variant }: { variant: 'luxe' | 'dark' }) {
         isDark
           ? undefined
           : {
-              backgroundColor: '#160a2e',
+              backgroundColor: '#14101f',
               backgroundImage:
-                'radial-gradient(ellipse 70% 55% at 82% 100%, rgba(139,44,230,0.28), transparent 70%), radial-gradient(ellipse 50% 40% at 10% 88%, rgba(0,229,208,0.10), transparent 70%)',
+                'linear-gradient(180deg, rgba(90,60,140,0.55) 0%, rgba(70,45,110,0.35) 45%, rgba(20,14,32,0.9) 100%), radial-gradient(ellipse 80% 60% at 50% 0%, rgba(139,92,246,0.30), transparent 65%)',
             }
       }
     >
-      {/* Sidebar miniature (architecture conservée dans les deux) */}
+      {/* Bandeau « photo de la pièce » — uniquement dans l'ancien template */}
+      {!isDark && (
+        <div
+          className="absolute inset-x-0 top-0 h-16"
+          style={{
+            backgroundImage:
+              'linear-gradient(180deg, rgba(255,140,90,0.18), rgba(120,80,160,0.25)), linear-gradient(100deg, #3a2a55 0%, #54386f 40%, #2c2140 100%)',
+          }}
+        >
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="rounded-full bg-black/35 px-2 py-0.5 text-[9px] font-medium text-white/70">
+              photo de la pièce en fond
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Salutation */}
+      <div className="absolute left-3 top-3 flex flex-col gap-1">
+        <div className="h-2.5 w-28 rounded-full bg-white/70" />
+        <div className={cn('h-1.5 w-20 rounded-full', isDark ? 'bg-white/25' : 'bg-white/40')} />
+      </div>
+
+      {/* Cartes widgets (même architecture dans les deux) */}
+      <div className="absolute left-3 right-3 top-20 flex gap-2">
+        {[0, 1].map((i) => (
+          <div
+            key={i}
+            className={cn(
+              'flex-1 rounded-lg border p-2',
+              isDark ? 'border-white/10 bg-white/[0.05]' : 'border-white/15 bg-white/[0.10] backdrop-blur-sm',
+            )}
+          >
+            <div
+              className={cn(
+                'mb-1.5 h-1.5 w-10 rounded-full',
+                i === 0 ? 'bg-[#00e5d0]/70' : 'bg-[#ff6b4a]/70',
+              )}
+            />
+            <div className={cn('h-1.5 w-full rounded-full', isDark ? 'bg-white/15' : 'bg-white/30')} />
+          </div>
+        ))}
+      </div>
+
+      {/* Barre d'onglets du bas (identique dans les deux) */}
       <div
         className={cn(
-          'absolute left-0 top-0 bottom-0 w-12 border-r flex flex-col items-center gap-2 py-2.5',
-          isDark ? 'bg-[#0a0a0c] border-white/10' : 'bg-[#140726] border-purple-500/20',
+          'absolute inset-x-3 bottom-2 flex items-center justify-around rounded-lg border px-2 py-1.5',
+          isDark ? 'border-white/10 bg-white/[0.04]' : 'border-white/15 bg-white/[0.08]',
         )}
       >
-        <div className="w-6 h-6 rounded-lg bg-[#00e5d0]/20 border border-[#00e5d0]/40" />
         {[0, 1, 2, 3].map((i) => (
           <div
             key={i}
             className={cn(
-              'w-7 h-1.5 rounded-full',
-              i === 0
-                ? 'bg-[#00e5d0]/70'
-                : isDark
-                  ? 'bg-white/15'
-                  : 'bg-white/20',
+              'h-1.5 w-7 rounded-full',
+              i === 0 ? 'bg-[#00e5d0]/80' : isDark ? 'bg-white/20' : 'bg-white/35',
             )}
           />
         ))}
-      </div>
-
-      {/* Contenu miniature */}
-      <div className="absolute left-14 right-3 top-3 bottom-3 space-y-2">
-        {/* Halo décoratif — uniquement en Luxe */}
-        {!isDark && (
-          <div className="absolute -top-8 -right-8 w-28 h-28 rounded-full bg-purple-500/25 blur-2xl" />
-        )}
-        <div className={cn('h-2.5 w-24 rounded-full', isDark ? 'bg-white/25' : 'bg-white/35')} />
-        <div className="flex gap-2">
-          <div
-            className={cn(
-              'flex-1 h-14 rounded-lg border',
-              isDark ? 'bg-white/[0.04] border-white/10' : 'bg-white/[0.06] border-purple-400/20',
-            )}
-          >
-            <div className="p-2 space-y-1.5">
-              <div className="h-1.5 w-10 rounded-full bg-[#00e5d0]/60" />
-              <div className={cn('h-1.5 w-14 rounded-full', isDark ? 'bg-white/20' : 'bg-white/30')} />
-            </div>
-          </div>
-          <div
-            className={cn(
-              'flex-1 h-14 rounded-lg border',
-              isDark ? 'bg-white/[0.04] border-white/10' : 'bg-white/[0.06] border-purple-400/20',
-            )}
-          >
-            <div className="p-2 space-y-1.5">
-              <div className="h-1.5 w-12 rounded-full bg-[#ff6b4a]/60" />
-              <div className={cn('h-1.5 w-10 rounded-full', isDark ? 'bg-white/20' : 'bg-white/30')} />
-            </div>
-          </div>
-        </div>
-        <div
-          className={cn(
-            'h-9 rounded-lg border',
-            isDark ? 'bg-white/[0.04] border-white/10' : 'bg-white/[0.06] border-purple-400/20',
-          )}
-        >
-          <div className="p-2 flex items-center gap-2">
-            <div className="w-4 h-4 rounded-full bg-[#3ee6a0]/40" />
-            <div className={cn('h-1.5 flex-1 rounded-full', isDark ? 'bg-white/15' : 'bg-white/25')} />
-          </div>
-        </div>
       </div>
 
       {/* Étiquette du variant */}
@@ -121,7 +117,7 @@ function MiniPreview({ variant }: { variant: 'luxe' | 'dark' }) {
             : 'bg-[#2a1747]/80 border-purple-400/30 text-purple-200',
         )}
       >
-        {isDark ? 'Fond noir — sans images' : 'Halos & images de fond'}
+        {isDark ? 'Fond noir — sans images' : 'Photo & halos'}
       </div>
     </div>
   );
@@ -135,19 +131,19 @@ export default function TemplateSettingsPage() {
   const mainChoices = [
     {
       slug: 'nexus-modern',
-      name: 'Luxe',
-      subtitle: 'Template actuel (ancien)',
+      name: 'Ancien',
+      subtitle: 'Le template QR actuel (avec images)',
       description:
-        'Votre design historique, conservé à l\u2019identique : fond violet profond, halos lumineux, images de fond décoratives, accents cyan & corail.',
-      icon: Sparkles,
-      variant: 'luxe' as const,
+        'Le design historique de vos pages QR : photo de la pièce en fond plein écran, halos violets & corail, voiles de lisibilité — conservé à l\u2019identique.',
+      icon: QrCode,
+      variant: 'ancien' as const,
     },
     {
       slug: 'dark',
       name: 'Dark',
       subtitle: 'Nouveau — fond noir sans images',
       description:
-        'Exactement la même architecture et le même design que Luxe (mêmes menus, mêmes cartes, mêmes couleurs d\u2019accent), mais sur un fond noir pur, sans aucune image ni halo de fond.',
+        'Exactement la même architecture que l\u2019ancien template (mêmes widgets, mêmes onglets, mêmes cartes, mêmes couleurs d\u2019accent), mais sur un fond noir pur, sans photo ni halo de fond.',
       icon: Moon,
       variant: 'dark' as const,
     },
@@ -166,12 +162,12 @@ export default function TemplateSettingsPage() {
         </Link>
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">
-            <Palette className="w-6 h-6 text-purple-400" />
+            <QrCode className="w-6 h-6 text-purple-400" />
           </div>
           <div>
             <h1 className="text-2xl font-serif font-bold text-foreground">Template</h1>
             <p className="text-sm text-muted-foreground">
-              Choisissez l&apos;habillage de votre interface — deux designs principaux
+              Choisissez le design de vos <strong className="text-foreground/80">pages QR</strong> — deux habillages
             </p>
           </div>
         </div>
@@ -211,7 +207,7 @@ export default function TemplateSettingsPage() {
                 </div>
               </div>
 
-              <MiniPreview variant={choice.variant} />
+              <MiniPreviewQr variant={choice.variant} />
 
               <p className="text-xs text-muted-foreground mt-3 leading-relaxed">{choice.description}</p>
             </button>
@@ -223,20 +219,11 @@ export default function TemplateSettingsPage() {
       <div className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/30 p-3.5">
         <Info className="w-4 h-4 text-[#00e5d0] mt-0.5 shrink-0" />
         <p className="text-[11px] text-muted-foreground leading-relaxed">
-          Le template est enregistré pour <strong className="text-foreground/80">tout votre foyer</strong> (tous
-          les membres connectés voient le même habillage) et s&apos;applique instantanément — un clic suffit pour
-          basculer entre Luxe et Dark.
+          Ce choix s&apos;applique aux <strong className="text-foreground/80">pages ouvertes par vos QR codes</strong>{' '}
+          (salon, chambre, cuisine, entrée…) pour <strong className="text-foreground/80">tout votre foyer</strong>, et
+          prend effet au prochain scan ou rechargement de la page. Le tableau de bord garde toujours son design Luxe.
         </p>
       </div>
-
-      {/* Autres templates conservés */}
-      <motion.div variants={fadeUp} initial="initial" animate="animate">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-4 flex items-center gap-2">
-          <Images className="w-4 h-4" />
-          Autres templates
-        </h2>
-        <TemplateSelector showSeasonal excludeSlugs={['nexus-modern', 'dark']} />
-      </motion.div>
     </div>
   );
 }

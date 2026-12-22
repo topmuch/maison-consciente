@@ -357,6 +357,9 @@ interface ScanResult {
   /** Portail invité : true pour les zones entrée/hall (payload filtré côté serveur). */
   isEntrance?: boolean;
   householdMaisonCode?: string | null;
+  /** Template QR du foyer (« nexus-modern » = ancien avec images de fond,
+      « dark » = même architecture sur fond noir pur sans images). */
+  templateSlug?: string | null;
   /* ── Widgets famille Maellis (sessions HEAD) ── */
   playlists?: PlaylistData[];
   familyMembers?: FamilyMemberData[];
@@ -801,6 +804,12 @@ export function ScanPortalView({
       ? ZONE_COLORS[state.data.zone.color]?.hex || '#00e5d0'
       : '#00e5d0';
 
+  /* ── Template QR du foyer ──
+     « dark » = même architecture que le template ancien (mêmes widgets,
+     mêmes onglets, mêmes cartes), mais fond noir pur : ni photo de la
+     pièce plein écran, ni halos violets/corail en arrière-plan. */
+  const qrIsDark = state.status === 'success' && state.data.templateSlug === 'dark';
+
   const greeting =
     hour !== null
       ? hour < 6
@@ -939,12 +948,13 @@ export function ScanPortalView({
     <div
       className="relative min-h-screen"
       style={{
-        background:
-          'radial-gradient(1200px 800px at 50% -10%, rgba(139,92,246,0.25), transparent 60%), radial-gradient(900px 600px at 90% 110%, rgba(255,107,74,0.18), transparent 55%), linear-gradient(180deg, #14101f 0%, #1a1330 45%, #120e1c 100%)',
+        background: qrIsDark
+          ? '#000000'
+          : 'radial-gradient(1200px 800px at 50% -10%, rgba(139,92,246,0.25), transparent 60%), radial-gradient(900px 600px at 90% 110%, rgba(255,107,74,0.18), transparent 55%), linear-gradient(180deg, #14101f 0%, #1a1330 45%, #120e1c 100%)',
       }}
     >
-      {/* ═══ PHOTO DE LA PIÈCE PLEIN ÉCRAN (Concept 1) ═══ */}
-      {state.status === 'success' && roomPhoto(state.data.zone.name) && (
+      {/* ═══ PHOTO DE LA PIÈCE PLEIN ÉCRAN (Concept 1 — template ancien uniquement) ═══ */}
+      {!qrIsDark && state.status === 'success' && roomPhoto(state.data.zone.name) && (
         <div className="fixed inset-0 z-0" aria-hidden>
           { }
           <img

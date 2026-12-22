@@ -6,9 +6,17 @@ import { getTemplate, type TemplateConfig } from '@/lib/templates-config';
 /* ═══════════════════════════════════════════════════════
    MAISON CONSCIENTE — Template Provider
 
-   Injects CSS variables from the selected template onto
-   the document root. Persists selection to localStorage
-   and syncs with the server.
+   Le choix enregistré (household.templateSlug) désigne le
+   TEMPLATE QR des portails /scan/[slug] :
+   • « nexus-modern » = template ancien — photo de la pièce
+     en fond + halos violets/corail ;
+   • « dark » = même architecture, fond noir pur sans images.
+
+   Le DASHBOARD garde toujours le design Luxe historique :
+   les variables CSS injectées sur le document root sont
+   figées sur nexus-modern, quel que soit le choix QR.
+   Persiste le choix vers le serveur (PUT /api/household/template)
+   et le cache en localStorage pour l'instantanéité.
    ═══════════════════════════════════════════════════════ */
 
 const STORAGE_KEY = 'maellis-template';
@@ -53,35 +61,33 @@ export function TemplateProvider({ children, initialSlug }: TemplateProviderProp
 
   const template = getTemplate(currentSlug);
 
-  // Inject CSS variables
+  /* Le dashboard est TOUJOURS en Luxe : le slug choisi ne pilote
+     que l'habillage des pages QR (voir commentaire d'en-tête). */
+  const dashboardTemplate = getTemplate('nexus-modern');
+
+  // Inject CSS variables (figées sur le design Luxe du dashboard)
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute('data-template', template.slug);
-    root.style.setProperty('font-family', template.fontFamily);
+    root.setAttribute('data-template', dashboardTemplate.slug);
+    root.style.setProperty('font-family', dashboardTemplate.fontFamily);
 
     // Enable transition for color changes
     root.style.setProperty('transition', 'background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease');
 
     // Inject all CSS variables
-    Object.entries(template.cssVariables).forEach(([key, value]) => {
+    Object.entries(dashboardTemplate.cssVariables).forEach(([key, value]) => {
       root.style.setProperty(key, value);
     });
 
-    // Set dark/light class based on template
-    const isDark =
-      template.slug === 'nexus-modern' ||
-      template.slug === 'dark' ||
-      template.slug === 'luxury-gold' ||
-      template.slug === 'noel-festif' ||
-      template.slug === 'halloween-spooky';
-    root.classList.toggle('dark', isDark);
+    // Le design Luxe du dashboard est sombre par définition
+    root.classList.add('dark');
 
     // Cleanup transition after animation
     const timer = setTimeout(() => {
       root.style.removeProperty('transition');
     }, 500);
     return () => clearTimeout(timer);
-  }, [template]);
+  }, [dashboardTemplate]);
 
   const setTemplate = useCallback((slug: string) => {
     if (!TEMPLATES_BY_SLUG[slug]) return;

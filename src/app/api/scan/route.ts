@@ -155,6 +155,7 @@ export async function POST(request: NextRequest) {
             displayConfig: true,
             settings: true,
             timezone: true,
+            templateSlug: true,
           },
         },
       },
@@ -1007,6 +1008,9 @@ export async function POST(request: NextRequest) {
       },
       // Portail invité (entrée) : true → onglets restreints côté client
       isEntrance: isEntranceZone,
+      // Template QR du foyer : « nexus-modern » (ancien, avec images de
+      // fond) ou « dark » (même architecture, fond noir sans images)
+      templateSlug: zone.household.templateSlug || "nexus-modern",
       // Config par zone
       displayInfo,
       widgets: finalWidgets,
