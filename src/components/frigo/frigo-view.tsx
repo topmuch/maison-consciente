@@ -98,8 +98,10 @@ function ScanBarcodeModal({
         return;
       }
       onFound({
-        name: json.brand ? `${json.product.name} — ${json.brand}` : json.product.name,
-        brand: json.brand ?? null,
+        name: json.product.brand
+          ? `${json.product.name} — ${json.product.brand}`
+          : json.product.name,
+        brand: json.product.brand ?? null,
         category: smartShopToFrigoCategory(json.product.category) ?? 'autre',
         barcode: json.barcode ?? code,
         estimatedPriceFcfa:
