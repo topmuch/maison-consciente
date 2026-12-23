@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { pantryStatus } from "@/lib/pantry-utils";
 import { daysLeft } from "@/lib/frigo";
+import { resolveMemberByToken, isOwnerMember } from "@/lib/qr-owner";
 
 /* ═══════════════════════════════════════════════════════════
    FAMILY SCAN ZONES — listing public pour le QR personnel
@@ -26,24 +27,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: "token requis" }, { status: 400 });
     }
 
-    const raw = token.trim();
-    const candidates = Array.from(
-      new Set([raw, raw.replace(/^MQLS:/i, ""), raw.replace(/^MQLS[:-]/i, "")])
-    );
-    let member: {
-      id: string;
-      name: string;
-      avatarColor: string;
-      householdId: string;
-      isActive: boolean;
-    } | null = null;
-    for (const candidate of candidates) {
-      member = await prisma.familyMember.findUnique({
-        where: { scanQrToken: candidate },
-        select: { id: true, name: true, avatarColor: true, householdId: true, isActive: true },
-      });
-      if (member) break;
-    }
+    const member = await resolveMemberByToken(token);
     if (!member || !member.isActive) {
       return NextResponse.json(
         { success: false, error: "QR personnel non reconnu" },
@@ -51,6 +35,12 @@ export async function GET(req: NextRequest) {
       );
     }
     const householdId = member.householdId;
+
+    /* MODE ADMIN — le QR personnel du propriétaire donne accès au
+       bouton « Mode Admin » (gestion du système par téléphone).
+       Vérification serveur systématique (compte owner lié, email
+       propriétaire…) — voir src/lib/qr-owner.ts. */
+    const isAdmin = await isOwnerMember(member).catch(() => false);
 
     /* Photo du membre (MediaItem réservé « membre-avatar-<id> », même stockage
        que la carte Famille). URL publique /api/media?id=…&v=… — même mécanisme
@@ -194,6 +184,7 @@ export async function GET(req: NextRequest) {
         avatarColor: member.avatarColor || "#d4a853",
         avatarUrl,
         hasPhoto: Boolean(avatarItem),
+        isAdmin,
       },
       zones: zones.map((z) => ({ qrCode: z.qrCode, name: z.name })),
       frigo: frigoSummary,

@@ -44,6 +44,7 @@ const PUBLIC_API_PATHS = [
   "/api/location", // Family geolocation tracking (trackingToken-based auth)
   "/api/family/scan", // Détection famille au portail (zoneSlug + memberId/scanQrToken — anonyme comme /api/scan)
   "/api/family/scan-zones", // Listing des pièces pour la page QR personnel /m/[token] (token = autorisation)
+  "/api/admin/qr", // Mode Admin du QR personnel du propriétaire (token membre + statut owner vérifiés dans le handler)
   "/api/family/status", // "Qui est à la maison ?" — public via zoneSlug, sinon auth interne
   "/api/housekeeper", // QR Femme de ménage — portal public par slug (config: auth dans le handler)
   "/api/guest-passes/portal", // QR Invité — portail public par token (le token EST l'autorisation)

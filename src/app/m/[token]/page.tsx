@@ -23,9 +23,10 @@
 import { useCallback, useEffect, use, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, RefreshCw, WifiOff, XCircle } from 'lucide-react';
+import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, RefreshCw, ShieldCheck, WifiOff, XCircle } from 'lucide-react';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
 import { FrigoMiniCard } from '@/components/frigo/frigo-mini-card';
+import { AdminPanel } from '@/components/scan/admin-panel';
 import { MemberAvatar } from '@/components/scan/family-widgets';
 import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components/scan/portal-widgets';
 import { appOffline, dateFR, scanZonesKey, startScanQueueListener } from '@/lib/app-offline';
@@ -51,7 +52,7 @@ interface FrigoMiniItem {
 
 interface ScanZonesResponse {
   success: boolean;
-  member?: { name: string; avatarColor: string; avatarUrl?: string; hasPhoto?: boolean };
+  member?: { name: string; avatarColor: string; avatarUrl?: string; hasPhoto?: boolean; isAdmin?: boolean };
   zones?: Array<{ qrCode: string; name: string }>;
   smartShop?: SmartShopData | null;
   frigo?: FrigoMiniItem[];
@@ -92,6 +93,7 @@ export function MemberScanClient({ token }: { token: string }) {
     avatarColor: string;
     avatarUrl?: string;
     hasPhoto?: boolean;
+    isAdmin?: boolean;
   } | null>(null);
   const [zones, setZones] = useState<Array<{ qrCode: string; name: string }>>([]);
   const [selectedZone, setSelectedZone] = useState<{ qrCode: string; name: string } | null>(null);
@@ -106,6 +108,8 @@ export function MemberScanClient({ token }: { token: string }) {
   const [failedOffline, setFailedOffline] = useState(false);
   const [scanQueued, setScanQueued] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  /* MODE ADMIN — panneau de gestion du système (propriétaire uniquement) */
+  const [adminOpen, setAdminOpen] = useState(false);
 
   /* Applique un payload scan-zones (frais ou sauvegardé) — true si exploitable */
   const applyScanZones = useCallback((payload: ScanZonesResponse | null | undefined): boolean => {
@@ -218,14 +222,18 @@ export function MemberScanClient({ token }: { token: string }) {
     [token]
   );
 
-  /* ── SmartShop : le scanner a pu modifier la liste / le budget →
-        recharge silencieuse des données (sans toucher aux autres états) ── */
+  /* ── Recharge silencieuse après une modification (SmartShop, mais aussi
+        mode admin : noms de zones/membres, frigo…) sans toucher aux autres
+        états ni réinitialiser la phase en cours ── */
   const refreshSmartShop = useCallback(async () => {
     try {
       const res = await fetch(`/api/family/scan-zones?token=${encodeURIComponent(token)}`);
       const json = (await res.json()) as ScanZonesResponse;
       if (json?.success) {
+        if (json.member) setMember(json.member);
+        if (json.zones?.length) setZones(json.zones);
         setSmartShop(json.smartShop ?? null);
+        setFrigo(json.frigo ?? []);
         // Le réseau est revenu : le payload frais remplace le dernier état connu
         setOfflineSince(null);
         void appOffline.savePayload<ScanZonesResponse>(scanZonesKey(token), {
@@ -345,6 +353,16 @@ export function MemberScanClient({ token }: { token: string }) {
             <MapPin className="h-4 w-4" />
             Changer de pièce
           </button>
+          {/* MODE ADMIN — gestion du système par téléphone (propriétaire uniquement) */}
+          {member?.isAdmin && (
+            <button
+              onClick={() => setAdminOpen(true)}
+              className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/10 text-sm font-bold text-[#d4a853] transition-colors hover:bg-[#d4a853]/20"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Mode Admin — Gérer la maison
+            </button>
+          )}
           {/* SmartShop — onglet → sous-onglets « Liste des courses » / « Scanner » */}
           {smartShop && (
             <div className="mt-5 text-left">
@@ -368,6 +386,15 @@ export function MemberScanClient({ token }: { token: string }) {
                 showSeeAll
               />
             </div>
+          )}
+
+          {/* MODE ADMIN — panneau plein écran de gestion du système */}
+          {adminOpen && member?.isAdmin && (
+            <AdminPanel
+              token={token}
+              onClose={() => setAdminOpen(false)}
+              onDataChanged={() => void refreshSmartShop()}
+            />
           )}
         </motion.div>
       </div>
@@ -428,6 +455,17 @@ export function MemberScanClient({ token }: { token: string }) {
           Ta présence est enregistrée instantanément — la famille sait où tu es.
         </p>
 
+        {/* MODE ADMIN — gestion du système par téléphone (propriétaire uniquement) */}
+        {member?.isAdmin && (
+          <button
+            onClick={() => setAdminOpen(true)}
+            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#d4a853]/35 bg-[#d4a853]/10 text-sm font-bold text-[#d4a853] transition-colors hover:bg-[#d4a853]/20"
+          >
+            <ShieldCheck className="h-4.5 w-4.5" />
+            Mode Admin — Gérer la maison
+          </button>
+        )}
+
         {/* SmartShop — onglet → sous-onglets « Liste des courses » / « Scanner » */}
         {smartShop && (
           <div className="mt-7 text-left">
@@ -452,6 +490,15 @@ export function MemberScanClient({ token }: { token: string }) {
               showSeeAll
             />
           </div>
+        )}
+
+        {/* MODE ADMIN — panneau plein écran de gestion du système */}
+        {adminOpen && member?.isAdmin && (
+          <AdminPanel
+            token={token}
+            onClose={() => setAdminOpen(false)}
+            onDataChanged={() => void refreshSmartShop()}
+          />
         )}
       </motion.div>
     </div>
