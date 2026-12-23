@@ -29,6 +29,7 @@ const PUBLIC_API_PATHS = [
   "/api/scan-sse", // Flux temps réel du QR (slug = autorisation)
   "/api/maison", // Public QR "Maison" hub — scan anonyme sans session
   "/api/tv/pairing", // Association TV par QR — autorisée par token/session de pairing (usage unique, 10 min) + zoneSlug pour la vérif foyer
+  "/api/tv/youtube", // Télécommande YouTube TV — autorisée par le code TV à usage unique échangé contre screenId + loungeToken (pairing lounge officiel)
   "/api/qrcode",
   "/api/sse",
   "/api/display",

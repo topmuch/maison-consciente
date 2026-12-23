@@ -33,6 +33,7 @@ import {
   Play,
   QrCode,
   ScanLine,
+  SkipBack,
   SkipForward,
   Smartphone,
   Tv2,
@@ -245,6 +246,16 @@ export function CastTvModal({
   const [myName, setMyName] = useState('');
   const [volume, setVolume] = useState(60);
   const [pendingVideo, setPendingVideo] = useState(false);
+  // App YouTube officielle de la TV (protocole lounge) — la plupart des TV
+  // n'affichent PAS notre QR : le code à 12 chiffres de l'app YouTube
+  // (Paramètres → « Associer avec un code TV ») suffit alors à piloter la
+  // vraie app YouTube. Session conservée côté téléphone, aucun stockage.
+  const [ytSession, setYtSession] = useState<{
+    screenId: string;
+    loungeToken: string;
+    screenName: string;
+  } | null>(null);
+  const [ytStep, setYtStep] = useState<string | null>(null);
 
   const selected = useMemo(
     () => videos.find((v) => v.id === selectedId) ?? videos[0] ?? null,
@@ -297,45 +308,135 @@ export function CastTvModal({
     };
   }, [open, tvUrl]);
 
-  /* Connexion : QR scanné (via "qr") ou code saisi (via "manual") */
+  /* Connexion locale : écran TV QRdomotik (/tv/pair?zone=…) */
+  const connectLocalTv = useCallback(
+    async (
+      payload: { token?: string; code?: string; via: 'qr' | 'manual' },
+    ): Promise<{ token: string; zoneName?: string | null }> => {
+      const res = await fetch('/api/tv/pairing/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          zoneSlug, // vérification foyer : le portail pièce doit correspondre à la TV
+          connectedBy: myName.trim() || undefined,
+        }),
+      });
+      const json = (await res.json()) as {
+        success?: boolean;
+        token?: string;
+        zoneName?: string | null;
+        error?: string;
+      };
+      if (!json.success || !json.token) {
+        throw new Error(json.error || 'Connexion impossible');
+      }
+      return { token: json.token, zoneName: json.zoneName };
+    },
+    [zoneSlug, myName],
+  );
+
+  const markConnected = useCallback(
+    (zone: string | null, isYoutube: boolean) => {
+      setConnectedZone(zone);
+      setPairPhase('connected');
+      try {
+        if (myName.trim()) window.localStorage.setItem('maellis-my-name', myName.trim());
+      } catch {
+        /* localStorage indisponible */
+      }
+      toast.success(
+        isYoutube
+          ? 'TV YouTube connectée 📺 — le téléphone est la télécommande'
+          : 'TV connectée 📺 — le téléphone est la télécommande',
+      );
+    },
+    [myName],
+  );
+
+  /* Code refusé par YouTube → dernier repli : écran TV QRdomotik.
+     Si l'écran QRdomotik répond aussi « inconnu », on explique les deux
+     sources de code possibles (app YouTube OU écran /tv/pair). */
+  const fallbackLocalConnect = useCallback(
+    async (code: string, youtubeError: string | null) => {
+      try {
+        const local = await connectLocalTv({ code, via: 'manual' });
+        setPairToken(local.token);
+        markConnected(local.zoneName ?? zoneName ?? null, false);
+      } catch (localErr) {
+        const localMsg =
+          localErr instanceof Error ? localErr.message : 'Connexion impossible';
+        setPairError(
+          localMsg.includes('inconnu')
+            ? `${youtubeError || 'Code inconnu.'} Vérifiez sur la TV : app YouTube → Paramètres → « Associer avec un code TV » pour un code neuf — ou affichez l'écran TV QRdomotik (/tv/pair?zone=${zoneSlug || 'salon'}).`
+            : localMsg,
+        );
+        setPairPhase('pairError');
+      }
+    },
+    [connectLocalTv, markConnected, zoneName, zoneSlug],
+  );
+
+  /* Connexion :
+     • QR scanné (via "qr") → écran TV QRdomotik uniquement ;
+     • code à 12 chiffres (via "manual") → l'app YouTube de la TV D'ABORD
+       (c'est le code que la TV affiche sans aucun QR), puis repli sur
+       l'écran TV QRdomotik si YouTube refuse le code. */
   const connectTv = useCallback(
     async (payload: { token?: string; code?: string; via: 'qr' | 'manual' }) => {
       setPairPhase('connecting');
       setPairError(null);
-      try {
-        const res = await fetch('/api/tv/pairing/connect', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...payload,
-            zoneSlug, // vérification foyer : le portail pièce doit correspondre à la TV
-            connectedBy: myName.trim() || undefined,
-          }),
-        });
-        const json = (await res.json()) as {
-          success?: boolean;
-          token?: string;
-          zoneName?: string | null;
-          error?: string;
-        };
-        if (!json.success || !json.token) {
-          throw new Error(json.error || 'Connexion impossible');
-        }
-        setPairToken(json.token);
-        setConnectedZone(json.zoneName ?? zoneName ?? null);
-        setPairPhase('connected');
-        toast.success('TV connectée 📺 — le téléphone est la télécommande');
+      setYtStep(null);
+
+      if (payload.via === 'manual' && payload.code) {
+        setYtStep('Connexion à l’app YouTube de la TV…');
         try {
-          if (myName.trim()) window.localStorage.setItem('maellis-my-name', myName.trim());
+          const res = await fetch('/api/tv/youtube/pair', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code: payload.code,
+              connectedBy: myName.trim() || undefined,
+            }),
+          });
+          const json = (await res.json()) as {
+            success?: boolean;
+            screenId?: string;
+            loungeToken?: string;
+            screenName?: string;
+            error?: string;
+          };
+          if (json.success && json.screenId && json.loungeToken) {
+            setYtSession({
+              screenId: json.screenId,
+              loungeToken: json.loungeToken,
+              screenName: json.screenName || 'YouTube on TV',
+            });
+            setYtStep(null);
+            markConnected('app YouTube', true);
+            return;
+          }
+          setYtStep(null);
+          await fallbackLocalConnect(payload.code, json.error || null);
+          return;
         } catch {
-          /* localStorage indisponible */
+          setYtStep(null);
+          await fallbackLocalConnect(payload.code, null);
+          return;
         }
+      }
+
+      // QR scanné (ou code déjà consommé par le flux YouTube) → local
+      try {
+        const local = await connectLocalTv(payload);
+        setPairToken(local.token);
+        markConnected(local.zoneName ?? zoneName ?? null, false);
       } catch (err) {
         setPairError(err instanceof Error ? err.message : 'Erreur réseau');
         setPairPhase('pairError');
       }
     },
-    [zoneSlug, zoneName, myName],
+    [connectLocalTv, markConnected, fallbackLocalConnect, myName],
   );
 
   /* QR de la TV scanné → extraction du token */
@@ -361,11 +462,45 @@ export function CastTvModal({
     setPairPhase('pairError');
   }, []);
 
-  /* Commandes téléphone → TV */
+  /* Commandes téléphone → TV (écran QRdomotik OU app YouTube lounge) */
   const sendCommand = useCallback(
     async (command: { type: string; youtubeId?: string; title?: string; value?: number }) => {
-      if (!pairToken) return;
       try {
+        if (ytSession) {
+          // App YouTube officielle — protocole lounge, sans état serveur
+          const map: Record<
+            string,
+            { command: string; extra?: Record<string, unknown> }
+          > = {
+            video: {
+              command: 'setPlaylist',
+              extra: { videoId: command.youtubeId, currentIndex: 0, currentTime: 0 },
+            },
+            play: { command: 'play' },
+            pause: { command: 'pause' },
+            next: { command: 'nextVideo' },
+            previous: { command: 'previousVideo' },
+            volume: { command: 'setVolume', extra: { volume: command.value ?? 60 } },
+          };
+          const m = map[command.type];
+          if (!m) return;
+          const res = await fetch('/api/tv/youtube/command', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              screenId: ytSession.screenId,
+              loungeToken: ytSession.loungeToken,
+              command: m.command,
+              ...m.extra,
+            }),
+          });
+          const json = (await res.json()) as { success?: boolean; error?: string };
+          if (!json.success) {
+            toast.error(json.error || 'Commande refusée — TV déconnectée ?');
+          }
+          return;
+        }
+        if (!pairToken) return;
         const res = await fetch('/api/tv/pairing/command', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -379,7 +514,7 @@ export function CastTvModal({
         toast.error('Réseau indisponible — commande non envoyée');
       }
     },
-    [pairToken],
+    [pairToken, ytSession],
   );
 
   const playSelectedOnTv = useCallback(async () => {
@@ -389,11 +524,24 @@ export function CastTvModal({
     }
     setPendingVideo(true);
     await sendCommand({ type: 'video', youtubeId: selected.youtubeId, title: selected.title });
-    setTimeout(() => setPendingVideo(false), 900);
+    setTimeout(() => setPendingVideo(false), 1500);
     toast.success(`« ${selected.title} » envoyé sur la TV 📺`);
   }, [selected, sendCommand]);
 
   const disconnectTv = useCallback(async () => {
+    if (ytSession) {
+      // App YouTube : pause (silencieux) + oubli de la session sur le téléphone
+      try {
+        await sendCommand({ type: 'pause' });
+      } catch {
+        /* best effort */
+      }
+      setYtSession(null);
+      setConnectedZone(null);
+      setPairPhase('idle');
+      toast.info('TV YouTube déconnectée — tapez un nouveau code TV pour reprendre la main');
+      return;
+    }
     if (!pairToken) return;
     try {
       await fetch('/api/tv/pairing/revoke', {
@@ -408,7 +556,7 @@ export function CastTvModal({
     setConnectedZone(null);
     setPairPhase('idle');
     toast.info('TV déconnectée — un nouveau QR est affiché sur l’écran TV');
-  }, [pairToken]);
+  }, [pairToken, ytSession, sendCommand]);
 
   const requestCastSession = async () => {
     setCasting(true);
@@ -474,9 +622,9 @@ export function CastTvModal({
               </button>
             </div>
 
-            {/* ═══ 1. ASSOCIATION INSTANTANÉE PAR QR ═══ */}
+            {/* ═══ 1. ASSOCIATION INSTANTANÉE PAR CODE TV ═══ */}
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
-              1. Connexion instantanée par QR (recommandé)
+              1. Connexion instantanée par code TV (recommandé)
             </p>
 
             {pairPhase !== 'connected' && (
@@ -485,30 +633,32 @@ export function CastTvModal({
                   <div className="mb-3 grid grid-cols-2 gap-2.5">
                     <button
                       onClick={() => {
-                        setPairPhase('scanning');
+                        setPairPhase('manual');
                         setPairError(null);
                       }}
                       className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--accent-primary)]/35 bg-[var(--accent-primary)]/12 px-3 py-4 text-center transition-colors hover:bg-[var(--accent-primary)]/20"
                     >
-                      <ScanLine className="h-6 w-6 text-[var(--accent-primary)]" />
+                      <Keyboard className="h-6 w-6 text-[var(--accent-primary)]" />
                       <span className="text-[13px] font-bold leading-tight text-white">
-                        Scanner le QR de la TV
+                        Entrer le code TV
                       </span>
-                      <span className="text-[10px] leading-tight text-white/45">Le plus rapide</span>
+                      <span className="text-[10px] leading-tight text-white/45">
+                        Affiché par l&apos;app YouTube
+                      </span>
                     </button>
                     <button
                       onClick={() => {
-                        setPairPhase('manual');
+                        setPairPhase('scanning');
                         setPairError(null);
                       }}
                       className="flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-4 text-center transition-colors hover:bg-white/[0.09]"
                     >
-                      <Keyboard className="h-6 w-6 text-white/60" />
+                      <ScanLine className="h-6 w-6 text-white/60" />
                       <span className="text-[13px] font-bold leading-tight text-white">
-                        Entrer le code
+                        Scanner le QR
                       </span>
                       <span className="text-[10px] leading-tight text-white/45">
-                        12 chiffres affichés sur la TV
+                        Écran TV QRdomotik
                       </span>
                     </button>
                   </div>
@@ -531,7 +681,7 @@ export function CastTvModal({
                     {pairPhase !== 'connecting' && (
                       <>
                         <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-white/45">
-                          Code affiché sur l&apos;écran TV
+                          Code affiché par la TV (12 chiffres)
                         </label>
                         <input
                           value={formatCode(codeInput)}
@@ -539,8 +689,15 @@ export function CastTvModal({
                           inputMode="numeric"
                           autoComplete="one-time-code"
                           placeholder="123 456 789 012"
-                          className="mb-3 w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3 text-center font-mono text-xl tracking-[0.15em] text-white placeholder:text-white/25 focus:border-[var(--accent-primary)]/60 focus:outline-none"
+                          className="mb-2 w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3 text-center font-mono text-xl tracking-[0.15em] text-white placeholder:text-white/25 focus:border-[var(--accent-primary)]/60 focus:outline-none"
                         />
+                        <p className="mb-3 text-[11px] leading-relaxed text-white/50">
+                          Sur la TV : ouvrez l&apos;app{' '}
+                          <strong className="text-white/75">YouTube</strong> →{' '}
+                          <strong className="text-white/75">Paramètres</strong> →{' '}
+                          <strong className="text-white/75">« Associer avec un code TV »</strong>,
+                          puis tapez le code affiché. Un écran TV QRdomotik est aussi accepté.
+                        </p>
                         <input
                           value={myName}
                           onChange={(e) => setMyName(e.target.value)}
@@ -559,7 +716,9 @@ export function CastTvModal({
                       </>
                     )}
                     {pairPhase === 'connecting' && (
-                      <p className="py-4 text-center text-sm text-white/60">Connexion à la TV…</p>
+                      <p className="py-4 text-center text-sm text-white/60">
+                        {ytStep || 'Connexion à la TV…'}
+                      </p>
                     )}
                     {pairPhase === 'pairError' && pairError && (
                       <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#f87171]/30 bg-[#f87171]/10 p-3">
@@ -587,7 +746,7 @@ export function CastTvModal({
                     <QrCode className="mx-auto my-auto h-4 w-4 shrink-0 text-white/40" />
                     <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-white/40">
-                        Sur la TV : ouvrez l&apos;écran « Associer cette TV »
+                        Écran TV QRdomotik « Associer cette TV »
                       </p>
                       <div className="flex items-center gap-2">
                         <code className="min-w-0 flex-1 truncate text-[11px] text-white/65">
@@ -611,9 +770,9 @@ export function CastTvModal({
                   </div>
                 )}
                 <p className="mb-2 text-[11px] leading-relaxed text-white/45">
-                  Le QR / code est valable <strong className="text-white/70">10 minutes</strong> et à{' '}
-                  <strong className="text-white/70">usage unique</strong> — la TV génère un nouveau QR
-                  dès qu&apos;il expire ou après une déconnexion.
+                  Le code TV est valable <strong className="text-white/70">10 minutes</strong> et à{' '}
+                  <strong className="text-white/70">usage unique</strong> — régénérez-le sur la TV
+                  (app YouTube ou écran QRdomotik) s&apos;il est refusé.
                 </p>
               </>
             )}
@@ -625,7 +784,9 @@ export function CastTvModal({
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#4ade80]/20">
                     <Check className="h-3.5 w-3.5 text-[#4ade80]" />
                   </span>
-                  TV connectée{connectedZone ? ` — ${connectedZone}` : ''}
+                  {ytSession
+                    ? `YouTube TV connectée — ${ytSession.screenName}`
+                    : `TV connectée${connectedZone ? ` — ${connectedZone}` : ''}`}
                 </p>
 
                 {/* Lecture directe de la vidéo sélectionnée */}
@@ -670,8 +831,14 @@ export function CastTvModal({
                   </div>
                 )}
 
-                {/* Transport : lecture / pause / suivant */}
-                <div className="mb-3 grid grid-cols-3 gap-2">
+                {/* Transport : précédent / pause / lecture / suivant */}
+                <div className="mb-3 grid grid-cols-4 gap-2">
+                  <button
+                    onClick={() => void sendCommand({ type: 'previous' })}
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] px-3 py-2.5 text-xs font-bold text-white hover:bg-white/[0.12]"
+                  >
+                    <SkipBack className="h-4 w-4" /> Préc.
+                  </button>
                   <button
                     onClick={() => void sendCommand({ type: 'pause' })}
                     className="flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] px-3 py-2.5 text-xs font-bold text-white hover:bg-white/[0.12]"
@@ -725,7 +892,9 @@ export function CastTvModal({
                   Déconnecter la TV
                 </button>
                 <p className="mt-2 text-center text-[10px] text-white/35">
-                  La TV affiche à nouveau un QR d&apos;association — les commandes agissent sous ~2 s.
+                  {ytSession
+                    ? 'Télécommande YouTube en direct — lecture, pause et volume agissent immédiatement sur l’app YouTube de la TV.'
+                    : 'La TV affiche à nouveau un QR d’association — les commandes agissent sous ~2 s.'}
                 </p>
               </div>
             )}
