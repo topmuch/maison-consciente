@@ -9,9 +9,11 @@ import { FloatingMaellisAssistant } from '@/components/voice/floating-assistant'
 import { VoiceAnnouncements } from '@/components/voice/voice-announcements';
 import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
 import { useAppStore } from '@/store/app-store';
+import { findModuleByPathname } from '@/lib/modules-catalog';
 import { APP_VERSION } from '@/lib/app-version';
 import {
   LayoutDashboard,
+  LayoutGrid,
   Grid3X3,
   Settings,
   User,
@@ -96,8 +98,9 @@ export interface DashboardShellProps {
 }
 
 /* ─── Navigation Config ─── */
-/* Module links use ?view= deep links handled by /dashboard (ViewRouter).
-   Route links (/dashboard/widgets…) use the real file routes. */
+/* MULTI-PAGES : chaque module pointe vers sa VRAIE page (/dashboard/<module>).
+   La vue du store est alignée par ModuleView à l'ouverture de la page ; les
+   anciens liens /dashboard?view=… restent supportés par /dashboard (legacy). */
 type NavEntry = {
   icon: React.ElementType;
   label: string;
@@ -110,31 +113,32 @@ const NAV_MAIN: NavEntry[] = [
 ];
 
 const NAV_MODULES: NavEntry[] = [
-  // Menu du jour + WiFi + ville : en tête de liste et nommé avec les mots du
+  { icon: LayoutGrid, label: 'Tous les modules', href: '/dashboard/modules' },
+  // Menu du jour + WiFi + ville : nommé avec les mots du
   // foyer (l'entrée s'appelait « Module maison » — personne ne la reconnaissait)
-  { icon: Home, label: 'Menu du jour & WiFi', href: '/dashboard?view=maison', view: 'maison' },
-  { icon: MapPin, label: 'Zones & QR', href: '/dashboard?view=zones', view: 'zones' },
-  { icon: Youtube, label: 'YouTube', href: '/dashboard?view=youtube', view: 'youtube' },
-  { icon: Radio, label: 'Radio', href: '/dashboard?view=radio', view: 'radio' },
-  { icon: Newspaper, label: 'Infos', href: '/dashboard?view=infos', view: 'infos' },
-  { icon: CalendarDays, label: 'Agenda', href: '/dashboard?view=agenda', view: 'agenda' },
+  { icon: Home, label: 'Menu du jour & WiFi', href: '/dashboard/maison', view: 'maison' },
+  { icon: MapPin, label: 'Zones & QR', href: '/dashboard/zones', view: 'zones' },
+  { icon: Youtube, label: 'YouTube', href: '/dashboard/youtube', view: 'youtube' },
+  { icon: Radio, label: 'Radio', href: '/dashboard/radio', view: 'radio' },
+  { icon: Newspaper, label: 'Infos', href: '/dashboard/infos', view: 'infos' },
+  { icon: CalendarDays, label: 'Agenda', href: '/dashboard/agenda', view: 'agenda' },
   // Scanner : fusionné dans Smart Shop (mode courses : scan → prix → caisse)
-  { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard?view=messages', view: 'messages' },
-  { icon: BookOpen, label: 'Recettes', href: '/dashboard?view=recipes', view: 'recipes' },
-  { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard?view=smart-shop', view: 'smart-shop' },
-  { icon: LifeBuoy, label: 'Vie pratique', href: '/dashboard?view=life-hub', view: 'life-hub' },
-  { icon: Siren, label: 'Panique', href: '/dashboard?view=panic', view: 'panic' },
+  { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard/messages', view: 'messages' },
+  { icon: BookOpen, label: 'Recettes', href: '/dashboard/recipes', view: 'recipes' },
+  { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard/smart-shop', view: 'smart-shop' },
+  { icon: LifeBuoy, label: 'Vie pratique', href: '/dashboard/life-hub', view: 'life-hub' },
+  { icon: Siren, label: 'Panique', href: '/dashboard/panic', view: 'panic' },
   { icon: Clapperboard, label: 'Playlists & Films', href: '/dashboard/playlists' },
-  { icon: Boxes, label: 'Stock maison', href: '/dashboard?view=stock', view: 'stock' },
-  { icon: AlarmClock, label: 'Rappels', href: '/dashboard?view=reminders', view: 'reminders' },
-  { icon: Clock, label: 'Historique', href: '/dashboard?view=interactions', view: 'interactions' },
-  { icon: Tablet, label: 'Tablette', href: '/dashboard?view=display', view: 'display' },
+  { icon: Boxes, label: 'Stock maison', href: '/dashboard/stock', view: 'stock' },
+  { icon: AlarmClock, label: 'Rappels', href: '/dashboard/reminders', view: 'reminders' },
+  { icon: Clock, label: 'Historique', href: '/dashboard/interactions', view: 'interactions' },
+  { icon: Tablet, label: 'Tablette', href: '/dashboard/display', view: 'display' },
 ];
 
 const NAV_ACCOUNT: NavEntry[] = [
   { icon: Grid3X3, label: 'Widgets', href: '/dashboard/widgets' },
   { icon: User, label: 'Famille', href: '/dashboard/family' },
-  { icon: CreditCard, label: 'Abonnement', href: '/dashboard?view=pricing', view: 'pricing' },
+  { icon: CreditCard, label: 'Abonnement', href: '/dashboard/pricing', view: 'pricing' },
   { icon: Settings, label: 'Paramètres', href: '/dashboard/settings' },
 ];
 
@@ -259,7 +263,7 @@ function UserMenu({
           Paramètres
         </DropdownMenuItem>
         <DropdownMenuItem
-          onClick={() => router.push('/dashboard?view=pricing')}
+          onClick={() => router.push('/dashboard/pricing')}
           className="gap-2 px-3 py-2.5 text-sm text-[#c9bce4] focus:bg-white/[0.06] focus:text-white cursor-pointer"
         >
           <CreditCard className="h-4 w-4" />
@@ -280,11 +284,11 @@ function UserMenu({
 }
 
 function getBreadcrumbLabel(pathname: string, currentView?: string): string {
-  if (pathname.startsWith('/dashboard/widgets')) return 'Widgets';
-  if (pathname.startsWith('/dashboard/settings')) return 'Paramètres';
-  if (pathname.startsWith('/dashboard/family')) return 'Famille';
-  if (pathname.startsWith('/dashboard/playlists')) return 'Playlists & Films';
   if (pathname.startsWith('/dashboard/admin')) return 'Superadmin';
+  if (pathname.startsWith('/dashboard/modules')) return 'Tous les modules';
+  // Routes réelles des modules (multi-pages) — résolues via le catalogue
+  const moduleEntry = findModuleByPathname(pathname);
+  if (moduleEntry) return moduleEntry.label;
   if (pathname === '/dashboard' && currentView && VIEW_LABELS[currentView]) {
     return VIEW_LABELS[currentView];
   }
@@ -421,12 +425,15 @@ function NavSection({
 
         let active: boolean;
         if (item.view) {
-          // Module link — driven by the app store view (updated by URL sync + quick actions)
+          // Module link — active quand la vue affichée correspond ET que l'URL
+          // est sur sa vraie page (/dashboard/<module>) ou la racine (legacy)
+          const viewMatches =
+            currentView === item.view ||
+            (item.view === 'zones' && ZONES_GROUP_VIEWS.includes(currentView)) ||
+            (item.view === 'messages' && currentView === 'billing');
           active =
-            pathname === '/dashboard' &&
-            (currentView === item.view ||
-              (item.view === 'zones' && ZONES_GROUP_VIEWS.includes(currentView)) ||
-              (item.view === 'messages' && currentView === 'billing'));
+            viewMatches &&
+            (pathname === '/dashboard' || pathname.startsWith(path));
         } else if (path === '/dashboard') {
           active = pathname === '/dashboard' && currentView === 'dashboard';
         } else {

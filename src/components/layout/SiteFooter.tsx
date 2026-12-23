@@ -57,10 +57,14 @@ export function SiteFooter() {
           <div>
             <h4 className="text-sm font-semibold text-background mb-3">Modules</h4>
             <div className="space-y-2">
-              {['Safe Departure', 'Daily Concierge', 'Auto Upsell', 'Global Host Pro'].map((m) => (
-                <Link key={m} href="/pricing"
+              {[
+                { label: 'Tous les modules', href: '/modules' },
+                { label: 'Démonstration', href: '/demo' },
+                { label: 'Tarifs', href: '/pricing' },
+              ].map((link) => (
+                <Link key={link.href} href={link.href}
                   className="block text-sm text-background/60 hover:text-amber-400 transition-colors">
-                  {m}
+                  {link.label}
                 </Link>
               ))}
             </div>

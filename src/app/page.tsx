@@ -276,6 +276,12 @@ function Features() {
           <p className="text-muted-foreground max-w-xl mx-auto">
             Une plateforme complète propulsée par les meilleures IA du marché, à une fraction du coût.
           </p>
+          <div className="mt-5 flex justify-center">
+            <Link href="/modules" className="inline-flex items-center gap-1 text-sm font-semibold text-amber-500 hover:text-amber-600 transition-colors">
+              Voir tous les modules
+              <ChevronRight className="w-4 h-4" />
+            </Link>
+          </div>
         </motion.div>
 
         <motion.div variants={stagger} initial="initial" whileInView="animate" viewport={{ once: true, amount: 0.1 }}

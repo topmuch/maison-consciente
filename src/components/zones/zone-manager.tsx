@@ -1338,7 +1338,7 @@ export function ZoneManager() {
                   la connexion du foyer, ensuite il reste connecté.
                 </p>
                 <a
-                  href="/dashboard?view=smart-shop&scan=1"
+                  href="/dashboard/smart-shop?scan=1"
                   className="mt-3 inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/20"
                 >
                   Ouvrir le scanner maintenant

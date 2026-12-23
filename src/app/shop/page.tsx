@@ -110,7 +110,7 @@ export default function ShopPage() {
       open
       standalone
       onClose={() => {
-        window.location.href = '/dashboard?view=smart-shop';
+        window.location.href = '/dashboard/smart-shop';
       }}
       activeList={list}
       initialEan={initialEan}

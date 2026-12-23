@@ -4,7 +4,7 @@
    ANCIENNE PAGE ACTIVITÉS → redirigée vers le Module maison
 
    La gestion des activités & sorties a été déplacée dans le
-   module maison (/dashboard?view=maison — section Activités).
+   module maison (/dashboard/maison — section Activités).
    ═══════════════════════════════════════════════════════ */
 
 import { useEffect } from 'react';
@@ -12,7 +12,7 @@ import { Loader2 } from 'lucide-react';
 
 export default function ActivitiesRedirect() {
   useEffect(() => {
-    window.location.replace('/dashboard?view=maison');
+    window.location.replace('/dashboard/maison');
   }, []);
 
   return (

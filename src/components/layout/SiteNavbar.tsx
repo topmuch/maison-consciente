@@ -18,6 +18,7 @@ export function SiteNavbar({ activePage }: { activePage?: string }) {
   const links = [
     { label: 'Accueil', href: '/' },
     { label: 'Démonstration', href: '/demo' },
+    { label: 'Modules', href: '/modules' },
     { label: 'Tarifs', href: '/pricing' },
     { label: 'À propos', href: '/about' },
     { label: 'Contact', href: '/contact' },

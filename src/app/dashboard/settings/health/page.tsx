@@ -4,7 +4,7 @@
    ANCIENNE PAGE SANTÉ → redirigée vers le Module maison
 
    La gestion Santé & rappels a été déplacée dans le
-   module maison (/dashboard?view=maison — section Santé).
+   module maison (/dashboard/maison — section Santé).
    ═══════════════════════════════════════════════════════ */
 
 import { useEffect } from 'react';
@@ -12,7 +12,7 @@ import { Loader2 } from 'lucide-react';
 
 export default function HealthRedirect() {
   useEffect(() => {
-    window.location.replace('/dashboard?view=maison');
+    window.location.replace('/dashboard/maison');
   }, []);
 
   return (

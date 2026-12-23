@@ -31,8 +31,8 @@ const TEMPLATE_NAMES: Record<string, string> = {
    MAELLIS — Dashboard Settings Index Page
 
    Le WiFi du foyer, la ville (météo) et le menu de la semaine
-   ont déménagé dans la page dédiée « Module maison »
-   (/dashboard?view=maison — lien rapide ci-dessous).
+   ont déménagé dans la page dédiée « Menu du jour & WiFi »
+   (/dashboard/maison — lien rapide ci-dessous).
    ═══════════════════════════════════════════════════════ */
 
 interface HouseholdInfo {
@@ -58,7 +58,7 @@ const SETTINGS_LINKS: SettingsLink[] = [
     color: 'text-purple-400 bg-purple-500/10 border-purple-500/20',
   },
   {
-    href: '/dashboard?view=maison',
+    href: '/dashboard/maison',
     label: 'Menu du jour & WiFi (maison)',
     description: 'Menu de la semaine, WiFi du foyer et ville (météo exacte) — diffusés sur vos QR',
     icon: <Wifi className="w-5 h-5" />,
@@ -87,7 +87,7 @@ const SETTINGS_LINKS: SettingsLink[] = [
     color: 'text-sky-400 bg-sky-500/10 border-sky-500/20',
   },
   /* ── Santé & Activités : déplacés dans le Module maison
-     (/dashboard?view=maison — onglets Santé et Activités,
+     (/dashboard/maison — onglets Santé et Activités,
      également visibles dans le QR Salon sous « Messages »). ── */
 ];
 
