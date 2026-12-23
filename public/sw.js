@@ -22,7 +22,7 @@
      hors-ligne renforcé : SWR API + fallback /offline)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v15";
+const CACHE_VERSION = "maellis-v16";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;

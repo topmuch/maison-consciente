@@ -531,9 +531,12 @@ export function CastTvModal({
     setPairPhase('pairError');
   }, []);
 
-  /* Commandes téléphone → TV (écran QRdomotik OU app YouTube lounge) */
+  /* Commandes téléphone → TV (écran QRdomotik OU app YouTube lounge).
+     Rend true si la commande est réellement partie (le toast de
+     succès n'est affiché QUE dans ce cas — v18.6 affichait le vert
+     même en échec). */
   const sendCommand = useCallback(
-    async (command: { type: string; youtubeId?: string; title?: string; value?: number }) => {
+    async (command: { type: string; youtubeId?: string; title?: string; value?: number }): Promise<boolean> => {
       try {
         if (ytSession) {
           // App YouTube officielle — protocole lounge, sans état serveur
@@ -547,12 +550,12 @@ export function CastTvModal({
             },
             play: { command: 'play' },
             pause: { command: 'pause' },
-            next: { command: 'nextVideo' },
-            previous: { command: 'previousVideo' },
+            next: { command: 'next' },
+            previous: { command: 'previous' },
             volume: { command: 'setVolume', extra: { volume: command.value ?? 60 } },
           };
           const m = map[command.type];
-          if (!m) return;
+          if (!m) return false;
           const res = await fetch('/api/tv/youtube/command', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -579,10 +582,11 @@ export function CastTvModal({
             } else {
               toast.error(json.error || 'Commande refusée — TV déconnectée ?');
             }
+            return false;
           }
-          return;
+          return true;
         }
-        if (!pairToken) return;
+        if (!pairToken) return false;
         const res = await fetch('/api/tv/pairing/command', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -591,9 +595,12 @@ export function CastTvModal({
         const json = (await res.json()) as { success?: boolean; error?: string };
         if (!json.success) {
           toast.error(json.error || 'Commande refusée — TV déconnectée ?');
+          return false;
         }
+        return true;
       } catch {
         toast.error('Réseau indisponible — commande non envoyée');
+        return false;
       }
     },
     [pairToken, ytSession],
@@ -605,9 +612,11 @@ export function CastTvModal({
       return;
     }
     setPendingVideo(true);
-    await sendCommand({ type: 'video', youtubeId: selected.youtubeId, title: selected.title });
+    const ok = await sendCommand({ type: 'video', youtubeId: selected.youtubeId, title: selected.title });
     setTimeout(() => setPendingVideo(false), 1500);
-    toast.success(`« ${selected.title} » envoyé sur la TV 📺`);
+    if (ok) {
+      toast.success(`« ${selected.title} » lancé sur la TV 📺`);
+    }
   }, [selected, sendCommand]);
 
   const disconnectTv = useCallback(async () => {

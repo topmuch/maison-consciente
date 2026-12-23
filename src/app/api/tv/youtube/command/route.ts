@@ -7,19 +7,22 @@ import { LoungeError, sendLoungeCommand } from "@/lib/youtube-lounge";
    POST /api/tv/youtube/command
    {
      screenId, loungeToken,          // session obtenue par /api/tv/youtube/pair
-     command: "setPlaylist" | "play" | "pause" | "nextVideo"
-            | "previousVideo" | "setVolume",
+     command: "setPlaylist" | "play" | "pause" | "next" | "previous"
+            | "stopVideo" | "setVolume",
      videoId?, videoIds?,            // setPlaylist
      currentIndex?, currentTime?,    // setPlaylist
      volume?                         // setVolume 0-100
    }
    → { success }
 
-   Chaque commande part sur la session lounge VIVANTE de la TV (une
-   seule connexion ouverte par screenId, maintenue par le registre du
-   lib — bind RID=1 puis RID 2,3,4… sur le même SID/gsessionid). Si la
-   session est morte, un bind neuf est refait automatiquement. Le
-   loungeToken EST l'autorisation (comme le token de pairing local).
+   Chaque commande ouvre une session lounge fraîche (bind ytcast :
+   les sessions lounge se désynchronisent au bout de ~30 s, le
+   re-bind à chaque action est la stratégie prouvée — casttube et
+   ytcast font exactement cela ; vérifié sur écran émulé : bind →
+   remoteConnected → setPlaylist délivré). Noms de commandes =
+   vrais noms wire (next/previous, PAS nextVideo/previousVideo).
+   Le loungeToken EST l'autorisation (comme le token de pairing
+   local).
    ═══════════════════════════════════════════════════════════════ */
 
 type CommandBody = {
@@ -37,8 +40,9 @@ const COMMAND_NAMES = new Set([
   "setPlaylist",
   "play",
   "pause",
-  "nextVideo",
-  "previousVideo",
+  "next",
+  "previous",
+  "stopVideo",
   "setVolume",
 ]);
 
@@ -90,23 +94,10 @@ export async function POST(request: NextRequest) {
     await sendLoungeCommand(
       { screenId, loungeToken, name: "YouTube on TV" },
       {
-        name: command as "setPlaylist" | "play" | "pause" | "nextVideo" | "previousVideo" | "setVolume",
+        name: command as "setPlaylist" | "play" | "pause" | "next" | "previous" | "stopVideo" | "setVolume",
         fields,
       },
     );
-
-    /* setPlaylist ajoute le film à la file mais certaines TV attendent
-       le « go » explicite : un play immédiat sur la MÊME session (le
-       registre du lib réutilise SID/gsessionid, RID suivant) lance la
-       lecture — no-op si elle a déjà démarré. Best effort : si le play
-       échoue, la playlist reste en place. */
-    if (command === "setPlaylist") {
-      try {
-        await sendLoungeCommand({ screenId, loungeToken, name: "YouTube on TV" }, { name: "play" });
-      } catch {
-        /* la playlist est déjà en place */
-      }
-    }
 
     return NextResponse.json({ success: true });
   } catch (error) {
