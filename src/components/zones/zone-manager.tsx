@@ -69,6 +69,7 @@ import { ScanAnalytics } from './ScanAnalytics';
 import { HousekeeperQRPanel } from './housekeeper-panel';
 import { GuestQRPanel } from './guest-panel';
 import { useAuthStore } from '@/store/auth-store';
+import { drawQrBadge, loadQrBadge, QrBadge } from '@/lib/qr-badge';
 
 /* ═══════════════════════════════════════════════════════════════
    CONFIG & ICONS
@@ -182,7 +183,7 @@ function QRCodeDialog({
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       // Haute résolution + fond blanc : QR scannable et prêt pour l'impression
       const size = 800;
       canvas.width = size;
@@ -191,6 +192,7 @@ function QRCodeDialog({
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, size * 0.06, size * 0.06, size * 0.88, size * 0.88);
+        drawQrBadge(ctx, await loadQrBadge(), size / 2, size / 2, Math.round(size * 0.26));
         const pngUrl = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = pngUrl;
@@ -230,6 +232,7 @@ function QRCodeDialog({
               fgColor="#04201c"
               level="H"
             />
+            <QrBadge widthPx={48} />
           </motion.div>
 
           {/* Scan URL */}
@@ -334,7 +337,7 @@ function MaisonQRDialog({
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const size = 800;
       canvas.width = size;
       canvas.height = size;
@@ -342,10 +345,11 @@ function MaisonQRDialog({
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, size * 0.06, size * 0.06, size * 0.88, size * 0.88);
+        drawQrBadge(ctx, await loadQrBadge(), size / 2, size / 2, Math.round(size * 0.26));
         const pngUrl = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = pngUrl;
-        a.download = 'qr-maellis-maison.png';
+        a.download = 'qr-qrdomotik-maison.png';
         a.click();
       }
     };
@@ -391,6 +395,7 @@ function MaisonQRDialog({
                   level="H"
                 />
               )}
+              <QrBadge widthPx={48} />
             </motion.div>
 
             <div className="w-full rounded-xl bg-[var(--accent-primary)]/[0.07] border border-[var(--accent-primary)]/20 p-3.5">
@@ -503,7 +508,7 @@ function MaisonQrPanel() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const size = 800;
       canvas.width = size;
       canvas.height = size;
@@ -511,10 +516,11 @@ function MaisonQrPanel() {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, size * 0.06, size * 0.06, size * 0.88, size * 0.88);
+        drawQrBadge(ctx, await loadQrBadge(), size / 2, size / 2, Math.round(size * 0.26));
         const pngUrl = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = pngUrl;
-        a.download = 'qr-maellis-maison.png';
+        a.download = 'qr-qrdomotik-maison.png';
         a.click();
       }
     };
@@ -561,6 +567,7 @@ function MaisonQrPanel() {
                 level="H"
               />
             )}
+            <QrBadge widthPx={52} />
           </motion.div>
           <div className="w-full">
             <p className="text-[10px] text-[#475569] uppercase tracking-wider font-medium mb-1.5">
@@ -623,7 +630,7 @@ function MaisonQrPanel() {
           <p className="text-xs leading-relaxed text-[#94a3b8]">
             Un seul QR pour naviguer dans toutes les zones — au scan, vos invités voient la
             liste des pièces (tuiles avec photos), la météo du foyer, la famille présente et
-            l&apos;assistant vocal Maellis. Imprimez-le et posez-le sur un chevalet à
+            l&apos;assistant vocal QRdomotik. Imprimez-le et posez-le sur un chevalet à
             l&apos;entrée.
           </p>
         </Card>
@@ -1217,7 +1224,12 @@ export function ZoneManager() {
                    
                   <img src={qrLogo} alt="Logo actuel" className="w-full h-full object-cover" />
                 ) : (
-                  <span className="text-xs font-bold text-[#04201c]">MC</span>
+                  /* Badge QRdomotik par défaut (même asset que le centre des QR) */
+                  <img
+                    src="/landing/qrdomotik-logo.png"
+                    alt="Logo QRdomotik"
+                    className="w-full h-full object-contain p-1"
+                  />
                 )}
               </div>
               <div className="flex-1 min-w-0">

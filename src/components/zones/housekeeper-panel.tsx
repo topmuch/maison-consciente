@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import QRCode from 'react-qr-code';
+import { drawQrBadge, loadQrBadge, QrBadge } from '@/lib/qr-badge';
 import { toast } from 'sonner';
 import {
   Sparkles,
@@ -386,7 +387,7 @@ export function HousekeeperQRPanel() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const size = 800;
       canvas.width = size;
       canvas.height = size;
@@ -394,10 +395,11 @@ export function HousekeeperQRPanel() {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, size * 0.06, size * 0.06, size * 0.88, size * 0.88);
+        drawQrBadge(ctx, await loadQrBadge(), size / 2, size / 2, Math.round(size * 0.26));
         const pngUrl = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = pngUrl;
-        a.download = 'qr-femme-de-menage.png';
+        a.download = 'qr-qrdomotik-femme-de-menage.png';
         a.click();
       }
     };
@@ -412,7 +414,7 @@ export function HousekeeperQRPanel() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const size = 960;
       canvas.width = size;
       canvas.height = size;
@@ -420,6 +422,7 @@ export function HousekeeperQRPanel() {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, size * 0.06, size * 0.06, size * 0.88, size * 0.88);
+        drawQrBadge(ctx, await loadQrBadge(), size / 2, size / 2, Math.round(size * 0.26));
         const pngUrl = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = pngUrl;
@@ -818,10 +821,11 @@ export function HousekeeperQRPanel() {
 
         {/* Badge QR personnel */}
         <div className="mt-3 flex gap-3">
-          <div className="shrink-0 rounded-xl bg-white p-2.5">
+          <div className="relative shrink-0 rounded-xl bg-white p-2.5">
             {badgeUrl && (
               <QRCode id={`qr-staff-${s.id}`} value={badgeUrl} size={120} bgColor="#ffffff" fgColor="#04201c" level="H" />
             )}
+            <QrBadge widthPx={34} />
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569]">
@@ -929,6 +933,7 @@ export function HousekeeperQRPanel() {
             {scanUrl && (
               <QRCode id="qr-housekeeper" value={scanUrl} size={200} bgColor="#ffffff" fgColor="#04201c" level="H" />
             )}
+            <QrBadge widthPx={52} />
           </motion.div>
           <div className="w-full">
             <p className="text-[10px] text-[#475569] uppercase tracking-wider font-medium mb-1.5">

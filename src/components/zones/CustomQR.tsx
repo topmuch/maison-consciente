@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Download, Loader2 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { useVoiceResponse } from '@/hooks/useVoiceResponse';
+import { drawQrBadge, loadQrBadge, QrBadge } from '@/lib/qr-badge';
 
 interface CustomQRProps {
   zoneName: string;
@@ -21,35 +22,15 @@ interface CustomQRProps {
 
 /* ═══════════════════════════════════════════════════════════════
    QR CODE PERSONNALISÉ — logo central personnalisé (image du foyer)
-   ou logo "MC" par défaut
+   ou logo QRDOMOTIK par défaut (harmonisation de la marque)
 
    IMPORTANT (scannabilité) : le QR utilise TOUJOURS le standard
    modules sombres sur fond blanc. Les QR inversés (clairs sur
    sombre) ne sont pas reconnus par une majorité d'appareils photo.
-   Le logo central couvre ~15% du code — toléré par le niveau H
+   Le logo central couvre ~6% du code — toléré par le niveau H
    (30% de correction d'erreur).
    Export PNG haute résolution (960px) prêt pour l'impression.
    ═══════════════════════════════════════════════════════════════ */
-
-/* Logo par défaut : cercle accent + texte "MC" */
-function drawMcLogo(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  radius: number,
-  color: string,
-) {
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-
-  ctx.fillStyle = '#04201c';
-  ctx.font = `bold ${Math.round(radius * 1.1)}px sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('MC', x, y + 1);
-}
 
 export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', showExport = true, logoUrl, customUrl }: CustomQRProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -96,11 +77,12 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', show
       });
       ctx.drawImage(img, quietZone, quietZone, exportSize, exportSize);
 
-      // Image centrale personnalisée ou logo "MC" (toléré par la correction d'erreur niveau H)
-      const logoSize = Math.round(exportSize * 0.2);
+      // Logo central : image du foyer ou badge QRdomotik
+      // (toléré par la correction d'erreur niveau H)
+      const badgeWidth = Math.round(exportSize * 0.26);
       const logoX = canvasSize / 2;
       const logoY = canvasSize / 2;
-      const logoRadius = logoSize / 2;
+      const logoRadius = Math.round(exportSize * 0.10);
 
       // Anneau blanc autour du logo pour détacher le code
       ctx.beginPath();
@@ -130,10 +112,10 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', show
           ctx.drawImage(logoImg, logoX - w / 2, logoY - h / 2, w, h);
           ctx.restore();
         } catch {
-          drawMcLogo(ctx, logoX, logoY, logoRadius, color);
+          drawQrBadge(ctx, await loadQrBadge(), logoX, logoY, badgeWidth);
         }
       } else {
-        drawMcLogo(ctx, logoX, logoY, logoRadius, color);
+        drawQrBadge(ctx, await loadQrBadge(), logoX, logoY, badgeWidth);
       }
 
       // Download
@@ -172,7 +154,7 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', show
           />
         </motion.div>
 
-        {/* Logo central — image personnalisée du foyer ou "MC" par défaut */}
+        {/* Logo central — image personnalisée du foyer ou badge QRdomotik */}
         <div
           className="absolute inset-0 flex items-center justify-center pointer-events-none"
           style={{ padding: '28px' }}
@@ -191,27 +173,7 @@ export function CustomQR({ zoneName, qrCode, size = 280, color = '#00e5d0', show
               }}
             />
           ) : (
-            <div
-              className="flex items-center justify-center rounded-full"
-              style={{
-                width: `${Math.round(size * 0.2)}px`,
-                height: `${Math.round(size * 0.2)}px`,
-                backgroundColor: color,
-                border: '4px solid #ffffff',
-                boxShadow: `0 0 12px ${color}40`,
-              }}
-            >
-              <span
-                className="font-bold"
-                style={{
-                  color: '#04201c',
-                  fontSize: `${Math.round(size * 0.11)}px`,
-                  lineHeight: 1,
-                }}
-              >
-                MC
-              </span>
-            </div>
+            <QrBadge widthPx={Math.round(size * 0.26)} />
           )}
         </div>
       </div>

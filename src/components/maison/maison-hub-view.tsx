@@ -19,14 +19,17 @@ import {
   Coffee,
   Loader2,
   AlertCircle,
-  Sparkles,
   Home,
   RefreshCw,
   Users,
+  ShieldCheck,
+  ArrowLeft,
+  KeyRound,
 } from 'lucide-react';
 import { ScanVoiceAssistant } from '@/components/voice/scan-voice-assistant';
 import { VoiceMuteButton } from '@/components/voice/voice-mute-button';
 import { WifiCard, MemberAvatar, type WifiSecret } from '@/components/scan/family-widgets';
+import { AdminPanel } from '@/components/scan/admin-panel';
 import { SoundBed } from '@/components/ambient/sound-bed';
 
 /* ═══════════════════════════════════════════════════════════════
@@ -146,6 +149,189 @@ const STATE_COLORS: Record<string, string> = {
   absent: '#64748b',    // gris — absent
 };
 
+/* ═══════════════════════════════════════════════════════════════
+   ONGLET ADMIN DU QR MAISON — modification du système par téléphone
+
+   Deux onglets au scan du QR Maison : « Maison » (pièces du foyer)
+   et « Admin » (propriétaire). L'onglet Admin est PROTÉGÉ : il faut
+   le code du QR personnel du propriétaire (MQLS-…) — l'API
+   /api/admin/qr revérifie le statut propriétaire côté serveur à
+   CHAQUE requête, une simple visite de la page ne permet rien.
+   Une fois validé, le code est gardé en localStorage : les visites
+   suivantes ouvrent le panneau admin directement.
+   ═══════════════════════════════════════════════════════════════ */
+
+const OWNER_TOKEN_KEY = 'maellis-owner-token';
+
+/* Vérifie un token QR personnel auprès de l'API admin */
+async function verifyOwnerToken(token: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/admin/qr?token=${encodeURIComponent(token)}`);
+    const json = (await res.json().catch(() => ({}))) as { success?: boolean };
+    return res.ok && json.success === true;
+  } catch {
+    return false;
+  }
+}
+
+/* ── Porte d'identification propriétaire (affichée si aucun code valide) ── */
+function AdminGate({ onUnlocked, onBack, householdName }: { onUnlocked: (token: string) => void; onBack: () => void; householdName: string }) {
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async () => {
+    const t = value.trim();
+    if (!t) {
+      setError('Collez le code inscrit sur votre QR personnel');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    const ok = await verifyOwnerToken(t);
+    if (ok) {
+      onUnlocked(t);
+      return;
+    }
+    setBusy(false);
+    setError('Code non reconnu ou compte non propriétaire du foyer');
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35 }}
+      className="mx-auto w-full max-w-md"
+    >
+      <div
+        className="rounded-3xl border border-[#d4a853]/25 p-6 backdrop-blur-xl sm:p-8"
+        style={{ background: 'linear-gradient(160deg, rgba(212,168,83,0.14), rgba(255,255,255,0.03))' }}
+      >
+        <div className="mb-5 flex items-center gap-3">
+          <div
+            className="flex shrink-0 items-center justify-center rounded-2xl"
+            style={{ background: 'rgba(212,168,83,0.16)', height: 52, width: 52 }}
+          >
+            <ShieldCheck className="h-7 w-7" style={{ color: '#d4a853' }} />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-white">Modification du système</h2>
+            <p className="text-[13px] text-white/55">Espace réservé au propriétaire de la maison</p>
+          </div>
+        </div>
+
+        <p className="mb-4 text-[14px] leading-relaxed text-white/70">
+          Renommez vos pièces, gérez la famille et les réglages du foyer directement
+          depuis ce téléphone. Identifiez-vous avec le code inscrit sur votre
+          QR personnel (page de membre, format MQLS-…).
+        </p>
+
+        <label
+          htmlFor="admin-owner-token"
+          className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.18em] text-[#d4a853]"
+        >
+          Code du QR personnel
+        </label>
+        <input
+          id="admin-owner-token"
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => { setValue(e.target.value); setError(''); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }}
+          placeholder="MQLS-…"
+          className="w-full rounded-xl border border-white/[0.12] bg-black/30 px-4 text-[15px] text-white placeholder-white/25 backdrop-blur-xl focus:outline-none focus:border-[#d4a853]/60"
+          style={{ height: 50 }}
+        />
+
+        {error && (
+          <p className="mt-2.5 rounded-xl border border-[#ff7a59]/30 bg-[#ff7a59]/10 px-3.5 py-2.5 text-[13px] text-[#ffb19c]">
+            {error}
+          </p>
+        )}
+
+        <button
+          onClick={() => void submit()}
+          disabled={busy}
+          className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-bold text-[#0a0712] transition-opacity disabled:opacity-60"
+          style={{ background: 'linear-gradient(135deg, #d4a853, #e6c07a)', boxShadow: '0 8px 24px -8px rgba(212,168,83,0.55)' }}
+        >
+          {busy ? (
+            <Loader2 className="h-4.5 w-4.5 animate-spin" />
+          ) : (
+            <KeyRound className="h-4.5 w-4.5" />
+          )}
+          {busy ? 'Vérification…' : 'Déverrouiller le mode Admin'}
+        </button>
+
+        <p className="mt-3 text-center text-[12px] leading-relaxed text-white/40">
+          Votre code se trouve sur votre QR personnel (page « {householdName} » scannée
+          par les membres de la famille) ou dans le dashboard, onglet Famille.
+        </p>
+
+        <button
+          onClick={onBack}
+          className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.10] text-[14px] font-medium text-white/70 transition-colors hover:bg-white/[0.05]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Retour aux pièces de la maison
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
+/* ── Contenu de l'onglet Admin : restauration auto + porte + panneau plein écran ── */
+function AdminTabContent({ onBack, onDataChanged, householdName }: { onBack: () => void; onDataChanged: () => void; householdName: string }) {
+  const [token, setToken] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  /* Restauration automatique : code propriétaire déjà validé sur ce téléphone */
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem(OWNER_TOKEN_KEY) : null;
+      if (!saved) {
+        if (!cancelled) setChecked(true);
+        return;
+      }
+      const ok = await verifyOwnerToken(saved);
+      if (cancelled) return;
+      if (ok) setToken(saved);
+      else {
+        try { localStorage.removeItem(OWNER_TOKEN_KEY); } catch { /* localStorage indisponible */ }
+        setChecked(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  if (token) {
+    /* Panneau admin PLEIN ÉCRAN (z-[80]) — au-dessus du hub */
+    return <AdminPanel token={token} onClose={onBack} onDataChanged={onDataChanged} />;
+  }
+  if (!checked) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="h-7 w-7 animate-spin" style={{ color: '#d4a853' }} />
+      </div>
+    );
+  }
+  return (
+    <AdminGate
+      onUnlocked={(t) => {
+        try { localStorage.setItem(OWNER_TOKEN_KEY, t); } catch { /* localStorage indisponible */ }
+        setToken(t);
+      }}
+      onBack={onBack}
+      householdName={householdName}
+    />
+  );
+}
+
 function stateColor(state: string): string {
   return STATE_COLORS[state] || STATE_COLORS.absent;
 }
@@ -195,6 +381,7 @@ type MaisonState =
 export function MaisonHubView({ code }: { code: string }) {
   const [state, setState] = useState<MaisonState>({ status: 'loading' });
   const [clock, setClock] = useState('--:--');
+  const [tab, setTab] = useState<'maison' | 'admin'>('maison');
   const rootRef = useRef<HTMLDivElement>(null);
 
   /* ── Horloge réelle ── */
@@ -352,16 +539,20 @@ export function MaisonHubView({ code }: { code: string }) {
           initial={{ opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="mb-7 flex items-center justify-between gap-3 min-[1400px]:mb-10"
+          /* relative z-30 : le fond photo plein écran (fixed, dans le bloc
+             success transformé par framer-motion) peint AU-DESSUS d'un
+             header statique — ce contexte garantit le logo toujours visible */
+          className="relative z-30 mb-5 flex items-center justify-between gap-3 min-[1400px]:mb-8"
         >
-          <div className="flex items-center gap-2">
-            <Sparkles
-              className="h-5 w-5 min-[1400px]:h-6 min-[1400px]:w-6"
-              style={{ color: TEAL, filter: 'drop-shadow(0 0 8px rgba(34,227,192,0.6))' }}
+          {/* Logo QRdomotik (blanc) dans un cartouche sombre — lisible sur
+              n'importe quel fond (photo plein écran, dégradés) */}
+          <div className="rounded-2xl border border-white/[0.10] bg-black/45 px-3.5 py-2.5 backdrop-blur-xl">
+            <img
+              src="/qrdomotik-logo-white.png"
+              alt="QRdomotik"
+              draggable={false}
+              className="h-7 w-auto min-[1400px]:h-10"
             />
-            <span className="text-sm font-bold uppercase tracking-[0.3em] text-white/90 min-[1400px]:text-lg">
-              Maellis
-            </span>
           </div>
           <div className="flex items-center gap-2.5">
             {/* Météo réelle du foyer — chip visible dès qu'elle est disponible */}
@@ -481,6 +672,55 @@ export function MaisonHubView({ code }: { code: string }) {
                 </div>
               </div>
 
+              {/* ═══ ONGLETS MAISON / ADMIN (demande foyer : 2 onglets au scan du QR
+                  Maison — pièces du foyer + modification du système par téléphone) ═══ */}
+              <div
+                role="tablist"
+                aria-label="Vue du QR Maison"
+                className="mb-6 grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.05] p-1.5 backdrop-blur-xl min-[1400px]:mx-auto min-[1400px]:mb-10 min-[1400px]:max-w-xl min-[1400px]:gap-2 min-[1400px]:p-2"
+              >
+                <button
+                  role="tab"
+                  aria-selected={tab === 'maison'}
+                  onClick={() => setTab('maison')}
+                  className="flex min-h-[52px] items-center justify-center gap-2 rounded-xl px-4 text-[16px] font-bold transition-all duration-300 min-[1400px]:min-h-[64px] min-[1400px]:text-[22px]"
+                  style={
+                    tab === 'maison'
+                      ? {
+                          background: `linear-gradient(135deg, ${TEAL}2e, ${TEAL}14)`,
+                          color: '#ffffff',
+                          boxShadow: `0 0 22px -6px ${TEAL}66`,
+                          border: `1px solid ${TEAL}55`,
+                        }
+                      : { color: 'rgba(255,255,255,0.55)', border: '1px solid transparent' }
+                  }
+                >
+                  <Home className="h-5 w-5 min-[1400px]:h-7 min-[1400px]:w-7" />
+                  Maison
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={tab === 'admin'}
+                  onClick={() => setTab('admin')}
+                  className="flex min-h-[52px] items-center justify-center gap-2 rounded-xl px-4 text-[16px] font-bold transition-all duration-300 min-[1400px]:min-h-[64px] min-[1400px]:text-[22px]"
+                  style={
+                    tab === 'admin'
+                      ? {
+                          background: 'linear-gradient(135deg, rgba(212,168,83,0.26), rgba(212,168,83,0.12))',
+                          color: '#ffffff',
+                          boxShadow: '0 0 22px -6px rgba(212,168,83,0.55)',
+                          border: '1px solid rgba(212,168,83,0.5)',
+                        }
+                      : { color: 'rgba(255,255,255,0.55)', border: '1px solid transparent' }
+                  }
+                >
+                  <ShieldCheck className="h-5 w-5 min-[1400px]:h-7 min-[1400px]:w-7" />
+                  Admin
+                </button>
+              </div>
+
+              {tab === 'maison' ? (
+                <>
               {/* ═══ MOBILE (<768px) ═══ */}
               <div className="md:hidden">
                 {/* Hero météo « Ma Maison » (maquette) */}
@@ -857,6 +1097,15 @@ export function MaisonHubView({ code }: { code: string }) {
                     </p>
                   </div>
                 </div>
+                </>
+              ) : (
+                /* Onglet ADMIN — modification du système par téléphone (protégé) */
+                <AdminTabContent
+                  onBack={() => setTab('maison')}
+                  onDataChanged={retryMaison}
+                  householdName={householdName}
+                />
+              )}
 
               {/* Footer */}
               <motion.p
@@ -865,7 +1114,7 @@ export function MaisonHubView({ code }: { code: string }) {
                 transition={{ delay: 0.5 }}
                 className="mt-7 text-center text-xs text-white/35 min-[1400px]:text-sm"
               >
-                Maellis — L&apos;Assistant Intelligent · Bienvenue chez {householdName}
+                QRdomotik — Votre maison intelligente · Bienvenue chez {householdName}
               </motion.p>
             </motion.div>
           )}
@@ -875,8 +1124,8 @@ export function MaisonHubView({ code }: { code: string }) {
       {/* ─── Musique de fond douce (ducking pendant la voix) ─── */}
       <SoundBed />
 
-      {/* ─── Orbe vocal Maellis (production : STT → /api/scan-voice) ─── */}
-      {state.status === 'success' && zones.length > 0 && (
+      {/* ─── Orbe vocal Maellis (production : STT → /api/scan-voice) — onglet MAISON uniquement ─── */}
+      {state.status === 'success' && zones.length > 0 && tab === 'maison' && (
         <>
           <VoiceMuteButton position="fixed" />
           <ScanVoiceAssistant slug={voiceSlug} householdName={householdName} />

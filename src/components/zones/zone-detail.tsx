@@ -47,6 +47,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useAppStore } from '@/store/app-store';
 import { useAuthStore } from '@/store/auth-store';
+import { QrBadge } from '@/lib/qr-badge';
 
 /* ═══════════════════════════════════════════════════════════════
    CONFIG
@@ -367,9 +368,10 @@ export function ZoneDetail() {
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ delay: 0.2, duration: 0.4 }}
-                    className="bg-white p-5 rounded-2xl shadow-[inset_0_2px_4px_rgba(0,0,0,0.1),0_0_30px_var(--accent-primary-glow)]"
+                    className="relative bg-white p-5 rounded-2xl shadow-[inset_0_2px_4px_rgba(0,0,0,0.1),0_0_30px_var(--accent-primary-glow)]"
                   >
                     <div className="w-48 h-48 [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: qrSvg.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/on\w+=/gi, 'data-blocked=') }} />
+                    <QrBadge widthPx={50} />
                   </motion.div>
                 ) : (
                   <Skeleton className="h-48 w-48 rounded-2xl bg-white/[0.06]" />

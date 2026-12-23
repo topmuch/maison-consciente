@@ -1213,8 +1213,15 @@ export function ScanPortalView({
                     <ArrowLeft className="h-5 w-5 text-white/80" />
                   </Link>
                   <div className="flex min-w-0 items-center gap-2">
-                    <Sparkles className="h-5 w-5 shrink-0" style={{ color: accent, filter: `drop-shadow(0 0 8px ${accent}88)` }} />
-                    <span className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/85">Maellis</span>
+                    {/* Logo QRdomotik (blanc) en cartouche sombre — lisible sur la photo */}
+                    <span className="flex shrink-0 items-center rounded-xl border border-white/[0.10] bg-black/45 px-2.5 py-1.5 backdrop-blur-xl">
+                      <img
+                        src="/qrdomotik-logo-white.png"
+                        alt="QRdomotik"
+                        draggable={false}
+                        className="h-6 w-auto min-[1400px]:h-8"
+                      />
+                    </span>
                     <span className="hidden text-white/30 sm:inline">·</span>
                     <span className="truncate text-sm font-bold text-white min-[1400px]:text-lg">
                       {d.zone.name}
@@ -2449,7 +2456,7 @@ export function ScanPortalView({
                   transition={{ delay: 0.5 }}
                   className="mt-6 text-center text-xs text-white/35"
                 >
-                  Maellis — L&apos;Assistant Intelligent · Scan du{' '}
+                  QRdomotik — Votre maison intelligente · Scan du{' '}
                   {new Date().toLocaleDateString('fr-FR', {
                     weekday: 'long',
                     day: 'numeric',

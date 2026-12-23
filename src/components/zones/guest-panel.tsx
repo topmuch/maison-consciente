@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import QRCodeLib from 'react-qr-code';
+import { drawQrBadge, loadQrBadge, QrBadge } from '@/lib/qr-badge';
 import { toast } from 'sonner';
 import {
   Ban,
@@ -295,7 +296,7 @@ export function GuestQRPanel() {
     if (!svg) return;
     const svgData = new XMLSerializer().serializeToString(svg);
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const exportSize = 960;
       const quietZone = Math.round(exportSize * 0.08);
       const canvasSize = exportSize + quietZone * 2;
@@ -308,6 +309,8 @@ export function GuestQRPanel() {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvasSize, canvasSize);
       ctx.drawImage(img, quietZone, quietZone, exportSize, exportSize);
+      /* Badge QRdomotik harmonisé au centre (toléré par le niveau H) */
+      drawQrBadge(ctx, await loadQrBadge(), canvasSize / 2, canvasSize / 2, Math.round(exportSize * 0.26));
       const pngUrl = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = pngUrl;
@@ -402,6 +405,7 @@ export function GuestQRPanel() {
                   className="relative shrink-0 rounded-2xl bg-white p-4 shadow-lg shadow-black/20"
                 >
                   <QRCodeLib id="qr-guest" value={justCreated.qrUrl} size={200} bgColor="#ffffff" fgColor="#04201c" level="H" />
+                  <QrBadge widthPx={52} />
                 </motion.div>
                 <div className="w-full space-y-2.5">
                   <div className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-black/25 p-2.5">

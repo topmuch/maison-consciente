@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { FileDown, Loader2, QrCode, CheckCircle2 } from 'lucide-react';
 import { useVoiceResponse } from '@/hooks/useVoiceResponse';
+import { drawQrBadge, loadQrBadge } from '@/lib/qr-badge';
 
 interface ZoneInfo {
   id: string;
@@ -41,6 +42,7 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
       const ReactDOMServer = await import('react-dom/server');
 
       const qrDataUrls: { url: string; zone: ZoneInfo }[] = [];
+      const badgeImg = await loadQrBadge();
 
       for (const zone of zones) {
         const url = scanUrl(zone.qrCode);
@@ -70,6 +72,8 @@ export function BatchExportQR({ zones }: BatchExportQRProps) {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, exportSize, exportSize);
           ctx.drawImage(img, 0, 0, exportSize, exportSize);
+          /* Badge QRdomotik harmonisé au centre (toléré par le niveau H) */
+          drawQrBadge(ctx, badgeImg, exportSize / 2, exportSize / 2, Math.round(exportSize * 0.26));
         }
         qrDataUrls.push({ url: canvas.toDataURL('image/png'), zone });
       }
