@@ -684,19 +684,13 @@ function SidebarContent({
       {/* Néon multi-color accent line */}
       <div className="h-1 bg-gradient-to-r from-[#00e5d0] via-[#a855f7] to-[#ff6b4a]" />
 
-      {/* Brand header — logo QRdomotik (marque blanche) + MAELLIS */}
-      <div className="px-4 pt-5 pb-3 flex items-center gap-2.5">
+      {/* Brand header — logo QRdomotik blanc (marque unique, plus de Maellis) */}
+      <div className="px-4 pt-5 pb-3">
         <img
-          src="/qrdomotik-logo.png"
-          alt="QRdomotik"
-          className="h-9 w-auto shrink-0"
+          src="/qrdomotik-logo-white.png"
+          alt="QRdomotik — Maison Consciente"
+          className="h-14 w-auto"
         />
-        <div>
-          <h1 className="text-sm font-bold tracking-[0.18em] text-[#00e5d0] drop-shadow-[0_0_10px_rgba(0,229,208,0.45)]">
-            MAELLIS
-          </h1>
-          <p className="text-[10px] text-white/40 tracking-widest uppercase">Maison Consciente</p>
-        </div>
       </div>
 
       {/* User Profile Section */}
@@ -731,7 +725,7 @@ function SidebarContent({
       {/* Footer */}
       <div className="px-4 py-3 border-t border-[rgba(255,255,255,0.08)]">
         <p className="text-[10px] text-white/30 text-center">
-          Maellis &copy; {new Date().getFullYear()}
+          QRdomotik &copy; {new Date().getFullYear()}
         </p>
       </div>
     </div>
@@ -928,7 +922,7 @@ export function DashboardClientShell({
             <footer className="px-4 sm:px-6 lg:px-8 pb-8">
               <div className="max-w-7xl mx-auto mt-6 pt-4 border-t border-border">
                 <p className="text-center text-xs text-muted-foreground">
-                  Maellis — Maison Consciente &copy; {new Date().getFullYear()}
+                  QRdomotik — Maison Consciente &copy; {new Date().getFullYear()}
                   <span className="ml-2 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-400/90">
                     v{APP_VERSION}
                   </span>

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Sparkles, Mail, Lock, User, Eye, EyeOff, ArrowLeft,
+  Mail, Lock, User, Eye, EyeOff, ArrowLeft,
   QrCode, ShieldCheck, Zap, Headphones, Star, ShieldAlert,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -90,12 +90,9 @@ function ClientInfoPanel() {
   ];
   return (
     <>
-      <motion.div variants={staggerParent} initial="hidden" animate="visible" className="relative z-10 flex items-center gap-3">
-        <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white/12 border border-white/20 backdrop-blur-sm">
-          <Sparkles className="w-5.5 h-5.5 text-white" strokeWidth={1.6} />
-        </span>
-        <span className="text-2xl font-bold tracking-tight">
-          Maellis<span className="text-[#22E3C0]">.</span>
+      <motion.div variants={staggerParent} initial="hidden" animate="visible" className="relative z-10">
+        <span className="inline-flex items-center rounded-2xl bg-white px-5 py-3.5 shadow-xl shadow-black/25">
+          <img src="/landing/qrdomotik-logo.png" alt="QRdomotik" className="h-14 w-auto" />
         </span>
       </motion.div>
 
@@ -157,14 +154,11 @@ function AdminInfoPanel() {
   return (
     <>
       <motion.div variants={staggerParent} initial="hidden" animate="visible" className="relative z-10 flex items-center gap-3">
-        <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white/12 border border-white/20 backdrop-blur-sm">
-          <ShieldAlert className="w-5.5 h-5.5 text-[#F59E0B]" strokeWidth={1.6} />
+        <span className="inline-flex items-center rounded-2xl bg-white px-4 py-3 shadow-xl shadow-black/25">
+          <img src="/landing/qrdomotik-logo.png" alt="QRdomotik" className="h-12 w-auto" />
         </span>
-        <span className="text-2xl font-bold tracking-tight">
-          Maellis<span className="text-[#F59E0B]">.</span>
-          <span className="ml-3 align-middle inline-flex items-center rounded-full border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F59E0B]">
-            Administration
-          </span>
+        <span className="inline-flex items-center rounded-full border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F59E0B]">
+          Administration
         </span>
       </motion.div>
 
@@ -419,15 +413,8 @@ export function AuthPage({
           <div className="absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[#22E3C0]/10 blur-3xl" />
         </div>
         <div className="relative z-10 flex items-center gap-3">
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/12 border border-white/20">
-            {isAdmin ? (
-              <ShieldAlert className="w-5 h-5 text-[#F59E0B]" strokeWidth={1.6} />
-            ) : (
-              <Sparkles className="w-5 h-5 text-white" strokeWidth={1.6} />
-            )}
-          </span>
-          <span className="text-xl font-bold tracking-tight">
-            Maellis<span className={isAdmin ? 'text-[#F59E0B]' : 'text-[#22E3C0]'}>.</span>
+          <span className="inline-flex items-center rounded-xl bg-white px-3 py-2 shadow-lg">
+            <img src="/landing/qrdomotik-logo.png" alt="QRdomotik" className="h-9 w-auto" />
           </span>
           {isAdmin && (
             <span className="ml-auto inline-flex items-center rounded-full border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#F59E0B]">
@@ -464,6 +451,7 @@ export function AuthPage({
         <motion.div variants={cardVariants} initial="hidden" animate="visible" className="w-full max-w-[460px]">
           {/* Titre de la zone formulaire */}
           <div className="mb-8">
+            <img src="/landing/qrdomotik-logo.png" alt="QRdomotik" className="h-14 w-auto mb-5" />
             {isAdmin && (
               <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3.5 py-1.5 text-xs font-semibold text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300">
                 <ShieldAlert className="w-3.5 h-3.5" />

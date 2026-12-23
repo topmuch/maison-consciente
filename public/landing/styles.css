@@ -246,27 +246,17 @@ h3 { font-size: clamp(24px, 3vw, 32px); }
 
 /* ── Logo QRdomotik (PNG aplati sur blanc, zéro transparence) ── */
 .brand-logo {
-  height: 52px; width: auto; display: block;
+  height: 62px; width: auto; display: block;
   border-radius: 12px;
   box-shadow: 0 2px 12px rgba(107, 70, 193, .12);
 }
-.hero-logo-card {
-  display: inline-flex; width: fit-content;
-  background: rgba(255, 255, 255, .97);
-  border-radius: 24px; padding: 20px 30px;
-  box-shadow: 0 24px 60px rgba(31, 27, 45, .28);
-  margin-bottom: 28px;
-}
-.hero-logo-card img { width: 300px; height: auto; display: block; border-radius: 12px; animation: logo-float 6s ease-in-out 1.2s infinite; }
-@keyframes logo-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+/* Lien de navigation actif (site multipages) */
+.nav-links a.nav-link--active { color: var(--purple); font-weight: 700; }
 @media (max-width: 768px) {
-  .brand-logo { height: 44px; border-radius: 10px; }
-  .hero-logo-card { padding: 14px 22px; border-radius: 20px; margin-bottom: 22px; }
-  .hero-logo-card img { width: 232px; }
+  .brand-logo { height: 50px; border-radius: 10px; }
 }
 @media (max-width: 480px) {
-  .brand-logo { height: 40px; }
-  .hero-logo-card img { width: 208px; }
+  .brand-logo { height: 44px; }
 }
 
 .nav-links { display: flex; align-items: center; gap: 34px; }

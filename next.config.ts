@@ -92,6 +92,12 @@ const nextConfig: NextConfig = {
         { source: "/", destination: "/landing/index.html" },
         { source: "/landing", destination: "/landing/index.html" },
         { source: "/landing/login", destination: "/landing/login.html" },
+        // Site public multipages (landing v.11 découpée en vraies pages)
+        { source: "/pourquoi-maellis", destination: "/landing/pourquoi-maellis.html" },
+        { source: "/qr-codes", destination: "/landing/qr-codes.html" },
+        { source: "/fonctionnalites", destination: "/landing/fonctionnalites.html" },
+        { source: "/temoignages", destination: "/landing/temoignages.html" },
+        { source: "/tarifs", destination: "/landing/tarifs.html" },
       ],
       afterFiles: [],
       fallback: [],
