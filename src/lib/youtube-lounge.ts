@@ -5,8 +5,8 @@
    (Paramètres → « Associer avec un code TV ») est échangé contre
    un screenId + loungeToken via l'API officielle de pairing,
    puis les commandes (lire, pause, suivant, volume) sont envoyées
-   par le protocole « lounge » (bind / RID) — le même que l'app
-   YouTube du téléphone.
+   par le protocole « lounge » — le même que l'app YouTube du
+   téléphone.
 
    Protocole vérifié request par request (références : client
    Python « ytlounge » et docs reverse-engineering « youtube-lounge-docs ») :
@@ -14,25 +14,45 @@
    1. PAIRING
       POST https://www.youtube.com/api/lounge/pairing/get_screen
       body: pairing_code=<12 chiffres>
-      → { "screen": { screenId, loungeToken, expiration, name } }
+      → { "screen": { screenId, loungeToken, name } }
       (code inconnu/expiré → HTTP 404)
 
-   2. SESSION (bind) — ouverte à chaque commande, sans état :
+   2. SESSION (bind) — UNE session vivante par TV, maintenue ouverte :
       POST https://www.youtube.com/api/lounge/bc/bind
-        ?CVER=1&RID=1&VER=8&app=youtube-desktop
-        &device=REMOTE_CONTROL&id=<deviceId>&loungeIdToken=<token>&name=<nom>
-      body vide → réponse « chunked » contenant les événements
-      ["c", <SID>] et ["S", <gsessionid>]
+        ?CVER=1&RID=1&VER=8&app=youtube-desktop&device=REMOTE_CONTROL
+        &dtype=stream&mdx-version=2&pairing_type=manual&id=<deviceId>
+        &loungeIdToken=<token>&name=<nom>&ui=1&v=2&force_group_engagement=1
+      body: count=1&req0__sc=bind&req0_screenId=<screenId>
+            &req0_deviceScreenId=<screenId>&req0_id=<deviceId>
+            &req0_name=<nom>&req0_pairingType=manual
+            &req0_capabilities=queuing,hfr,dsdtr,atp,audioQueue
+      → le canal chunked reste OUVERT (c'est lui qui garde la session
+        vivante côté TV) et livre les trames ["c", <SID>] et
+        ["S", <gsessionid>] — mêmes trames que le flux d'événements.
 
-   3. COMMANDE
-      POST https://www.youtube.com/api/lounge/bc/bind
-        ?CVER=1&RID=2&VER=8&SID=<SID>&gsessionid=<gs>&loungeIdToken=<token>
+   3. COMMANDES — sur la MÊME session, RID qui s'incrémente :
+      POST .../bc/bind?CVER=1&RID=<2,3,4…>&VER=8&SID=<SID>
+           &gsessionid=<gs>&loungeIdToken=<token>
       body: count=1&req0__sc=<commande>&req0_<champ>=<valeur>
       commandes : setPlaylist {currentIndex,currentTime,videoId,videoIds},
                   play, pause, nextVideo, previousVideo, setVolume {volume}
+
+   V18.6 — FINI le re-bind par commande : chaque commande ouvrait une
+   session neuve et le 2e bind REPLAÇAIT la session du 1er côté TV —
+   le film envoyé (setPlaylist) était tué par la commande suivante et
+   la TV restait sur « QRdomotik connecté » sans rien lire. Désormais
+   le registre ci-dessous conserve la session ouverte par screenId
+   (RID++ monotonique, expiration après 10 min d'inactivité, éviction
+   immédiate si YouTube ferme le canal) et toute commande retente un
+   bind neuf si la session est morte.
+
+   Override test/dev : YOUTUBE_LOUNGE_BASE (défaut : API officielle).
    ═══════════════════════════════════════════════════════════════ */
 
-const BASE_URL = "https://www.youtube.com/api/lounge";
+const BASE_URL = (process.env.YOUTUBE_LOUNGE_BASE || "https://www.youtube.com/api/lounge").replace(
+  /\/+$/,
+  "",
+);
 const BIND_URL = `${BASE_URL}/bc/bind`;
 const GET_SCREEN_URL = `${BASE_URL}/pairing/get_screen`;
 
@@ -45,6 +65,7 @@ const HEADERS: Record<string, string> = {
 };
 
 const TIMEOUT_MS = 10_000;
+const SESSION_IDLE_MS = 10 * 60 * 1000;
 
 export interface LoungeScreen {
   screenId: string;
@@ -57,9 +78,18 @@ export type LoungeCommand = {
   fields?: Record<string, string>;
 };
 
-/* ── Réponses « chunked » du bind : une suite de trames
+export class LoungeError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/* ── Réponses « chunked » du lounge : une suite de trames
       <longueur décimale>\n<JSON> — le JSON est [index, [nom, ...payload]] ── */
-function parseFrames(body: string): unknown[][] {
+
+function parseFramesStrict(body: string): unknown[][] {
   const messages: unknown[][] = [];
   let pos = 0;
   while (pos < body.length) {
@@ -82,6 +112,36 @@ function parseFrames(body: string): unknown[][] {
   return messages;
 }
 
+/* Variante tolérante pour le flux ouvert : rend null tant que la
+   prochaine trame est incomplète (au lieu de lever). */
+function parseFramesTolerant(body: string): unknown[][] | null {
+  const messages: unknown[][] = [];
+  let pos = 0;
+  while (pos < body.length) {
+    const newline = body.indexOf("\n", pos);
+    if (newline === -1) return null;
+    const lengthText = body.slice(pos, newline).trim();
+    if (!lengthText) {
+      pos = newline + 1;
+      continue;
+    }
+    const length = parseInt(lengthText, 10);
+    if (Number.isNaN(length)) return null;
+    const start = newline + 1;
+    if (start + length > body.length) return null;
+    let frame: unknown;
+    try {
+      frame = JSON.parse(body.slice(start, start + length));
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(frame)) return null;
+    messages.push(frame);
+    pos = start + length;
+  }
+  return messages;
+}
+
 function findEvent(messages: unknown[][], name: string): unknown[] | null {
   for (const message of messages) {
     if (
@@ -97,14 +157,14 @@ function findEvent(messages: unknown[][], name: string): unknown[] | null {
   return null;
 }
 
-function sessionIds(messages: unknown[][]): { sid: string; gsessionid: string } {
+function extractSessionIds(messages: unknown[][]): { sid: string; gsessionid: string } {
   const c = findEvent(messages, "c");
   const s = findEvent(messages, "S");
   if (!c || typeof c[1] !== "string" || !c[1]) {
-    throw new Error("Session YouTube impossible (SID absent de la réponse bind)");
+    throw new Error("SID absent");
   }
   if (!s || typeof s[1] !== "string" || !s[1]) {
-    throw new Error("Session YouTube impossible (gsessionid absent de la réponse bind)");
+    throw new Error("gsessionid absent");
   }
   return { sid: c[1], gsessionid: s[1] };
 }
@@ -163,25 +223,139 @@ export async function pairWithCode(rawCode: string): Promise<LoungeScreen> {
   return screen;
 }
 
-/* ── 2. Session : ouvre un canal (SID + gsessionid) vers la TV ── */
-async function openSession(screen: LoungeScreen, deviceId: string) {
+/* ═══ 2. Registre de sessions — une connexion ouverte par TV ═══
+   La session lounge n'existe que tant que le canal du bind reste
+   ouvert : on conserve donc le Reader du flux d'événements et on
+   réutilise SID/gsessionid pour toutes les commandes suivantes. */
+
+interface LoungeSession {
+  screenId: string;
+  loungeToken: string;
+  sid: string;
+  gsessionid: string;
+  nextRid: number;
+  controller: AbortController;
+  idleTimer: ReturnType<typeof setTimeout> | null;
+}
+
+const sessions = new Map<string, LoungeSession>();
+const opening = new Map<string, Promise<LoungeSession>>();
+
+function evictSession(screenId: string): void {
+  const session = sessions.get(screenId);
+  if (!session) return;
+  sessions.delete(screenId);
+  if (session.idleTimer) clearTimeout(session.idleTimer);
+  try {
+    session.controller.abort();
+  } catch {
+    /* déjà interrompue */
+  }
+}
+
+function scheduleIdleEviction(session: LoungeSession): void {
+  if (session.idleTimer) clearTimeout(session.idleTimer);
+  session.idleTimer = setTimeout(() => evictSession(session.screenId), SESSION_IDLE_MS);
+}
+
+/* Lit les trames initiales du flux ouvert jusqu'à obtenir SID +
+   gsessionid, SANS consommer la suite (le Reader est repris par le
+   surveillant de fin de flux). */
+async function readInitialFrames(
+  res: Response,
+): Promise<{ sid: string; gsessionid: string; reader: ReadableStreamDefaultReader<Uint8Array> }> {
+  const reader = res.body?.getReader();
+  if (!reader) throw new LoungeError("Session YouTube impossible (flux illisible)", 502);
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const deadline = Date.now() + TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    let value: Uint8Array | undefined;
+    let done = false;
+    try {
+      const step = await reader.read();
+      value = step.value;
+      done = step.done;
+    } catch {
+      break; // flux interrompu
+    }
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const messages = parseFramesTolerant(buffer);
+    if (messages) {
+      try {
+        const ids = extractSessionIds(messages);
+        return { ...ids, reader };
+      } catch {
+        /* trames c/S pas encore arrivées → lire la suite */
+      }
+    }
+  }
+  try {
+    await reader.cancel();
+  } catch {
+    /* déjà fermé */
+  }
+  throw new LoungeError("Session YouTube impossible (réponse bind incomplète)", 502);
+}
+
+/* Le canal du bind doit rester ouvert : si YouTube le ferme, la
+   session n'est plus utilisable → éviction immédiate (la prochaine
+   commande refera un bind neuf). */
+async function watchStreamEnd(
+  session: LoungeSession,
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<void> {
+  try {
+    for (;;) {
+      const { done } = await reader.read();
+      if (done) break;
+      /* événements du lounge (nowPlaying…) — volontairement ignorés */
+    }
+  } catch {
+    return; // abort volontaire (expiration/éviction) — rien à faire
+  }
+  evictSession(session.screenId);
+}
+
+async function doOpenSession(screen: LoungeScreen): Promise<LoungeSession> {
+  const deviceId = crypto.randomUUID();
+  const controller = new AbortController();
+
   const params = new URLSearchParams({
     CVER: "1",
     RID: "1",
     VER: "8",
     app: "youtube-desktop",
     device: "REMOTE_CONTROL",
+    dtype: "stream",
+    force_group_engagement: "1",
     id: deviceId,
     loungeIdToken: screen.loungeToken,
+    "mdx-version": "2",
     name: "QRdomotik",
+    pairing_type: "manual",
+    ui: "1",
+    v: "2",
   });
+  const body = new URLSearchParams({
+    count: "1",
+    req0__sc: "bind",
+    req0_capabilities: "queuing,hfr,dsdtr,atp,audioQueue",
+    req0_deviceScreenId: screen.screenId,
+    req0_id: deviceId,
+    req0_name: "QRdomotik",
+    req0_pairingType: "manual",
+    req0_screenId: screen.screenId,
+  });
+
   let res: Response;
   try {
     res = await fetch(`${BIND_URL}?${params.toString()}`, {
       method: "POST",
       headers: HEADERS,
-      body: "",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: body.toString(),
+      signal: controller.signal,
       cache: "no-store",
     });
   } catch {
@@ -196,26 +370,53 @@ async function openSession(screen: LoungeScreen, deviceId: string) {
     }
     throw new LoungeError(`Session YouTube refusée (HTTP ${res.status})`, 502);
   }
-  const body = await res.text();
-  const messages = parseFrames(body);
-  return sessionIds(messages);
+
+  let frames: Awaited<ReturnType<typeof readInitialFrames>>;
+  try {
+    frames = await readInitialFrames(res);
+  } catch (error) {
+    try {
+      controller.abort();
+    } catch {
+      /* déjà fait */
+    }
+    throw error;
+  }
+
+  const session: LoungeSession = {
+    screenId: screen.screenId,
+    loungeToken: screen.loungeToken,
+    sid: frames.sid,
+    gsessionid: frames.gsessionid,
+    nextRid: 2,
+    controller,
+    idleTimer: null,
+  };
+  sessions.set(session.screenId, session);
+  scheduleIdleEviction(session);
+  void watchStreamEnd(session, frames.reader);
+  return session;
 }
 
-/* ── 3. Commande : bind + envoi, sans état entre les appels ── */
-export async function sendLoungeCommand(
-  screen: LoungeScreen,
-  command: LoungeCommand,
-): Promise<void> {
-  const deviceId = `qrdomotik-${Math.random().toString(36).slice(2, 10)}`;
-  const { sid, gsessionid } = await openSession(screen, deviceId);
+async function openSession(screen: LoungeScreen): Promise<LoungeSession> {
+  const existing = sessions.get(screen.screenId);
+  if (existing) return existing;
+  const inFlight = opening.get(screen.screenId);
+  if (inFlight) return inFlight;
+  const promise = doOpenSession(screen).finally(() => opening.delete(screen.screenId));
+  opening.set(screen.screenId, promise);
+  return promise;
+}
 
+/* ── 3. Commande sur la session ouverte (RID incrémental) ── */
+async function postCommand(session: LoungeSession, command: LoungeCommand): Promise<void> {
   const params = new URLSearchParams({
     CVER: "1",
-    RID: "2",
+    RID: String(session.nextRid++),
     VER: "8",
-    SID: sid,
-    gsessionid,
-    loungeIdToken: screen.loungeToken,
+    SID: session.sid,
+    gsessionid: session.gsessionid,
+    loungeIdToken: session.loungeToken,
   });
   const data = new URLSearchParams({ count: "1", req0__sc: command.name });
   for (const [key, value] of Object.entries(command.fields ?? {})) {
@@ -228,7 +429,7 @@ export async function sendLoungeCommand(
       method: "POST",
       headers: { ...HEADERS, "Content-Type": "application/x-www-form-urlencoded" },
       body: data.toString(),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: session.controller.signal,
       cache: "no-store",
     });
   } catch {
@@ -243,12 +444,36 @@ export async function sendLoungeCommand(
     }
     throw new LoungeError(`Commande refusée par la TV (HTTP ${res.status})`, 502);
   }
+  /* La réponse de commande se termine normalement d'elle-même ; on la
+     draine avec un garde-fou temps pour ne jamais bloquer la session. */
+  await Promise.race([
+    res.text().catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, 6000)),
+  ]);
+  try {
+    await res.body?.cancel();
+  } catch {
+    /* corps déjà terminé */
+  }
 }
 
-export class LoungeError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
+/* API publique : envoie une commande en réutilisant la session
+   vivante de la TV (bind automatique à la première utilisation, et
+   re-bind + nouvel essai si la session s'est morte entre-temps). */
+export async function sendLoungeCommand(
+  screen: LoungeScreen,
+  command: LoungeCommand,
+): Promise<void> {
+  const first = await openSession(screen);
+  try {
+    await postCommand(first, command);
+    scheduleIdleEviction(first);
+    return;
+  } catch {
+    /* session morte ou réseau capricieux → bind neuf + 1 nouvel essai */
+    evictSession(first.screenId);
   }
+  const second = await openSession(screen);
+  await postCommand(second, command);
+  scheduleIdleEviction(second);
 }

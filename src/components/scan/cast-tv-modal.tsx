@@ -119,6 +119,59 @@ interface CastContextLike {
   requestCast: () => Promise<string>;
 }
 
+/* ── Session TV YouTube mémorisée (localStorage) ──
+   Le loungeToken EST la session : on le conserve pour ne jamais
+   retaper le code TV en revenant sur « Diffuser sur TV ». Si la
+   session a expiré côté YouTube (TV éteinte longtemps), la première
+   commande renvoie 410 → on efface et on redemande le code. */
+const YT_SESSION_KEY = 'maellis-tv-youtube';
+
+interface StoredYtSession {
+  screenId: string;
+  loungeToken: string;
+  screenName: string;
+  savedAt: number;
+}
+
+function loadStoredYtSession(): StoredYtSession | null {
+  try {
+    const raw = window.localStorage.getItem(YT_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredYtSession>;
+    if (parsed.screenId && parsed.loungeToken) {
+      return {
+        screenId: parsed.screenId,
+        loungeToken: parsed.loungeToken,
+        screenName: parsed.screenName || 'YouTube on TV',
+        savedAt: parsed.savedAt || 0,
+      };
+    }
+  } catch {
+    /* localStorage indisponible ou JSON invalide */
+  }
+  return null;
+}
+
+function saveStoredYtSession(session: {
+  screenId: string;
+  loungeToken: string;
+  screenName: string;
+}) {
+  try {
+    window.localStorage.setItem(YT_SESSION_KEY, JSON.stringify({ ...session, savedAt: Date.now() }));
+  } catch {
+    /* localStorage indisponible */
+  }
+}
+
+function clearStoredYtSession() {
+  try {
+    window.localStorage.removeItem(YT_SESSION_KEY);
+  } catch {
+    /* localStorage indisponible */
+  }
+}
+
 /* ═══════════ Scanner QR interne (html5-qrcode, QR uniquement) ═══════════ */
 function TvQrScanner({ onResult, onError }: { onResult: (text: string) => void; onError: (msg: string) => void }) {
   const containerId = useRef(`tv-qr-scan-${Math.random().toString(36).slice(2, 9)}`);
@@ -249,7 +302,8 @@ export function CastTvModal({
   // App YouTube officielle de la TV (protocole lounge) — la plupart des TV
   // n'affichent PAS notre QR : le code à 12 chiffres de l'app YouTube
   // (Paramètres → « Associer avec un code TV ») suffit alors à piloter la
-  // vraie app YouTube. Session conservée côté téléphone, aucun stockage.
+  // vraie app YouTube. Session mémorisée en localStorage : en rouvrant
+  // « Diffuser sur TV », la TV est déjà connectée — plus de code à retaper.
   const [ytSession, setYtSession] = useState<{
     screenId: string;
     loungeToken: string;
@@ -277,8 +331,21 @@ export function CastTvModal({
   /* Réinitialisation à l'ouverture */
   useEffect(() => {
     if (open) {
-      setPairPhase((p) => (p === 'connected' ? p : 'idle'));
       setPairError(null);
+      const savedYt = loadStoredYtSession();
+      if (savedYt) {
+        // TV déjà appairée lors d'une visite précédente → télécommande
+        // directe, sans retaper le code (toast volontairement omis).
+        setYtSession({
+          screenId: savedYt.screenId,
+          loungeToken: savedYt.loungeToken,
+          screenName: savedYt.screenName,
+        });
+        setConnectedZone('app YouTube');
+        setPairPhase('connected');
+      } else {
+        setPairPhase((p) => (p === 'connected' ? p : 'idle'));
+      }
       try {
         const saved = window.localStorage.getItem('maellis-my-name');
         if (saved) setMyName(saved);
@@ -407,11 +474,13 @@ export function CastTvModal({
             error?: string;
           };
           if (json.success && json.screenId && json.loungeToken) {
-            setYtSession({
+            const session = {
               screenId: json.screenId,
               loungeToken: json.loungeToken,
               screenName: json.screenName || 'YouTube on TV',
-            });
+            };
+            setYtSession(session);
+            saveStoredYtSession(session);
             setYtStep(null);
             markConnected('app YouTube', true);
             return;
@@ -496,7 +565,20 @@ export function CastTvModal({
           });
           const json = (await res.json()) as { success?: boolean; error?: string };
           if (!json.success) {
-            toast.error(json.error || 'Commande refusée — TV déconnectée ?');
+            if (res.status === 410) {
+              // Session TV expirée (loungeToken périmé, TV éteinte trop
+              // longtemps) → on efface la session mémorisée et on affiche
+              // à nouveau la saisie du code.
+              clearStoredYtSession();
+              setYtSession(null);
+              setConnectedZone(null);
+              setPairPhase('idle');
+              toast.error(
+                json.error || 'Session TV expirée — entrez à nouveau le code affiché par la TV.',
+              );
+            } else {
+              toast.error(json.error || 'Commande refusée — TV déconnectée ?');
+            }
           }
           return;
         }
@@ -537,6 +619,7 @@ export function CastTvModal({
         /* best effort */
       }
       setYtSession(null);
+      clearStoredYtSession();
       setConnectedZone(null);
       setPairPhase('idle');
       toast.info('TV YouTube déconnectée — tapez un nouveau code TV pour reprendre la main');

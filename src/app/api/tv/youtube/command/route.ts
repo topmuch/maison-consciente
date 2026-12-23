@@ -15,8 +15,10 @@ import { LoungeError, sendLoungeCommand } from "@/lib/youtube-lounge";
    }
    → { success }
 
-   Chaque commande ouvre un canal lounge neuf (bind RID=1 → commande
-   RID=2) : aucun état serveur, aucune reconnexion à gérer. Le
+   Chaque commande part sur la session lounge VIVANTE de la TV (une
+   seule connexion ouverte par screenId, maintenue par le registre du
+   lib — bind RID=1 puis RID 2,3,4… sur le même SID/gsessionid). Si la
+   session est morte, un bind neuf est refait automatiquement. Le
    loungeToken EST l'autorisation (comme le token de pairing local).
    ═══════════════════════════════════════════════════════════════ */
 
@@ -92,6 +94,19 @@ export async function POST(request: NextRequest) {
         fields,
       },
     );
+
+    /* setPlaylist ajoute le film à la file mais certaines TV attendent
+       le « go » explicite : un play immédiat sur la MÊME session (le
+       registre du lib réutilise SID/gsessionid, RID suivant) lance la
+       lecture — no-op si elle a déjà démarré. Best effort : si le play
+       échoue, la playlist reste en place. */
+    if (command === "setPlaylist") {
+      try {
+        await sendLoungeCommand({ screenId, loungeToken, name: "YouTube on TV" }, { name: "play" });
+      } catch {
+        /* la playlist est déjà en place */
+      }
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {
