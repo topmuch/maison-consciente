@@ -14,39 +14,26 @@ import { APP_VERSION } from '@/lib/app-version';
 import {
   LayoutDashboard,
   LayoutGrid,
-  Grid3X3,
   Settings,
   User,
   Users,
-  Search,
-  Bell,
   Sun,
   Moon,
   Menu,
   ChevronRight,
   Home,
-  Sparkles,
   Crown,
   CreditCard,
   Brain,
   MessageSquare,
   MapPin,
   BookOpen,
-  Clock,
   ShoppingCart,
-  Tablet,
-  Youtube,
-  Radio,
-  Newspaper,
-  LifeBuoy,
   Siren,
   CalendarDays,
-  Boxes,
-  Refrigerator,
   AlarmClock,
   LogOut,
   Building2,
-  Clapperboard,
   ScrollText,
   Shield,
   Plug,
@@ -55,7 +42,6 @@ import {
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -99,9 +85,10 @@ export interface DashboardShellProps {
 }
 
 /* ─── Navigation Config ─── */
-/* MULTI-PAGES : chaque module pointe vers sa VRAIE page (/dashboard/<module>).
-   La vue du store est alignée par ModuleView à l'ouverture de la page ; les
-   anciens liens /dashboard?view=… restent supportés par /dashboard (legacy). */
+/* SIMPLIFICATION (v18.9) : la sidebar ne montre que le quotidien.
+   3 groupes courts au lieu d'une liste de 23 liens — chaque module
+   retiré reste accessible en 1 tap via « Tous les modules »
+   (/dashboard/modules, grille groupée par catégories). */
 type NavEntry = {
   icon: React.ElementType;
   label: string;
@@ -110,38 +97,27 @@ type NavEntry = {
 };
 
 const NAV_MAIN: NavEntry[] = [
-  { icon: LayoutDashboard, label: 'Dashboard', href: '/dashboard' },
+  { icon: LayoutDashboard, label: 'Accueil', href: '/dashboard' },
+  { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard/smart-shop', view: 'smart-shop' },
+  { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard/messages', view: 'messages' },
+  { icon: CalendarDays, label: 'Agenda', href: '/dashboard/agenda', view: 'agenda' },
+  { icon: Home, label: 'Menu du jour & WiFi', href: '/dashboard/maison', view: 'maison' },
 ];
 
-const NAV_MODULES: NavEntry[] = [
-  { icon: LayoutGrid, label: 'Tous les modules', href: '/dashboard/modules' },
-  // Menu du jour + WiFi + ville : nommé avec les mots du
-  // foyer (l'entrée s'appelait « Module maison » — personne ne la reconnaissait)
-  { icon: Home, label: 'Menu du jour & WiFi', href: '/dashboard/maison', view: 'maison' },
-  { icon: MapPin, label: 'Zones & QR', href: '/dashboard/zones', view: 'zones' },
-  { icon: Youtube, label: 'YouTube', href: '/dashboard/youtube', view: 'youtube' },
-  { icon: Radio, label: 'Radio', href: '/dashboard/radio', view: 'radio' },
-  { icon: Newspaper, label: 'Infos', href: '/dashboard/infos', view: 'infos' },
-  { icon: CalendarDays, label: 'Agenda', href: '/dashboard/agenda', view: 'agenda' },
-  // Scanner : fusionné dans Smart Shop (mode courses : scan → prix → caisse)
-  { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard/messages', view: 'messages' },
+const NAV_HOUSE: NavEntry[] = [
   { icon: BookOpen, label: 'Recettes', href: '/dashboard/recipes', view: 'recipes' },
-  { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard/smart-shop', view: 'smart-shop' },
-  { icon: Refrigerator, label: 'Frigo Intelligent', href: '/dashboard/frigo', view: 'frigo' },
-  { icon: LifeBuoy, label: 'Vie pratique', href: '/dashboard/life-hub', view: 'life-hub' },
-  { icon: Siren, label: 'Panique', href: '/dashboard/panic', view: 'panic' },
-  { icon: Clapperboard, label: 'Playlists & Films', href: '/dashboard/playlists' },
-  { icon: Boxes, label: 'Stock maison', href: '/dashboard/stock', view: 'stock' },
   { icon: AlarmClock, label: 'Rappels', href: '/dashboard/reminders', view: 'reminders' },
-  { icon: Clock, label: 'Historique', href: '/dashboard/interactions', view: 'interactions' },
-  { icon: Tablet, label: 'Tablette', href: '/dashboard/display', view: 'display' },
+  { icon: User, label: 'Famille', href: '/dashboard/family' },
+  { icon: MapPin, label: 'Zones & QR', href: '/dashboard/zones', view: 'zones' },
+  { icon: Siren, label: 'Panique', href: '/dashboard/panic', view: 'panic' },
+  // Hub : YouTube, Radio, Infos, Playlists, Médiathèque, Frigo, Stock,
+  // Vie pratique, Tablette, Widgets, Historique, Configuration guidée…
+  { icon: LayoutGrid, label: 'Tous les modules', href: '/dashboard/modules' },
 ];
 
 const NAV_ACCOUNT: NavEntry[] = [
-  { icon: Grid3X3, label: 'Widgets', href: '/dashboard/widgets' },
-  { icon: User, label: 'Famille', href: '/dashboard/family' },
-  { icon: CreditCard, label: 'Abonnement', href: '/dashboard/pricing', view: 'pricing' },
   { icon: Settings, label: 'Paramètres', href: '/dashboard/settings' },
+  { icon: CreditCard, label: 'Abonnement', href: '/dashboard/pricing', view: 'pricing' },
 ];
 
 /* ─── Sub-Navigation (Settings children) ─── */
@@ -558,24 +534,25 @@ function SidebarNav({
 
   return (
     <nav className="flex flex-col gap-1 px-3" aria-label="Navigation principale">
+      {/* ─── Quotidien (5 liens) ─── */}
       <NavSection
-        title="Navigation"
+        title="Principal"
         items={NAV_MAIN}
         pathname={pathname}
         currentView={currentView}
         onItemClick={onItemClick}
       />
 
-      {/* ─── Modules de la maison ─── */}
+      {/* ─── Organisation de la maison ─── */}
       <NavSection
-        title="Modules de la maison"
-        items={NAV_MODULES}
+        title="La maison"
+        items={NAV_HOUSE}
         pathname={pathname}
         currentView={currentView}
         onItemClick={onItemClick}
       />
 
-      {/* ─── Compte & maison ─── */}
+      {/* ─── Compte ─── */}
       <NavSection
         title="Compte"
         items={NAV_ACCOUNT}
@@ -834,51 +811,28 @@ export function DashboardClientShell({
               </Sheet>
             </div>
 
-            {/* Néon search pill — dégradé violet avec bouton cyan */}
-            <div className="relative flex-1 max-w-md ml-11 lg:ml-0">
-              <div className="neon-search flex items-center rounded-full h-10 pl-4 pr-1.5 transition-all duration-300">
-                <Search className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
-                <Input
-                  type="search"
-                  placeholder="Rechercher..."
-                  aria-label="Rechercher"
-                  className="flex-1 h-10 bg-transparent border-0 shadow-none text-sm text-foreground placeholder:text-muted-foreground/70 focus-visible:ring-0 focus-visible:shadow-none px-2.5 rounded-full"
-                />
-                <button
-                  type="button"
-                  aria-label="Lancer la recherche"
-                  className="flex items-center justify-center h-7 w-7 rounded-full bg-[#00e5d0]/15 text-[#00e5d0] hover:bg-[#00e5d0]/25 hover:shadow-[0_0_10px_rgba(0,229,208,0.4)] transition-all duration-200 shrink-0"
-                >
-                  <Search className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
+            {/* Espace flexible — la barre de recherche (aucune fonction
+                branchée : champ sans handler, bouton sans action) a été
+                retirée dans la simplification du dashboard */}
+            <div className="flex-1 min-w-0" />
 
             {/* Right actions */}
             <div className="flex items-center gap-1">
               {/* Theme Toggle */}
               <ThemeToggle />
 
-              {/* Messages — orange dot */}
+              {/* Messages — orange dot — lien direct vers le Mur Familial
+                  (avant : bouton décoratif sans destination) */}
               <Button
                 variant="ghost"
                 size="icon"
+                asChild
                 className="relative h-9 w-9 rounded-full text-muted-foreground hover:text-[#ff6b4a] hover:bg-[#ff6b4a]/10 transition-colors"
-                aria-label="Messages du foyer"
               >
-                <MessageSquare className="h-4 w-4" />
-                <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#ff6b4a] shadow-[0_0_6px_rgba(255,107,74,0.8)]" />
-              </Button>
-
-              {/* Notifications — pink dot */}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="relative h-9 w-9 rounded-full text-muted-foreground hover:text-[#ff4f81] hover:bg-[#ff4f81]/10 transition-colors"
-                aria-label="Notifications"
-              >
-                <Bell className="h-4 w-4" />
-                <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#ff4f81] shadow-[0_0_6px_rgba(255,79,129,0.8)]" />
+                <Link href="/dashboard/messages" aria-label="Mur Familial">
+                  <MessageSquare className="h-4 w-4" />
+                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#ff6b4a] shadow-[0_0_6px_rgba(255,107,74,0.8)]" />
+                </Link>
               </Button>
 
               {/* Settings — green dot */}

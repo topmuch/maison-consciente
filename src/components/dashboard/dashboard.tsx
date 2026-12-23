@@ -1364,55 +1364,6 @@ export function Dashboard() {
       {/* ═══ MODULES DE LA MAISON (grille comme la démo) ═══ */}
       <ModuleGrid unreadMessages={unreadMessages} />
 
-      {/* ═══ STATS GRID — anneaux néon ═══ */}
-      {loading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <StatCardSkeleton key={i} />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {statCards.map((stat, i) => (
-            <RadialStatCard
-              key={stat.label}
-              label={stat.label}
-              value={stat.value}
-              progress={Math.min(1, stat.value / stat.target)}
-              gradientId={stat.gradientId}
-              gradientFrom={stat.gradientFrom}
-              gradientTo={stat.gradientTo}
-              delay={delays[1] + i * 0.08}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* ═══ ACTIVITÉ 7 JOURS + CALENDRIER ═══ */}
-      {!loading && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2">
-            <WeeklyActivityChart activities={stats?.recentActivity ?? []} />
-          </div>
-          <NeonCalendar />
-        </div>
-      )}
-
-      {/* ═══ PRESENCE + WEATHER/ritual ROW ═══ */}
-      {overview && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <PresenceCard
-            count={overview.activeUsersCount}
-            users={overview.activeUsers}
-          />
-          <WeatherRitualCard
-            weather={overview.weather}
-            suggestion={overview.suggestion}
-            activeUsersCount={overview.activeUsersCount}
-          />
-        </div>
-      )}
-
       {/* ═══ QUICK ACTIONS ═══ */}
       <motion.div custom={delays[2]} variants={fadeUp} initial="hidden" animate="visible">
         <div className="grid grid-cols-2 gap-3">
@@ -1452,50 +1403,6 @@ export function Dashboard() {
               Nouvelle Note
             </span>
           </button>
-        </motion.div>
-      </div>
-
-      {/* ═══ ENRICHMENT MODULES: Safety + Wellness + Grocery ═══ */}
-      <div id="module-bien-etre" className="scroll-mt-24">
-      {enrichment && (
-        <motion.div custom={delays[6]} variants={fadeUp} initial="hidden" animate="visible">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <SafetyPanel
-              contacts={enrichment.contacts}
-              onRefresh={fetchEnrichment}
-            />
-            <WellnessPanel
-              rituals={enrichment.rituals}
-              moods={enrichment.moods}
-              maintenance={enrichment.maintenance}
-              timeFilter={enrichment.timeFilter}
-              onRefresh={fetchEnrichment}
-            />
-          </div>
-        </motion.div>
-      )}
-
-      {enrichment && (
-        <motion.div custom={delays[7]} variants={fadeUp} initial="hidden" animate="visible">
-          <GroceryList
-            items={enrichment.groceries}
-            onRefresh={fetchEnrichment}
-          />
-        </motion.div>
-      )}
-      </div>
-
-      {/* ═══ SECRET VAULT ═══ */}
-      <div id="module-coffre-fort" className="scroll-mt-24">
-        <motion.div custom={delays[8]} variants={fadeUp} initial="hidden" animate="visible">
-          <SecretVault />
-        </motion.div>
-      </div>
-
-      {/* ═══ AMBIANCES SONORES & VIDÉO ═══ */}
-      <div id="module-audio" className="scroll-mt-24">
-        <motion.div custom={0.72} variants={fadeUp} initial="hidden" animate="visible">
-          <AmbianceManager onOpenZones={() => setView('zones')} />
         </motion.div>
       </div>
 
@@ -1628,6 +1535,99 @@ export function Dashboard() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* ═══ STATS GRID — anneaux néon ═══ */}
+      {loading ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <StatCardSkeleton key={i} />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {statCards.map((stat, i) => (
+            <RadialStatCard
+              key={stat.label}
+              label={stat.label}
+              value={stat.value}
+              progress={Math.min(1, stat.value / stat.target)}
+              gradientId={stat.gradientId}
+              gradientFrom={stat.gradientFrom}
+              gradientTo={stat.gradientTo}
+              delay={delays[1] + i * 0.08}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* ═══ ACTIVITÉ 7 JOURS + CALENDRIER ═══ */}
+      {!loading && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2">
+            <WeeklyActivityChart activities={stats?.recentActivity ?? []} />
+          </div>
+          <NeonCalendar />
+        </div>
+      )}
+
+      {/* ═══ PRESENCE + WEATHER/ritual ROW ═══ */}
+      {overview && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <PresenceCard
+            count={overview.activeUsersCount}
+            users={overview.activeUsers}
+          />
+          <WeatherRitualCard
+            weather={overview.weather}
+            suggestion={overview.suggestion}
+            activeUsersCount={overview.activeUsersCount}
+          />
+        </div>
+      )}
+
+      {/* ═══ ENRICHMENT MODULES: Safety + Wellness + Grocery ═══ */}
+      <div id="module-bien-etre" className="scroll-mt-24">
+      {enrichment && (
+        <motion.div custom={delays[6]} variants={fadeUp} initial="hidden" animate="visible">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <SafetyPanel
+              contacts={enrichment.contacts}
+              onRefresh={fetchEnrichment}
+            />
+            <WellnessPanel
+              rituals={enrichment.rituals}
+              moods={enrichment.moods}
+              maintenance={enrichment.maintenance}
+              timeFilter={enrichment.timeFilter}
+              onRefresh={fetchEnrichment}
+            />
+          </div>
+        </motion.div>
+      )}
+
+      {enrichment && (
+        <motion.div custom={delays[7]} variants={fadeUp} initial="hidden" animate="visible">
+          <GroceryList
+            items={enrichment.groceries}
+            onRefresh={fetchEnrichment}
+          />
+        </motion.div>
+      )}
+      </div>
+
+      {/* ═══ SECRET VAULT ═══ */}
+      <div id="module-coffre-fort" className="scroll-mt-24">
+        <motion.div custom={delays[8]} variants={fadeUp} initial="hidden" animate="visible">
+          <SecretVault />
+        </motion.div>
+      </div>
+
+      {/* ═══ AMBIANCES SONORES & VIDÉO ═══ */}
+      <div id="module-audio" className="scroll-mt-24">
+        <motion.div custom={0.72} variants={fadeUp} initial="hidden" animate="visible">
+          <AmbianceManager onOpenZones={() => setView('zones')} />
+        </motion.div>
       </div>
 
       {/* ═══ TIPS SECTION ═══ */}
