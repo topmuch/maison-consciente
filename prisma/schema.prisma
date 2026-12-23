@@ -185,6 +185,10 @@ model Household {
    */
   healthProfiles     HealthProfile[]
   healthDocuments    HealthDocument[]
+  /**
+   * ═══ TV PAR QR — sessions d'association TV ↔ téléphone ═══
+   */
+  tvPairings         TvPairing[]
 }
 
 /**
@@ -275,6 +279,7 @@ model Zone {
   memberScans   MemberScan[]
   youtubeItems  YouTubeItemZone[]
   radioStations RadioStation[]
+  tvPairings    TvPairing[]
 
   @@index([householdId])
 }
@@ -1651,4 +1656,39 @@ model HealthDocument {
 
   @@index([householdId, profileId])
   @@index([category])
+}
+
+/*
+ * ═════════════════════════════════════════════════════════════
+ * TV PAIRING — Association TV ↔ téléphone par QR (QRdomotik)
+ *
+ * La TV (navigateur intégré Samsung/LG/Android TV…) ouvre
+ * /tv/pair?zone=<slug> : un QR + un code à 12 chiffres y sont
+ * affichés 10 minutes. Le téléphone (PWA) scanne le QR ou saisit
+ * le code → /api/tv/pairing/connect → la TV passe en lecteur
+ * piloté (/tv?pair=<token>) : le téléphone devient télécommande.
+ *
+ * status : PENDING → CONNECTED | EXPIRED | REVOKED (usage unique)
+ */
+model TvPairing {
+  id           String    @id @default(uuid())
+  householdId  String
+  zoneId       String?
+  zoneName     String? // dénormalisé pour l'affichage TV (« Salon »)
+  pairingCode  String    @unique // 12 chiffres, saisie manuelle de secours
+  pairingToken String    @unique // secret encodé dans le QR affiché sur la TV
+  status       String    @default("PENDING") // PENDING | CONNECTED | EXPIRED | REVOKED
+  deviceName   String? // « iPhone d'Ousmane » (déclaratif)
+  connectedBy  String? // prénom / membre qui a connecté
+  connectedVia String? // "qr" (scan PWA) | "manual" (code 12 chiffres) | "web" (caméra native)
+  commands     String    @default("[]") // file des commandes téléphone→TV (JSON)
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime // createdAt + 10 min
+  connectedAt  DateTime?
+  revokedAt    DateTime?
+  household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  zone         Zone?     @relation(fields: [zoneId], references: [id])
+
+  @@index([householdId])
+  @@index([status])
 }

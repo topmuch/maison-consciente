@@ -2615,6 +2615,8 @@ export function ScanPortalView({
                 <CastTvModal
                   open={tvModal}
                   onClose={() => setTvModal(false)}
+                  zoneSlug={zoneSlug}
+                  zoneName={d.zone.name}
                   videos={[
                     ...[
                       ...(d.youtube?.video ?? []),

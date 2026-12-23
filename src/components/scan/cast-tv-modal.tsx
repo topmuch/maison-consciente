@@ -1,20 +1,44 @@
 'use client';
 
 /* ═══════════════════════════════════════════════════════════════
-   DIFFUSER SUR TV — Google Cast + Mode TV (Samsung, LG…)
+   DIFFUSER SUR TV — Association QR + Google Cast + Mode TV
 
-   1. Chromecast / Google TV / TV avec Cast intégré : le bouton
+   1. ASSOCIATION INSTANTANÉE (QRdomotik, recommandé) :
+      la TV (navigateur intégré) affiche l'écran « Associer cette
+      TV » (/tv/pair?zone=…) avec un QR + un code à 12 chiffres
+      valables 10 minutes (usage unique). Le téléphone :
+      • scanne le QR de la TV (caméra intégrée à cette modale) ;
+      • ou saisit le code manuellement.
+      → la TV passe au lecteur piloté (/tv?pair=token) et cette
+        modale devient la TÉLÉCOMMANDE (vidéo, lecture, pause,
+        suivant, volume, déconnexion).
+   2. Chromecast / Google TV / TV avec Cast intégré : le bouton
       « Sélecteur Cast » charge le framework Google Cast et ouvre
-      la détection des TV du même Wi-Fi — la sélection lance la
-      diffusion (clic ou onglet).
-   2. Samsung TV (Tizen, sans Cast) : bouton « Mode TV » → ouvre
-      /tv?v=<id> PLEIN ÉCRAN dans le navigateur Internet de la TV ;
-      l'URL + QR sont affichés pour la saisir facilement.
+      la détection des TV du même Wi-Fi.
+   3. Samsung TV (Tizen, sans Cast) : « Mode TV » → ouvre
+      /tv?v=<id> PLEIN ÉCRAN dans le navigateur Internet de la TV.
    ═══════════════════════════════════════════════════════════════ */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Cast, Check, Copy, Info, MonitorPlay, QrCode, Smartphone, Tv2, X } from 'lucide-react';
+import {
+  Cast,
+  Check,
+  Copy,
+  Info,
+  Keyboard,
+  Link2Off,
+  MonitorPlay,
+  Pause,
+  Play,
+  QrCode,
+  ScanLine,
+  SkipForward,
+  Smartphone,
+  Tv2,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 interface TvVideo {
@@ -94,19 +118,133 @@ interface CastContextLike {
   requestCast: () => Promise<string>;
 }
 
+/* ═══════════ Scanner QR interne (html5-qrcode, QR uniquement) ═══════════ */
+function TvQrScanner({ onResult, onError }: { onResult: (text: string) => void; onError: (msg: string) => void }) {
+  const containerId = useRef(`tv-qr-scan-${Math.random().toString(36).slice(2, 9)}`);
+  const [starting, setStarting] = useState(true);
+
+  useEffect(() => {
+    let scanner: { stop: () => Promise<void>; clear: () => void } | null = null;
+    let cancelled = false;
+    const onResultRef = onResult;
+    const onErrorRef = onError;
+
+    (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error(
+            window.isSecureContext
+              ? "La caméra n'est pas disponible dans ce navigateur."
+              : 'La caméra nécessite une connexion sécurisée (HTTPS).',
+          );
+        }
+        const { Html5Qrcode } = await import('html5-qrcode');
+        const instance = new Html5Qrcode(containerId.current);
+        scanner = instance;
+        // Config extraite en variable (évite l'« excess property check » du
+        // littéral inline : formatsToSupport n'existe pas sur
+        // Html5QrcodeCameraScanConfig dans les types du paquet)
+        const scanConfig = {
+          fps: 10,
+          qrbox: { width: 220, height: 220 },
+          formatsToSupport: [0], // QR_CODE
+        };
+        await instance.start(
+          { facingMode: 'environment' },
+          scanConfig,
+          (decodedText: string) => {
+            scanner
+              ?.stop()
+              .then(() => scanner?.clear())
+              .catch(() => {});
+            scanner = null;
+            if (!cancelled) onResultRef(decodedText);
+          },
+          () => {
+            /* aucune frame lisible — silencieux */
+          },
+        );
+        if (!cancelled) setStarting(false);
+      } catch (err) {
+        const raw =
+          err instanceof DOMException || err instanceof Error
+            ? err.message
+            : typeof err === 'string'
+              ? err
+              : '';
+        const lower = raw.toLowerCase();
+        let message: string;
+        if (lower.includes('notallowed') || lower.includes('permission') || lower.includes('denied')) {
+          message = 'Caméra refusée — autorisez-la dans les réglages du navigateur.';
+        } else if (lower.includes('notfound') || lower.includes('no camera')) {
+          message = 'Aucune caméra détectée sur cet appareil.';
+        } else if (lower.includes('notreadable') || lower.includes('track')) {
+          message = 'La caméra est déjà utilisée par une autre application.';
+        } else {
+          message = raw || 'Impossible d’accéder à la caméra.';
+        }
+        if (!cancelled) onErrorRef(message);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (scanner) {
+        scanner
+          .stop()
+          .then(() => scanner?.clear())
+          .catch(() => {});
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-black">
+      <div id={containerId.current} className="mx-auto w-full [& video]:rounded-xl" />
+      {starting && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <p className="rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white/80">
+            Ouverture de la caméra…
+          </p>
+        </div>
+      )}
+      <div className="pointer-events-none absolute inset-0 border-2 border-[var(--accent-primary)]/60 rounded-2xl" />
+    </div>
+  );
+}
+
+/* ═══════════════════════════════ Modal principal ═══════════════════════════════ */
+
+type PairPhase = 'idle' | 'scanning' | 'manual' | 'connecting' | 'connected' | 'pairError';
+
 export function CastTvModal({
   open,
   onClose,
   videos,
+  zoneSlug,
+  zoneName,
 }: {
   open: boolean;
   onClose: () => void;
   videos: TvVideo[];
+  zoneSlug?: string;
+  zoneName?: string;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [castAvailable, setCastAvailable] = useState<boolean | null>(null);
   const [casting, setCasting] = useState(false);
   const [tvQrSvg, setTvQrSvg] = useState<string | null>(null);
+
+  /* ── Association QR ── */
+  const [pairPhase, setPairPhase] = useState<PairPhase>('idle');
+  const [codeInput, setCodeInput] = useState('');
+  const [pairError, setPairError] = useState<string | null>(null);
+  const [pairToken, setPairToken] = useState<string | null>(null);
+  const [connectedZone, setConnectedZone] = useState<string | null>(null);
+  const [myName, setMyName] = useState('');
+  const [volume, setVolume] = useState(60);
+  const [pendingVideo, setPendingVideo] = useState(false);
 
   const selected = useMemo(
     () => videos.find((v) => v.id === selectedId) ?? videos[0] ?? null,
@@ -115,14 +253,31 @@ export function CastTvModal({
   const tvUrl = selected?.youtubeId
     ? `${typeof window !== 'undefined' ? window.location.origin : ''}/tv?v=${selected.youtubeId}&title=${encodeURIComponent(selected.title)}`
     : null;
+  const pairScreenUrl =
+    typeof window !== 'undefined' && zoneSlug
+      ? `${window.location.origin}/tv/pair?zone=${encodeURIComponent(zoneSlug)}`
+      : null;
 
   useEffect(() => {
     if (!open) return;
     void loadCastFramework().then((fw) => setCastAvailable(fw.available));
   }, [open]);
 
-  /* QR du Mode TV : scanné depuis le téléphone → ouvre /tv plein écran.
-     L'endpoint /api/qrcode/tv est public et prévu pour cette modale. */
+  /* Réinitialisation à l'ouverture */
+  useEffect(() => {
+    if (open) {
+      setPairPhase((p) => (p === 'connected' ? p : 'idle'));
+      setPairError(null);
+      try {
+        const saved = window.localStorage.getItem('maellis-my-name');
+        if (saved) setMyName(saved);
+      } catch {
+        /* localStorage indisponible */
+      }
+    }
+  }, [open]);
+
+  /* QR du Mode TV : scanné depuis le téléphone → ouvre /tv plein écran. */
   useEffect(() => {
     if (!open || !tvUrl) {
       setTvQrSvg(null);
@@ -142,6 +297,119 @@ export function CastTvModal({
     };
   }, [open, tvUrl]);
 
+  /* Connexion : QR scanné (via "qr") ou code saisi (via "manual") */
+  const connectTv = useCallback(
+    async (payload: { token?: string; code?: string; via: 'qr' | 'manual' }) => {
+      setPairPhase('connecting');
+      setPairError(null);
+      try {
+        const res = await fetch('/api/tv/pairing/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...payload,
+            zoneSlug, // vérification foyer : le portail pièce doit correspondre à la TV
+            connectedBy: myName.trim() || undefined,
+          }),
+        });
+        const json = (await res.json()) as {
+          success?: boolean;
+          token?: string;
+          zoneName?: string | null;
+          error?: string;
+        };
+        if (!json.success || !json.token) {
+          throw new Error(json.error || 'Connexion impossible');
+        }
+        setPairToken(json.token);
+        setConnectedZone(json.zoneName ?? zoneName ?? null);
+        setPairPhase('connected');
+        toast.success('TV connectée 📺 — le téléphone est la télécommande');
+        try {
+          if (myName.trim()) window.localStorage.setItem('maellis-my-name', myName.trim());
+        } catch {
+          /* localStorage indisponible */
+        }
+      } catch (err) {
+        setPairError(err instanceof Error ? err.message : 'Erreur réseau');
+        setPairPhase('pairError');
+      }
+    },
+    [zoneSlug, zoneName, myName],
+  );
+
+  /* QR de la TV scanné → extraction du token */
+  const handleScanResult = useCallback(
+    (text: string) => {
+      try {
+        const url = new URL(text);
+        if (url.pathname.endsWith('/tv/pair') && url.searchParams.get('token')) {
+          void connectTv({ token: url.searchParams.get('token')!, via: 'qr' });
+          return;
+        }
+      } catch {
+        /* pas une URL — fallback ci-dessous */
+      }
+      setPairError('Ce QR n’est pas celui d’une TV QRdomotik — affichez « Associer cette TV » sur la TV.');
+      setPairPhase('pairError');
+    },
+    [connectTv],
+  );
+
+  const handleScanError = useCallback((msg: string) => {
+    setPairError(msg);
+    setPairPhase('pairError');
+  }, []);
+
+  /* Commandes téléphone → TV */
+  const sendCommand = useCallback(
+    async (command: { type: string; youtubeId?: string; title?: string; value?: number }) => {
+      if (!pairToken) return;
+      try {
+        const res = await fetch('/api/tv/pairing/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: pairToken, command }),
+        });
+        const json = (await res.json()) as { success?: boolean; error?: string };
+        if (!json.success) {
+          toast.error(json.error || 'Commande refusée — TV déconnectée ?');
+        }
+      } catch {
+        toast.error('Réseau indisponible — commande non envoyée');
+      }
+    },
+    [pairToken],
+  );
+
+  const playSelectedOnTv = useCallback(async () => {
+    if (!selected?.youtubeId) {
+      toast.info('Choisissez d’abord une vidéo YouTube dans la liste');
+      return;
+    }
+    setPendingVideo(true);
+    await sendCommand({ type: 'video', youtubeId: selected.youtubeId, title: selected.title });
+    setTimeout(() => setPendingVideo(false), 900);
+    toast.success(`« ${selected.title} » envoyé sur la TV 📺`);
+  }, [selected, sendCommand]);
+
+  const disconnectTv = useCallback(async () => {
+    if (!pairToken) return;
+    try {
+      await fetch('/api/tv/pairing/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: pairToken }),
+      });
+    } catch {
+      /* la TV se déconnectera d'elle-même à l'expiration */
+    }
+    setPairToken(null);
+    setConnectedZone(null);
+    setPairPhase('idle');
+    toast.info('TV déconnectée — un nouveau QR est affiché sur l’écran TV');
+  }, [pairToken]);
+
   const requestCastSession = async () => {
     setCasting(true);
     try {
@@ -158,15 +426,22 @@ export function CastTvModal({
     }
   };
 
-  const copyLink = async () => {
-    if (!tvUrl) return;
+  const copyLink = async (url: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(tvUrl);
-      toast.success('Lien Mode TV copié 📋');
+      await navigator.clipboard.writeText(url);
+      toast.success(`${label} copié 📋`);
     } catch {
       toast.error('Copie impossible — sélectionnez le texte manuellement');
     }
   };
+
+  /* Saisie code : groupes de 3 chiffres */
+  const formatCode = (raw: string) =>
+    raw
+      .replace(/\D/g, '')
+      .slice(0, 12)
+      .replace(/(\d{3})(?=\d)/g, '$1 ')
+      .trim();
 
   return (
     <AnimatePresence>
@@ -199,43 +474,265 @@ export function CastTvModal({
               </button>
             </div>
 
-            {/* Choix de la vidéo */}
+            {/* ═══ 1. ASSOCIATION INSTANTANÉE PAR QR ═══ */}
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
-              1. Choisissez la vidéo
+              1. Connexion instantanée par QR (recommandé)
             </p>
-            {videos.length === 0 ? (
-              <p className="mb-4 rounded-xl border border-dashed border-white/15 p-4 text-center text-sm text-white/50">
-                Aucune vidéo disponible pour cette pièce.
-              </p>
-            ) : (
-              <div className="mb-4 max-h-40 space-y-1.5 overflow-y-auto pr-1">
-                {videos.slice(0, 12).map((v) => {
-                  const on = selected?.id === v.id;
-                  return (
+
+            {pairPhase !== 'connected' && (
+              <>
+                {pairPhase !== 'scanning' && pairPhase !== 'manual' && pairPhase !== 'connecting' && pairPhase !== 'pairError' && (
+                  <div className="mb-3 grid grid-cols-2 gap-2.5">
                     <button
-                      key={v.id}
-                      onClick={() => setSelectedId(v.id)}
-                      className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors ${
-                        on
-                          ? 'bg-[var(--accent-primary)]/15 text-white'
-                          : 'bg-white/[0.04] text-white/70 hover:bg-white/[0.08]'
-                      }`}
+                      onClick={() => {
+                        setPairPhase('scanning');
+                        setPairError(null);
+                      }}
+                      className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--accent-primary)]/35 bg-[var(--accent-primary)]/12 px-3 py-4 text-center transition-colors hover:bg-[var(--accent-primary)]/20"
                     >
-                      {on ? (
-                        <Check className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                      ) : (
-                        <MonitorPlay className="h-4 w-4 shrink-0 text-white/40" />
-                      )}
-                      <span className="truncate">{v.title}</span>
+                      <ScanLine className="h-6 w-6 text-[var(--accent-primary)]" />
+                      <span className="text-[13px] font-bold leading-tight text-white">
+                        Scanner le QR de la TV
+                      </span>
+                      <span className="text-[10px] leading-tight text-white/45">Le plus rapide</span>
                     </button>
-                  );
-                })}
+                    <button
+                      onClick={() => {
+                        setPairPhase('manual');
+                        setPairError(null);
+                      }}
+                      className="flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-4 text-center transition-colors hover:bg-white/[0.09]"
+                    >
+                      <Keyboard className="h-6 w-6 text-white/60" />
+                      <span className="text-[13px] font-bold leading-tight text-white">
+                        Entrer le code
+                      </span>
+                      <span className="text-[10px] leading-tight text-white/45">
+                        12 chiffres affichés sur la TV
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {pairPhase === 'scanning' && (
+                  <div className="mb-3">
+                    <TvQrScanner onResult={handleScanResult} onError={handleScanError} />
+                    <button
+                      onClick={() => setPairPhase('idle')}
+                      className="mt-2 w-full rounded-xl bg-white/[0.06] px-4 py-2.5 text-xs font-bold text-white/70 hover:bg-white/[0.1]"
+                    >
+                      Annuler le scan
+                    </button>
+                  </div>
+                )}
+
+                {(pairPhase === 'manual' || pairPhase === 'pairError' || pairPhase === 'connecting') && (
+                  <div className="mb-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                    {pairPhase !== 'connecting' && (
+                      <>
+                        <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-white/45">
+                          Code affiché sur l&apos;écran TV
+                        </label>
+                        <input
+                          value={formatCode(codeInput)}
+                          onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          placeholder="123 456 789 012"
+                          className="mb-3 w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3 text-center font-mono text-xl tracking-[0.15em] text-white placeholder:text-white/25 focus:border-[var(--accent-primary)]/60 focus:outline-none"
+                        />
+                        <input
+                          value={myName}
+                          onChange={(e) => setMyName(e.target.value)}
+                          placeholder="Votre prénom (facultatif)"
+                          maxLength={40}
+                          className="mb-3 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-white/30 focus:outline-none"
+                        />
+                        <button
+                          onClick={() => void connectTv({ code: codeInput, via: 'manual' })}
+                          disabled={codeInput.length !== 12}
+                          className="w-full rounded-2xl px-4 py-3 text-sm font-black text-[#0a0712] disabled:opacity-35"
+                          style={{ background: 'linear-gradient(135deg, #d4a853, #f0c987)' }}
+                        >
+                          Connecter la TV
+                        </button>
+                      </>
+                    )}
+                    {pairPhase === 'connecting' && (
+                      <p className="py-4 text-center text-sm text-white/60">Connexion à la TV…</p>
+                    )}
+                    {pairPhase === 'pairError' && pairError && (
+                      <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#f87171]/30 bg-[#f87171]/10 p-3">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#f87171]" />
+                        <p className="text-xs leading-relaxed text-[#fecaca]">{pairError}</p>
+                      </div>
+                    )}
+                    {pairPhase !== 'connecting' && (
+                      <button
+                        onClick={() => {
+                          setPairPhase('idle');
+                          setPairError(null);
+                        }}
+                        className="mt-2 w-full rounded-xl bg-white/[0.06] px-4 py-2.5 text-xs font-bold text-white/70 hover:bg-white/[0.1]"
+                      >
+                        Retour
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Aide : afficher l'écran d'association sur la TV */}
+                {pairScreenUrl && (
+                  <div className="mb-3 flex items-stretch gap-2.5 rounded-xl bg-black/40 p-2.5">
+                    <QrCode className="mx-auto my-auto h-4 w-4 shrink-0 text-white/40" />
+                    <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-white/40">
+                        Sur la TV : ouvrez l&apos;écran « Associer cette TV »
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <code className="min-w-0 flex-1 truncate text-[11px] text-white/65">
+                          {pairScreenUrl.replace(/^https?:\/\//, '')}
+                        </code>
+                        <button
+                          onClick={() => void copyLink(pairScreenUrl, 'Lien d’association TV')}
+                          className="shrink-0 rounded-lg border border-white/10 p-1.5 text-white/60 hover:bg-white/[0.06]"
+                          aria-label="Copier le lien d'association"
+                        >
+                          <Copy className="h-3 w-3" />
+                        </button>
+                        <button
+                          onClick={() => window.open(pairScreenUrl, '_blank')}
+                          className="shrink-0 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/70 hover:bg-white/[0.06]"
+                        >
+                          Ouvrir
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <p className="mb-2 text-[11px] leading-relaxed text-white/45">
+                  Le QR / code est valable <strong className="text-white/70">10 minutes</strong> et à{' '}
+                  <strong className="text-white/70">usage unique</strong> — la TV génère un nouveau QR
+                  dès qu&apos;il expire ou après une déconnexion.
+                </p>
+              </>
+            )}
+
+            {/* ═══ TÉLÉCOMMANDE (TV connectée) ═══ */}
+            {pairPhase === 'connected' && (
+              <div className="mb-3 rounded-2xl border border-[#4ade80]/30 bg-[#4ade80]/[0.07] p-4">
+                <p className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#4ade80]/20">
+                    <Check className="h-3.5 w-3.5 text-[#4ade80]" />
+                  </span>
+                  TV connectée{connectedZone ? ` — ${connectedZone}` : ''}
+                </p>
+
+                {/* Lecture directe de la vidéo sélectionnée */}
+                <button
+                  onClick={() => void playSelectedOnTv()}
+                  disabled={pendingVideo}
+                  className="mb-3 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-black text-[#0a0712] disabled:opacity-50"
+                  style={{ background: 'linear-gradient(135deg, #d4a853, #f0c987)' }}
+                >
+                  {pendingVideo ? (
+                    <Smartphone className="h-4 w-4" />
+                  ) : (
+                    <Play className="h-4 w-4" />
+                  )}
+                  {pendingVideo ? 'Envoi en cours…' : 'Lire la vidéo sélectionnée sur la TV'}
+                </button>
+
+                {/* Choix rapide de la vidéo */}
+                {videos.length > 0 && (
+                  <div className="mb-3 max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                    {videos.slice(0, 10).map((v) => {
+                      const on = selected?.id === v.id;
+                      return (
+                        <button
+                          key={v.id}
+                          onClick={() => setSelectedId(v.id)}
+                          className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] transition-colors ${
+                            on
+                              ? 'bg-[var(--accent-primary)]/15 text-white'
+                              : 'bg-white/[0.04] text-white/70 hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          {on ? (
+                            <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                          ) : (
+                            <MonitorPlay className="h-3.5 w-3.5 shrink-0 text-white/40" />
+                          )}
+                          <span className="truncate">{v.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Transport : lecture / pause / suivant */}
+                <div className="mb-3 grid grid-cols-3 gap-2">
+                  <button
+                    onClick={() => void sendCommand({ type: 'pause' })}
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] px-3 py-2.5 text-xs font-bold text-white hover:bg-white/[0.12]"
+                  >
+                    <Pause className="h-4 w-4" /> Pause
+                  </button>
+                  <button
+                    onClick={() => void sendCommand({ type: 'play' })}
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] px-3 py-2.5 text-xs font-bold text-white hover:bg-white/[0.12]"
+                  >
+                    <Play className="h-4 w-4" /> Lecture
+                  </button>
+                  <button
+                    onClick={() => void sendCommand({ type: 'next' })}
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] px-3 py-2.5 text-xs font-bold text-white hover:bg-white/[0.12]"
+                  >
+                    <SkipForward className="h-4 w-4" /> Suivant
+                  </button>
+                </div>
+
+                {/* Volume */}
+                <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5">
+                  <Volume2 className="h-4 w-4 shrink-0 text-white/50" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={volume}
+                    onChange={(e) => setVolume(Number(e.target.value))}
+                    onPointerUp={() => void sendCommand({ type: 'volume', value: volume })}
+                    onTouchEnd={() => void sendCommand({ type: 'volume', value: volume })}
+                    onKeyUp={(e) => {
+                      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                        void sendCommand({ type: 'volume', value: volume });
+                      }
+                    }}
+                    className="min-w-0 flex-1 accent-[var(--accent-primary)]"
+                    aria-label="Volume de la TV"
+                  />
+                  <span className="w-9 shrink-0 text-right text-xs font-bold text-white/60">
+                    {volume}
+                  </span>
+                </div>
+
+                {/* Déconnexion */}
+                <button
+                  onClick={() => void disconnectTv()}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#f87171]/30 bg-[#f87171]/10 px-4 py-2.5 text-xs font-bold text-[#fca5a5] hover:bg-[#f87171]/20"
+                >
+                  <Link2Off className="h-4 w-4" />
+                  Déconnecter la TV
+                </button>
+                <p className="mt-2 text-center text-[10px] text-white/35">
+                  La TV affiche à nouveau un QR d&apos;association — les commandes agissent sous ~2 s.
+                </p>
               </div>
             )}
 
-            {/* Méthode 1 : TV Samsung — Mode TV (recommandé) — MODE D'EMPLOI */}
+            {/* ═══ 2. MODE TV (toutes TV, navigateur intégré) ═══ */}
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
-              2. TV — Mode d&apos;emploi pas à pas (recommandé)
+              2. TV — Mode d&apos;emploi pas à pas
             </p>
             <button
               onClick={() => {
@@ -291,7 +788,7 @@ export function CastTvModal({
                   <div className="flex items-center gap-2">
                     <code className="min-w-0 flex-1 truncate text-[11px] text-white/70">{tvUrl}</code>
                     <button
-                      onClick={() => void copyLink()}
+                      onClick={() => void copyLink(tvUrl, 'Lien Mode TV')}
                       className="shrink-0 rounded-lg border border-white/10 p-2 text-white/70 hover:bg-white/[0.06]"
                       aria-label="Copier le lien"
                     >
@@ -306,7 +803,7 @@ export function CastTvModal({
               aussi utiliser AirPlay (iPhone) ou « Diffuser » (Android) depuis l&apos;app YouTube.
             </p>
 
-            {/* Méthode 2 : Google Cast — bouton actif seulement si disponible */}
+            {/* ═══ 3. GOOGLE CAST ═══ */}
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
               3. Chromecast / TV compatible Cast (même Wi-Fi)
             </p>
@@ -341,7 +838,6 @@ export function CastTvModal({
               </>
             )}
 
-            
             <p className="mt-3 flex items-center gap-1.5 text-[11px] text-white/40">
               <Smartphone className="h-3 w-3" /> Le téléphone reste la télécommande : scannez le QR de
               la pièce pour changer de vidéo.
