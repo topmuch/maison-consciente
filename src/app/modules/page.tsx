@@ -12,6 +12,7 @@ import {
   BookOpen,
   ShoppingCart,
   Boxes,
+  Refrigerator,
   MessageSquare,
   CalendarDays,
   AlarmClock,
@@ -138,6 +139,11 @@ const categories: Category[] = [
         icon: Boxes,
         title: 'Stock maison',
         desc: "Inventaire des placards et produits de la maison : sachez toujours ce qu'il faut racheter.",
+      },
+      {
+        icon: Refrigerator,
+        title: 'Frigo Intelligent',
+        desc: 'Produits du frigo avec dates de péremption : alertes J-3/J-1/J-0, ajout automatique depuis les courses et gaspillage évité en FCFA.',
       },
     ],
   },
@@ -327,7 +333,7 @@ function ModulesHero() {
 
           {/* Subtitle */}
           <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 leading-relaxed">
-            Vingt-deux modules regroupés par univers : maison, cuisine, famille, médias,
+            Vingt-trois modules regroupés par univers : maison, cuisine, famille, médias,
             vie pratique et réglages — pour piloter toute la maison sans effort.
           </p>
 
@@ -354,7 +360,7 @@ function ModulesHero() {
             className="flex flex-wrap items-center justify-center gap-6 mt-12"
           >
             {[
-              { icon: Grid3X3, label: '22 modules' },
+              { icon: Grid3X3, label: '23 modules' },
               { icon: Sparkles, label: '6 univers' },
               { icon: Check, label: 'Dès 0 €/mois' },
             ].map((item) => (

@@ -42,6 +42,7 @@ import {
   Siren,
   CalendarDays,
   Boxes,
+  Refrigerator,
   AlarmClock,
   LogOut,
   Building2,
@@ -126,6 +127,7 @@ const NAV_MODULES: NavEntry[] = [
   { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard/messages', view: 'messages' },
   { icon: BookOpen, label: 'Recettes', href: '/dashboard/recipes', view: 'recipes' },
   { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard/smart-shop', view: 'smart-shop' },
+  { icon: Refrigerator, label: 'Frigo Intelligent', href: '/dashboard/frigo', view: 'frigo' },
   { icon: LifeBuoy, label: 'Vie pratique', href: '/dashboard/life-hub', view: 'life-hub' },
   { icon: Siren, label: 'Panique', href: '/dashboard/panic', view: 'panic' },
   { icon: Clapperboard, label: 'Playlists & Films', href: '/dashboard/playlists' },
@@ -682,11 +684,13 @@ function SidebarContent({
       {/* Néon multi-color accent line */}
       <div className="h-1 bg-gradient-to-r from-[#00e5d0] via-[#a855f7] to-[#ff6b4a]" />
 
-      {/* Brand header — cyan glow comme le logo de la référence */}
+      {/* Brand header — logo QRdomotik (marque blanche) + MAELLIS */}
       <div className="px-4 pt-5 pb-3 flex items-center gap-2.5">
-        <div className="flex items-center justify-center h-9 w-9 rounded-xl bg-gradient-to-br from-[#00e5d0]/15 to-[#a855f7]/15 border border-[#00e5d0]/30">
-          <Sparkles className="h-4 w-4 text-[#00e5d0] drop-shadow-[0_0_6px_rgba(0,229,208,0.7)]" />
-        </div>
+        <img
+          src="/qrdomotik-logo.png"
+          alt="QRdomotik"
+          className="h-9 w-auto shrink-0"
+        />
         <div>
           <h1 className="text-sm font-bold tracking-[0.18em] text-[#00e5d0] drop-shadow-[0_0_10px_rgba(0,229,208,0.45)]">
             MAELLIS

@@ -34,6 +34,7 @@ const VIEW_ROUTES: Partial<Record<AppView, string>> = {
   recipes: '/dashboard/recipes',
   'smart-shop': '/dashboard/smart-shop',
   scan: '/dashboard/smart-shop',
+  frigo: '/dashboard/frigo',
   'life-hub': '/dashboard/life-hub',
   panic: '/dashboard/panic',
   stock: '/dashboard/stock',

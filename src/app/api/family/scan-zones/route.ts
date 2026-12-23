@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { pantryStatus } from "@/lib/pantry-utils";
+import { daysLeft } from "@/lib/frigo";
 
 /* ═══════════════════════════════════════════════════════════
    FAMILY SCAN ZONES — listing public pour le QR personnel
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [zones, activeList, pantryProducts, purchaseHistory, monthlyLists] = await Promise.all([
+    const [zones, activeList, pantryProducts, purchaseHistory, monthlyLists, fridgeItems] = await Promise.all([
       prisma.zone.findMany({
         where: { householdId },
         select: { qrCode: true, name: true },
@@ -131,6 +132,32 @@ export async function GET(req: NextRequest) {
           select: { spentCents: true },
         })
         .catch(() => [] as Array<{ spentCents: number }>),
+      // FRIGO INTELLIGENT — produits actifs qui expirent sous 7 jours
+      // (résumé compact pour la carte du QR personnel)
+      prisma.fridgeItem
+        .findMany({
+          where: { householdId, consumed: false },
+          orderBy: { expirationDate: "asc" },
+          take: 12,
+          select: {
+            id: true,
+            name: true,
+            category: true,
+            quantity: true,
+            unit: true,
+            expirationDate: true,
+            location: true,
+          },
+        })
+        .catch(() => [] as Array<{
+          id: string;
+          name: string;
+          category: string;
+          quantity: number;
+          unit: string;
+          expirationDate: Date;
+          location: string;
+        }>),
     ]);
 
     /* Slug de zone servant d'autorisation aux actions publiques du
@@ -143,6 +170,22 @@ export async function GET(req: NextRequest) {
 
     const monthlySpentCents = monthlyLists.reduce((sum, l) => sum + (l.spentCents || 0), 0);
 
+    /* FRIGO — produits qui expirent sous 7 jours, les plus urgents d'abord */
+    const frigoSummary = fridgeItems
+      .map((i) => ({
+        id: i.id,
+        name: i.name,
+        category: i.category,
+        quantity: i.quantity,
+        unit: i.unit,
+        location: i.location,
+        expirationDate: i.expirationDate.toISOString(),
+        daysLeft: daysLeft(i.expirationDate),
+      }))
+      .filter((i) => i.daysLeft <= 7)
+      .sort((a, b) => a.daysLeft - b.daysLeft)
+      .slice(0, 6);
+
     return NextResponse.json({
       success: true,
       member: {
@@ -153,6 +196,7 @@ export async function GET(req: NextRequest) {
         hasPhoto: Boolean(avatarItem),
       },
       zones: zones.map((z) => ({ qrCode: z.qrCode, name: z.name })),
+      frigo: frigoSummary,
       smartShop: actionZoneSlug
         ? {
             zoneSlug: actionZoneSlug,

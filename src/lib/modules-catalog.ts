@@ -7,6 +7,7 @@ import {
   BookOpen,
   ShoppingCart,
   Boxes,
+  Refrigerator,
   MessageSquare,
   CalendarDays,
   AlarmClock,
@@ -136,6 +137,15 @@ export const MODULES_CATALOG: ModuleDef[] = [
     description:
       'Inventaire des placards et produits de la maison : sachez toujours ce qu\u2019il faut racheter.',
     icon: Boxes,
+    category: 'cuisine',
+  },
+  {
+    view: 'frigo',
+    href: '/dashboard/frigo',
+    label: 'Frigo Intelligent',
+    description:
+      'Produits du frigo avec dates de péremption : alertes J-3/J-1/J-0, ajout automatique depuis les courses et gaspillage évité en FCFA.',
+    icon: Refrigerator,
     category: 'cuisine',
   },
 

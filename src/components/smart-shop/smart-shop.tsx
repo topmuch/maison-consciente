@@ -56,6 +56,8 @@ import { playShopSfx, isShopSfxEnabled, setShopSfxEnabled } from '@/lib/ambient-
 import { fireConfetti } from '@/lib/confetti';
 import { notifyShopEvent } from '@/lib/shop-notifications';
 import { enqueueShopAction, flushShopActions, queuedActionCount } from '@/lib/shop-offline-queue';
+import { FrigoAddModal, defaultFrigoValues } from '@/components/frigo/frigo-add-modal';
+import { smartShopToFrigoCategory } from '@/lib/frigo';
 import {
   useSmartShopStore,
   centsToEuro,
@@ -2121,6 +2123,10 @@ export function SmartShop() {
   const [stockAlertsLoading, setStockAlertsLoading] = useState(false);
   const [showPromos, setShowPromos] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
+  // FRIGO INTELLIGENT — article coché « Acheté » → proposition « Ajouter au
+  // frigo ? » (modal prérempli : nom, catégorie mappée, quantité, péremption
+  // par défaut selon la catégorie). Non bloquant : « Non merci » ferme.
+  const [frigoCandidate, setFrigoCandidate] = useState<ShoppingListItem | null>(null);
 
   // ─── Refs ───
   const prevBudgetPercent = useRef(budgetPercent);
@@ -2547,6 +2553,11 @@ export function SmartShop() {
           }, 250);
         } else {
           playShopSfx('ding');
+          // FRIGO — article acheté non alimentaire exclu (hygiène, nettoyage…)
+          const item = activeList.items.find((i) => i.id === itemId);
+          if (item && smartShopToFrigoCategory(item.category)) {
+            setFrigoCandidate(item);
+          }
         }
       }
       try {
@@ -3669,6 +3680,34 @@ export function SmartShop() {
             }
           />
         )}
+
+        {/* ─── FRIGO INTELLIGENT — « Ajouter au frigo ? » (article acheté) ─── */}
+        <FrigoAddModal
+          open={frigoCandidate !== null}
+          onClose={() => setFrigoCandidate(null)}
+          title={frigoCandidate ? `Ajouter « ${frigoCandidate.productName} » au frigo ?` : undefined}
+          subtitle="Acheté aujourd'hui — péremption pré-remplie selon la catégorie, ajustez si besoin."
+          initial={
+            frigoCandidate
+              ? defaultFrigoValues({
+                  name: frigoCandidate.productName,
+                  category:
+                    smartShopToFrigoCategory(frigoCandidate.category) ?? 'autre',
+                  quantity: Math.max(1, frigoCandidate.quantity),
+                  unit:
+                    frigoCandidate.unit === 'pack'
+                      ? 'paquet'
+                      : ['pièce', 'litre', 'kg', 'paquet'].includes(frigoCandidate.unit)
+                        ? frigoCandidate.unit
+                        : 'pièce',
+                  estimatedPriceFcfa:
+                    frigoCandidate.priceCents > 0
+                      ? String(Math.round(frigoCandidate.priceCents / 100))
+                      : '',
+                })
+              : null
+          }
+        />
       </AnimatePresence>
     </div>
   );

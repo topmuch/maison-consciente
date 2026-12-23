@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Sparkles,
   ArrowRight,
   Menu,
   X,
@@ -27,11 +26,11 @@ export function SiteNavbar({ activePage }: { activePage?: string }) {
   return (
     <nav className="sticky top-0 z-50 bg-background/80 backdrop-blur-md border-b border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        {/* Logo */}
+        {/* Logo — marque QRdomotik (logo blanc sur badge violet) */}
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center">
-            <Sparkles className="w-4 h-4 text-white" />
-          </div>
+          <span className="flex items-center justify-center rounded-xl bg-[#6B46C1] px-2 py-1.5 shadow-sm">
+            <img src="/qrdomotik-logo.png" alt="QRdomotik" className="h-7 w-auto" />
+          </span>
           <span className="font-['--font-playfair'] text-lg tracking-wide font-bold text-foreground">Maellis</span>
         </Link>
 

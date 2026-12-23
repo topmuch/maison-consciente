@@ -24,6 +24,7 @@ import { youTubeThumb } from "@/lib/youtube-utils";
 import { getDailyHoroscope } from "@/lib/horoscope";
 import { getEphemerides, type EphemerisEvent } from "@/lib/ephemerides";
 import { pantryStatus } from "@/lib/pantry-utils";
+import { daysLeft } from "@/lib/frigo";
 import { findEntranceZoneIds, ENTRY_ZONE_REGEX } from "@/lib/scan-entry";
 import { DEFAULT_SENEGAL_STATIONS } from "@/lib/radio-defaults";
 import { parseAppShortcuts } from "@/lib/apps-shortcuts";
@@ -927,6 +928,44 @@ export async function POST(request: NextRequest) {
       .catch(() => [] as Array<{ spentCents: number }>);
     const monthlySpentCents = monthlyLists.reduce((sum, l) => sum + (l.spentCents || 0), 0);
 
+    /* FRIGO INTELLIGENT — produits qui expirent sous 7 jours (carte compacte
+       du portail cuisine ; masqué au portail invité entrée ci-dessous). */
+    const fridgeExpiring = await db.fridgeItem
+      .findMany({
+        where: { householdId, consumed: false },
+        orderBy: { expirationDate: "asc" },
+        take: 12,
+        select: {
+          id: true,
+          name: true,
+          category: true,
+          quantity: true,
+          unit: true,
+          expirationDate: true,
+        },
+      })
+      .catch(() => [] as Array<{
+        id: string;
+        name: string;
+        category: string;
+        quantity: number;
+        unit: string;
+        expirationDate: Date;
+      }>);
+    const frigoSummary = fridgeExpiring
+      .map((i) => ({
+        id: i.id,
+        name: i.name,
+        category: i.category,
+        quantity: i.quantity,
+        unit: i.unit,
+        expirationDate: i.expirationDate.toISOString(),
+        daysLeft: daysLeft(i.expirationDate),
+      }))
+      .filter((i) => i.daysLeft <= 7)
+      .sort((a, b) => a.daysLeft - b.daysLeft)
+      .slice(0, 6);
+
     const portal = {
       horoscope: getDailyHoroscope(zone.household.horoscopeSign, now),
       cityName: zone.household.cityName ?? null,
@@ -959,6 +998,7 @@ export async function POST(request: NextRequest) {
         category: p.category,
         status: pantryStatus(p.quantity, p.minQuantity),
       })),
+      frigo: frigoSummary,
       budget: {
         monthlySpentCents,
         listBudgetCents: activeList?.budgetCents ?? 0,

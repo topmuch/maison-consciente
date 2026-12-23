@@ -154,6 +154,10 @@ model Household {
   newsLinks          NewsLink[]
   pantryProducts     PantryProduct[]
   /**
+   * ═══ FRIGO INTELLIGENT — produits à date de péremption ═══
+   */
+  fridgeItems        FridgeItem[]
+  /**
    * ═══ FEMME DE MÉNAGE — QR pointage & consignes ═══
    */
   housekeeperConfig  HousekeeperConfig?
@@ -1338,6 +1342,43 @@ model PantryProduct {
   @@index([householdId])
   @@index([householdId, updatedAt(sort: Desc)])
   @@index([householdId, barcode])
+}
+
+/**
+ * ═══ FRIGO INTELLIGENT — produits surveillés à date de péremption ═══
+ * Connecté au SmartShop : un article coché « Acheté » propose
+ * « Ajouter au frigo ? » avec la date de péremption pré-remplie
+ * selon la catégorie (laitier 7 j, viande 3 j, conserves 180 j…).
+ * Le cron /api/cron/frigo-expirations surveille les dates et
+ * notifie J-3 (douce) / J-1 (alerte) / J-0 (urgent) — les flags
+ * JSON `notifications` évitent les doublons.
+ * location : "frigo" | "congelateur" | "placard"
+ */
+model FridgeItem {
+  id                  String    @id @default(uuid())
+  householdId         String
+  name                String
+  category            String    @default("autre") // laitier|viande|fruits_legumes|boulangerie|conserves|congele|autre
+  quantity            Float     @default(1)
+  unit                String    @default("pièce") // litre|kg|pièce|paquet
+  purchaseDate        DateTime? // date d'achat (aujourd'hui par défaut depuis SmartShop)
+  expirationDate      DateTime // date de péremption — base des alertes J-3/J-1/J-0
+  barcode             String? // code-barres EAN (scan OpenFoodFacts ou SmartShop)
+  location            String    @default("frigo") // frigo|congelateur|placard
+  addedBy             String? // prénom du membre qui a ajouté le produit
+  addedFrom           String    @default("manual") // smartshop|manual|scan
+  estimatedPriceCents Int? // prix estimé (centimes FCFA) → stat « gaspillage évité »
+  notifications       String    @default("{}") // JSON {"j3":false,"j1":false,"j0":false}
+  consumed            Boolean   @default(false)
+  consumedAt          DateTime?
+  consumedBy          String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  household           Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, expirationDate])
+  @@index([householdId, consumed])
+  @@index([householdId, location])
 }
 
 /**

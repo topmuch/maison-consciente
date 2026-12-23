@@ -25,6 +25,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, RefreshCw, WifiOff, XCircle } from 'lucide-react';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
+import { FrigoMiniCard } from '@/components/frigo/frigo-mini-card';
 import { MemberAvatar } from '@/components/scan/family-widgets';
 import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components/scan/portal-widgets';
 import { appOffline, dateFR, scanZonesKey, startScanQueueListener } from '@/lib/app-offline';
@@ -37,11 +38,23 @@ interface SmartShopData {
   history: PurchaseHistoryItem[];
 }
 
+interface FrigoMiniItem {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  location: string;
+  expirationDate: string;
+  daysLeft: number;
+}
+
 interface ScanZonesResponse {
   success: boolean;
   member?: { name: string; avatarColor: string; avatarUrl?: string; hasPhoto?: boolean };
   zones?: Array<{ qrCode: string; name: string }>;
   smartShop?: SmartShopData | null;
+  frigo?: FrigoMiniItem[];
   error?: string;
 }
 
@@ -83,6 +96,7 @@ export function MemberScanClient({ token }: { token: string }) {
   const [zones, setZones] = useState<Array<{ qrCode: string; name: string }>>([]);
   const [selectedZone, setSelectedZone] = useState<{ qrCode: string; name: string } | null>(null);
   const [smartShop, setSmartShop] = useState<SmartShopData | null>(null);
+  const [frigo, setFrigo] = useState<FrigoMiniItem[]>([]);
   const [error, setError] = useState<string>('');
   const [scannedCount, setScannedCount] = useState(0);
   // Mode hors-ligne : date du dernier état connu (bandeau ambré)
@@ -99,6 +113,7 @@ export function MemberScanClient({ token }: { token: string }) {
     setMember(payload.member);
     setZones(payload.zones);
     setSmartShop(payload.smartShop ?? null);
+    setFrigo(payload.frigo ?? []);
     return true;
   }, []);
 
@@ -344,6 +359,16 @@ export function MemberScanClient({ token }: { token: string }) {
               />
             </div>
           )}
+          {/* FRIGO INTELLIGENT — résumé compact : produits qui expirent bientôt */}
+          {frigo.length > 0 && (
+            <div className="mt-5 text-left">
+              <FrigoMiniCard
+                items={frigo}
+                accent="#8B5CF6"
+                showSeeAll
+              />
+            </div>
+          )}
         </motion.div>
       </div>
     );
@@ -414,6 +439,17 @@ export function MemberScanClient({ token }: { token: string }) {
               history={smartShop.history}
               zoneSlug={smartShop.zoneSlug}
               onListChanged={() => void refreshSmartShop()}
+            />
+          </div>
+        )}
+
+        {/* FRIGO INTELLIGENT — résumé compact : produits qui expirent bientôt */}
+        {frigo.length > 0 && (
+          <div className="mt-5 text-left">
+            <FrigoMiniCard
+              items={frigo}
+              accent="#8B5CF6"
+              showSeeAll
             />
           </div>
         )}

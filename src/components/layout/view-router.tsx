@@ -88,6 +88,11 @@ const PantryPanel = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
+const FrigoView = dynamic(
+  () => import('@/components/frigo/frigo-view').then(m => ({ default: m.default })),
+  { ssr: false, loading: () => <ViewLoader /> },
+);
+
 const RemindersManager = dynamic(
   () => import('@/components/reminders/reminders-manager').then(m => ({ default: m.RemindersManager })),
   { ssr: false, loading: () => <ViewLoader /> },
@@ -268,6 +273,9 @@ export function ViewRouter() {
 
     case 'stock':
       return <PantryPanel />;
+
+    case 'frigo':
+      return <FrigoView />;
 
     case 'reminders':
       return <RemindersManager />;

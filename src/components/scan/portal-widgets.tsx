@@ -137,9 +137,21 @@ export interface PortalData {
   agenda: AgendaEventData[];
   birthdays: BirthdayData[];
   pantry: PantryItem[];
+  /** FRIGO INTELLIGENT — produits qui expirent sous 7 jours (carte cuisine) */
+  frigo?: FrigoMiniItemData[];
   budget: PortalBudget;
   purchaseHistory: PurchaseHistoryItem[];
   pinnedNewsLinks: Array<{ id: string; title: string; url: string; source?: string | null }>;
+}
+
+export interface FrigoMiniItemData {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  expirationDate: string;
+  daysLeft: number;
 }
 
 const fmtMoney = (cents: number) => `${Math.round(cents / 100).toLocaleString('fr-FR')} F CFA`;

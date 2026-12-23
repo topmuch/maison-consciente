@@ -44,6 +44,8 @@ export type HouseholdEventType =
   | "guest_arrival"
   | "guest_departure"
   | "guest_message"
+  | "frigo_expiry"
+  | "frigo_urgent"
   | "test";
 
 export interface EventBody {
@@ -80,6 +82,10 @@ export const EVENT_META: Record<HouseholdEventType, EventMeta> = {
   guest_arrival: { label: "Invité — arrivée", emoji: "🚪", urgent: true, priority: "normal" },
   guest_departure: { label: "Invité — départ", emoji: "🚪", urgent: false, priority: "normal" },
   guest_message: { label: "Message d'un invité", emoji: "✉️", urgent: false, priority: "normal" },
+  // Frigo Intelligent : J-3/J-1 → au résumé (ou immédiat si le foyer l'a
+  // activé) ; J-0 → email URGENT immédiat (produit à consommer aujourd'hui).
+  frigo_expiry: { label: "Frigo — péremption proche", emoji: "🧊", urgent: false, priority: "normal" },
+  frigo_urgent: { label: "Frigo — produit à consommer aujourd'hui", emoji: "🚨", urgent: true, priority: "high" },
   test: { label: "Test", emoji: "✉️", urgent: false, priority: "normal" },
 };
 

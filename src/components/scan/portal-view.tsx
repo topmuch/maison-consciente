@@ -123,6 +123,7 @@ import {
   type ExpiringProductData,
 } from '@/components/scan/life-widgets';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
+import { FrigoMiniCard } from '@/components/frigo/frigo-mini-card';
 import { ScanVoiceIntegration } from '@/components/voice/scan-voice-assistant';
 import { CastTvModal } from '@/components/scan/cast-tv-modal';
 import { SoundBed } from '@/components/ambient/sound-bed';
@@ -1987,6 +1988,15 @@ export function ScanPortalView({
                           exit={{ opacity: 0, y: -8 }}
                           transition={{ duration: 0.35 }}
                         >
+                          {/* FRIGO INTELLIGENT — carte cuisine (produits qui expirent bientôt) */}
+                          {isKitchenZone && (portal.frigo?.length ?? 0) > 0 && (
+                            <FrigoMiniCard
+                              items={portal.frigo!}
+                              accent={accent}
+                              delay={0.05}
+                              showSeeAll={false}
+                            />
+                          )}
                           <SmartShopSection
                             accent={accent}
                             list={d.shoppingList}
