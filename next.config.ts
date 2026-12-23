@@ -4,6 +4,16 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: false,
 
+  /* ── Tree-shaking agressif des librairies « barrel » ─────── */
+  // lucide-react est importé dans 112 fichiers et framer-motion dans
+  // tout le dashboard : sans cette option, Next inclut des pans entiers
+  // de ces paquets dans chaque chunk → bundles gonflés, navigation
+  // lente sur tablette. L'option réécrit les imports nommés en imports
+  // par-module → uniquement les icônes/animations réellement utilisées.
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion"],
+  },
+
   /* ── Production build resilience (Docker/Coolify) ────────── */
   // TS is validated locally during dev; prod Docker builds skip re-checking
   typescript: { ignoreBuildErrors: true },

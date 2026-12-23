@@ -53,6 +53,12 @@ const PUBLIC_API_PATHS = [
   "/api/assistant-name", // Nom public de l'assistant du foyer (orbe/annonces des portails QR)
   "/api/family-tasks", // Tâches familiales : dashboard protégé par guards ; portail public par zoneSlug
   "/api/portal-events", // Événements du portail QR (panique, checklist de nuit) — autorisés par zoneSlug
+  "/api/portal-life", // Vie pratique du portail QR (favoris courses, tâches ménage) — autorisée par zoneSlug ;
+  // SANS cette entrée, le middleware renvoyait 401 sur CHAQUE appel du QR anonyme
+  // (bouton « il manque… » → « Ajout impossible — réessayez ») alors que le
+  // handler valide déjà le zoneSlug (le QR scanné EST l'autorisation,
+  // même modèle que /api/scan-actions). Prouvé en prod le 2026-12-23 :
+  // 401 "Authentication required" sur zone inexistante au lieu du 400/404 du handler.
   "/api/alerts", // Alertes familiales — protégé par CRON_SECRET en interne
   "/api/voice/command", // Orbe vocal du portail — foyer dérivé de la session OU du zoneSlug
   "/api/voice/history", // Historique vocal du portail — foyer dérivé du zoneSlug
