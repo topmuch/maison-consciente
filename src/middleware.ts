@@ -16,7 +16,8 @@ import { NextRequest, NextResponse } from "next/server";
 const SESSION_COOKIE = "mc-session";
 
 // Routes that require authentication
-const PROTECTED_PATHS = ["/dashboard"];
+// /admin = console superadmin (rôle vérifié côté serveur dans le layout)
+const PROTECTED_PATHS = ["/dashboard", "/admin"];
 
 // Routes that are always public (no auth needed)
 const PUBLIC_API_PATHS = [

@@ -197,11 +197,13 @@ function AdminInfoPanel() {
 }
 
 /* Destination après connexion : ?next=/… (QR SmartShop, liens profonds).
-   Seuls les chemins internes absolus sont acceptés — jamais un domaine externe. */
-function safeNextUrl(sessionId: string): string {
-  if (typeof window === 'undefined') return `/dashboard?s=${sessionId}`;
+   Seuls les chemins internes absolus sont acceptés — jamais un domaine externe.
+   fallback : « /dashboard » côté client, « /admin » côté connexion superadmin
+   (les deux espaces sont strictement séparés). */
+function safeNextUrl(sessionId: string, fallback = '/dashboard'): string {
+  if (typeof window === 'undefined') return `${fallback}?s=${sessionId}`;
   const next = new URLSearchParams(window.location.search).get('next');
-  if (!next || !next.startsWith('/') || next.startsWith('//')) return `/dashboard?s=${sessionId}`;
+  if (!next || !next.startsWith('/') || next.startsWith('//')) return `${fallback}?s=${sessionId}`;
   return next.startsWith('/dashboard') ? `${next}${next.includes('?') ? '&' : '?'}s=${sessionId}` : next;
 }
 
@@ -320,7 +322,9 @@ export function AuthPage({
 
       toast.success(isAdmin ? 'Console administrateur — bienvenue !' : 'Bienvenue !');
       setTimeout(() => {
-        window.location.href = safeNextUrl(data.sessionId);
+        // Séparation des espaces : le superadmin arrive sur sa console /admin,
+        // jamais dans le dashboard client.
+        window.location.href = safeNextUrl(data.sessionId, isAdmin ? '/admin' : '/dashboard');
       }, 300);
       return;
     } catch (err) {

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useAuthStore } from '@/store/auth-store';
 import { FloatingMaellisAssistant } from '@/components/voice/floating-assistant';
@@ -16,15 +16,12 @@ import {
   LayoutGrid,
   Settings,
   User,
-  Users,
   Sun,
   Moon,
   Menu,
   ChevronRight,
   Home,
-  Crown,
   CreditCard,
-  Brain,
   MessageSquare,
   MapPin,
   BookOpen,
@@ -33,12 +30,6 @@ import {
   CalendarDays,
   AlarmClock,
   LogOut,
-  Building2,
-  ScrollText,
-  Shield,
-  Plug,
-  ClipboardCheck,
-  ArrowLeft,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -128,36 +119,13 @@ const SETTINGS_SUB_ITEMS = [
   { label: 'Activités', href: '/dashboard/settings/activities' },
 ] as const;
 
-/* ─── Superadmin Sub-Navigation ─── */
-const ADMIN_SUB_ITEMS = [
-  { label: 'Vue d\'ensemble', icon: LayoutDashboard, tab: 'overview' },
-  { label: 'Clients', icon: Users, tab: 'clients' },
-  { label: 'Abonnements', icon: Crown, tab: 'subscriptions' },
-  { label: 'Paiements', icon: CreditCard, tab: 'payments' },
-  { label: 'Configuration IA', icon: Brain, tab: 'ai-config' },
-] as const;
-
-/* ─── Full admin tabs (sidebar admin mode) — mirrors AdminDashboard tabs ─── */
-const ADMIN_TABS = [
-  { tab: 'overview', label: 'Vue d\'ensemble', icon: LayoutDashboard },
-  { tab: 'clients', label: 'Clients', icon: Building2 },
-  { tab: 'subscriptions', label: 'Abonnements', icon: Crown },
-  { tab: 'payments', label: 'Paiements', icon: CreditCard },
-  { tab: 'ai-config', label: 'Configuration IA', icon: Brain },
-  { tab: 'users', label: 'Utilisateurs', icon: Users },
-  { tab: 'logs', label: 'Logs', icon: ScrollText },
-  { tab: 'audit', label: 'Sécurité', icon: Shield },
-  { tab: 'apis', label: 'APIs', icon: Plug },
-  { tab: 'config', label: 'Paramètres', icon: Settings },
-  { tab: 'checklist', label: 'Lancement', icon: ClipboardCheck },
-] as const;
+/* ═══ SÉPARATION DES ESPACES (v19.0) ═══
+   La console superadmin n'apparaît plus dans le dashboard client :
+   elle dispose de son interface dédiée sur /admin (route propre,
+   layout séparé, garde de rôle côté serveur). /dashboard/admin
+   redirige vers /admin. */
 
 /* ─── Helpers ─── */
-function isActive(pathname: string, href: string) {
-  if (href === '/dashboard') return pathname === '/dashboard';
-  return pathname.startsWith(href);
-}
-
 function getInitials(name: string) {
   return name
     .split(' ')
@@ -262,7 +230,6 @@ function UserMenu({
 }
 
 function getBreadcrumbLabel(pathname: string, currentView?: string): string {
-  if (pathname.startsWith('/dashboard/admin')) return 'Superadmin';
   if (pathname.startsWith('/dashboard/modules')) return 'Tous les modules';
   // Routes réelles des modules (multi-pages) — résolues via le catalogue
   const moduleEntry = findModuleByPathname(pathname);
@@ -431,106 +398,15 @@ function NavSection({
   );
 }
 
-/* ─── Admin tab link (active state driven by ?tab= URL param) ─── */
-function AdminTabLink({
-  tab,
-  label,
-  icon: Icon,
-  onItemClick,
-}: {
-  tab: string;
-  label: string;
-  icon: React.ElementType;
-  onItemClick?: () => void;
-}) {
-  const searchParams = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'overview';
-  const active = activeTab === tab;
-
-  return (
-    <Link
-      href={`/dashboard/admin?tab=${tab}`}
-      onClick={onItemClick}
-      aria-current={active ? 'page' : undefined}
-      className={cn(
-        'flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200',
-        active
-          ? 'neon-nav-active'
-          : 'text-[#c9bce4] hover:text-white hover:bg-[rgba(255,255,255,0.07)]'
-      )}
-    >
-      <Icon
-        className={cn(
-          'h-4 w-4 shrink-0 transition-colors duration-200',
-          active ? 'text-white' : 'text-[#9d8ec4]'
-        )}
-      />
-      <span>{label}</span>
-      {active && <ChevronRight className="ml-auto h-4 w-4 text-white/90" />}
-    </Link>
-  );
-}
-
 function SidebarNav({
   pathname,
   onItemClick,
-  userRole,
 }: {
   pathname: string;
   onItemClick?: () => void;
-  userRole?: string;
 }) {
   const currentView = useAppStore((s) => s.currentView);
   const showSettingsSubNav = pathname.startsWith('/dashboard/settings');
-
-  /* ─── ADMIN MODE: /dashboard/admin shows ONLY admin navigation ───
-     The superadmin area is fully separated from the client space. */
-  if (pathname.startsWith('/dashboard/admin')) {
-    if (userRole !== 'superadmin') {
-      return (
-        <nav className="flex flex-col gap-1 px-3" aria-label="Administration">
-          <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold tracking-[0.22em] text-white/30 uppercase select-none">
-            Administration
-          </p>
-          <p className="px-3 py-2 text-xs text-white/40">
-            Accès réservé aux superadministrateurs.
-          </p>
-        </nav>
-      );
-    }
-
-    return (
-      <nav className="flex flex-col gap-1 px-3" aria-label="Navigation administration">
-        <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold tracking-[0.22em] text-white/30 uppercase select-none">
-          Superadmin
-        </p>
-        {ADMIN_TABS.map((item) => (
-          <AdminTabLink
-            key={item.tab}
-            tab={item.tab}
-            label={item.label}
-            icon={item.icon}
-            onItemClick={onItemClick}
-          />
-        ))}
-
-        {/* Back to client space */}
-        <div className="mt-4 pt-3 border-t border-white/[0.08]">
-          <Link
-            href="/dashboard"
-            onClick={() => {
-              useAppStore.getState().setView('dashboard');
-              onItemClick?.();
-            }}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-[#c9bce4] hover:text-white hover:bg-[rgba(255,255,255,0.07)] transition-all duration-200"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0 text-[#9d8ec4]" />
-            <span>Espace client</span>
-          </Link>
-        </div>
-      </nav>
-    );
-  }
 
   return (
     <nav className="flex flex-col gap-1 px-3" aria-label="Navigation principale">
@@ -583,56 +459,6 @@ function SidebarNav({
             );
           })}
         </div>
-      )}
-
-      {/* Admin — only for superadmin */}
-      {userRole === 'superadmin' && (
-        <>
-          <p className="px-3 pt-4 pb-1.5 text-[10px] font-bold tracking-[0.22em] text-white/30 uppercase select-none">
-            Administration
-          </p>
-          <Link
-            href="/dashboard/admin"
-            onClick={onItemClick}
-            className={cn(
-              'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
-              isActive(pathname, '/dashboard/admin')
-                ? 'neon-nav-active'
-                : 'text-[#c9bce4] hover:text-white hover:bg-[rgba(255,255,255,0.07)]'
-            )}
-          >
-            <Crown
-              className={cn(
-                'h-5 w-5 shrink-0',
-                isActive(pathname, '/dashboard/admin') ? 'text-white' : 'text-[#fbbf24]'
-              )}
-            />
-            <span>Superadmin</span>
-          </Link>
-
-          {/* Admin sub-navigation — shown when on admin page */}
-          {isActive(pathname, '/dashboard/admin') && (
-            <div className="ml-8 mt-1 flex flex-col gap-0.5 border-l-2 border-white/10 pl-3">
-              {ADMIN_SUB_ITEMS.map((sub) => {
-                const SubIcon = sub.icon;
-                return (
-                  <Link
-                    key={sub.label}
-                    href={`/dashboard/admin?tab=${sub.tab}`}
-                    onClick={onItemClick}
-                    className={cn(
-                      'flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150',
-                      'text-[#c9bce4]/70 hover:text-[#00e5d0] hover:bg-[rgba(255,255,255,0.05)]'
-                    )}
-                  >
-                    <SubIcon className="h-3 w-3" />
-                    {sub.label}
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </>
       )}
     </nav>
   );
@@ -696,7 +522,7 @@ function SidebarContent({
 
       {/* Navigation */}
       <div className="flex-1 overflow-y-auto px-1 py-2 scrollbar-luxe">
-        <SidebarNav pathname={pathname} onItemClick={onItemClick} userRole={userRole} />
+        <SidebarNav pathname={pathname} onItemClick={onItemClick} />
       </div>
 
       {/* Footer */}
