@@ -78,19 +78,21 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  /* ── Landing Next.js à la racine ─────────────────────────── */
-  // ANCIEN : un rewrite beforeFiles servait public/landing/index.html
-  // (landing statique figé, design d'avant V16) à la racine "/" —
-  // le logo QRdomotik, le lien « Modules » et toutes les mises à jour
-  // du landing Next.js n'étaient JAMAIS visibles (page figée pour les
-  // visiteurs, même en navigation privée).
-  // DÉSORMAIS : "/" sert la vraie page Next.js (src/app/page.tsx,
-  // maintenue V16→V18 : navbar avec logo QRdomotik, lien Modules,
-  // footer corrigé). Les fichiers statiques restent accessibles en
-  // direct (/landing/index.html) pour compatibilité, sans rewrite.
+  /* ── Landing à la racine ─────────────────────────────────── */
+  // HISTORIQUE : le rewrite "/" → /landing/index.html avait été retiré
+  // (commit cdc7de7) pour servir la page Next.js maintenue V16→V18 —
+  // le landing statique dérivait des vraies mises à jour du site.
+  // DÉCISION UTILISATEUR (24/12) : la landing v.11 (design premium,
+  // identique aux fichiers actuels de public/landing/) redevient LA
+  // page d'accueil, enrichie du grand logo QRdomotik sans transparence.
+  // beforeFiles = priorité sur la page Next.js (filesystem).
   async rewrites() {
     return {
-      beforeFiles: [],
+      beforeFiles: [
+        { source: "/", destination: "/landing/index.html" },
+        { source: "/landing", destination: "/landing/index.html" },
+        { source: "/landing/login", destination: "/landing/login.html" },
+      ],
       afterFiles: [],
       fallback: [],
     };
