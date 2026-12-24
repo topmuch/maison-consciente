@@ -16,7 +16,7 @@ import {
 
 interface ChatMsg { role: "user" | "assistant"; text: string; at: number; actionType?: string }
 interface HistoryEntry { id: string; question: string; answer: string; actionType: string; createdAt: string }
-interface VoiceProfile { assistantName: string; volume: number; wakeWordEnabled: boolean }
+interface VoiceProfile { assistantName: string; volume: number; wakeWordEnabled: boolean } // volume : 0→1
 
 const SUGGESTIONS = [
   "Quel temps fait-il ?",
@@ -37,14 +37,14 @@ export default function AminaPortalPage() {
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const [profile, setProfile] = useState<VoiceProfile>({ assistantName: "Maellis", volume: 80, wakeWordEnabled: true });
+  const [profile, setProfile] = useState<VoiceProfile>({ assistantName: "Maellis", volume: 0.8, wakeWordEnabled: true });
   const [autoRead, setAutoRead] = useState(false);
   const [speakingId, setSpeakingId] = useState<number | null>(null);
 
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [draft, setDraft] = useState<VoiceProfile>({ assistantName: "", volume: 80, wakeWordEnabled: true });
+  const [draft, setDraft] = useState<VoiceProfile>({ assistantName: "", volume: 0.8, wakeWordEnabled: true });
   const [savingCfg, setSavingCfg] = useState(false);
   const [savedCfg, setSavedCfg] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -104,7 +104,7 @@ export default function AminaPortalPage() {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text.replace(/[*#_`]/g, ""));
     u.lang = "fr-FR";
-    u.volume = profile.volume / 100;
+    u.volume = profile.volume;
     u.rate = 1;
     const v = FRENCH_VOICE();
     if (v) u.voice = v;
@@ -288,8 +288,8 @@ export default function AminaPortalPage() {
                 <p className="text-xs text-muted-foreground">Utilisé partout dans la maison et comme mot d&apos;éveil.</p>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Volume de la voix ({draft.volume} %)</label>
-                <input type="range" min={0} max={100} step={5} value={draft.volume} onChange={(e) => setDraft({ ...draft, volume: Number(e.target.value) })} className="w-full accent-cyan-500" />
+                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Volume de la voix ({Math.round(draft.volume * 100)} %)</label>
+                <input type="range" min={0} max={100} step={5} value={Math.round(draft.volume * 100)} onChange={(e) => setDraft({ ...draft, volume: Number(e.target.value) / 100 })} className="w-full accent-cyan-500" />
               </div>
               <label className="flex items-center justify-between gap-3 cursor-pointer">
                 <span className="text-sm text-foreground">Mot d&apos;éveil activé</span>

@@ -18,7 +18,7 @@ type ChatEngine = (householdId: string, text: string) => Promise<{ message: stri
 
 export interface AminaVoiceProfile {
   assistantName: string;
-  volume: number;      // 0-100
+  volume: number;      // 0→1 (sémantique voiceSettings, validée ≤1)
   wakeWordEnabled: boolean;
 }
 
@@ -31,7 +31,7 @@ export async function getAminaVoiceProfile(householdId: string): Promise<AminaVo
   const assistantName = await getAssistantName(householdId);
   return {
     assistantName: typeof vs.assistantName === 'string' && vs.assistantName.trim() ? vs.assistantName.trim() : assistantName,
-    volume: typeof vs.volume === 'number' ? Math.max(0, Math.min(100, vs.volume)) : 80,
+    volume: typeof vs.volume === 'number' ? Math.max(0, Math.min(1, vs.volume)) : 0.8,
     wakeWordEnabled: vs.wakeWordEnabled !== false,
   };
 }
