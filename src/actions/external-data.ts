@@ -12,6 +12,7 @@ import { getOptionalAuthUser } from '@/lib/server-auth';
 import { RSS_SOURCES, JOKES, QUOTES, FUN_FACTS } from '@/lib/constants';
 import { fetchAllFeeds, formatArticlesForTTS } from '@/lib/rss-parser';
 import { getHoroscope, formatHoroscopeForTTS, getHoroscopeFallback } from '@/lib/horoscope-parser';
+import { parseHouseholdCoordinates } from '@/lib/geo-utils';
 
 /* ═══ TYPES ═══ */
 
@@ -159,12 +160,10 @@ export async function fetchWeatherForTablet(
     let lat = 48.8566; // Paris default
     let lon = 2.3522;
 
-    if (hh.coordinates && typeof hh.coordinates === 'object') {
-      const coords = hh.coordinates as { lat?: number; lon?: number };
-      if (coords.lat && coords.lon) {
-        lat = coords.lat;
-        lon = coords.lon;
-      }
+    const parsed = parseHouseholdCoordinates(hh.coordinates);
+    if (parsed) {
+      lat = parsed.lat;
+      lon = parsed.lon;
     }
 
     const res = await fetch(

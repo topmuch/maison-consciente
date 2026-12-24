@@ -14,6 +14,7 @@
 
 import { prisma } from '@/lib/db';
 import { getAuthUser } from '@/lib/server-auth';
+import { parseHouseholdCoordinates } from '@/lib/geo-utils';
 import { recommendForHousehold } from '@/lib/playlist-recommend';
 import { getFamilyStatus, getMenuToday } from '@/lib/family-detection';
 import { tryAnswerFromKnowledge } from '@/lib/amina-knowledge';
@@ -984,7 +985,7 @@ async function handleWeather(householdId: string): Promise<VoiceActionResponse> 
       where: { id: householdId },
       select: { coordinates: true, voiceSettings: true },
     });
-    const coords = hh?.coordinates as { lat: number; lon: number } | null;
+    const coords = parseHouseholdCoordinates(hh?.coordinates);
     const lat = coords?.lat ?? 48.8566;
     const lon = coords?.lon ?? 2.3522;
 

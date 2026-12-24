@@ -148,3 +148,28 @@ export function isValidCoordinates(lat: number, lng: number): boolean {
     lng >= -180 && lng <= 180
   );
 }
+
+/**
+ * Parse la valeur `coordinates` du modèle Household.
+ * ⚠️ Prisma + SQLite stocke les champs `Json?` en STRING — un simple
+ * `as { lat, lon }` casse silencieusement (météo, prières, habitudes).
+ * Accepte l'objet déjà parsé (Postgres) OU la chaîne JSON (SQLite).
+ */
+export function parseHouseholdCoordinates(value: unknown): { lat: number; lon: number } | null {
+  if (!value) return null;
+  let coords: unknown = value;
+  if (typeof value === 'string') {
+    try {
+      coords = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof coords === 'object' && coords !== null) {
+    const c = coords as { lat?: unknown; lon?: unknown };
+    if (typeof c.lat === 'number' && typeof c.lon === 'number' && isValidCoordinates(c.lat, c.lon)) {
+      return { lat: c.lat, lon: c.lon };
+    }
+  }
+  return null;
+}

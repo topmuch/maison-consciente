@@ -22,6 +22,9 @@
 import { db } from '@/lib/db';
 import { broadcastEvent } from '@/lib/sse';
 import { getReturnHabits, formatMinutes } from '@/lib/amina-habits';
+import { parseHouseholdCoordinates } from '@/lib/geo-utils';
+import { buildAminaContext, replaceAminaVariables } from '@/lib/amina-variables';
+import { getPrayerContext, localDateKey } from '@/lib/amina-prayer';
 
 /* ── Configuration par défaut ── */
 
@@ -193,7 +196,7 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
     if (ok) emitted += 1;
   };
 
-  const coords = hh.coordinates as { lat: number; lon: number } | null;
+  const coords = parseHouseholdCoordinates(hh.coordinates);
   // Météo fetchée UNIQUEMENT si le briefing matin doit partir (1 appel/jour/foyer)
 
   /* ═══ PROGRAMMÉES ═══ */
@@ -370,26 +373,63 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
     }, true);
   }
 
-  /* ═══ RÈGLES DE LA MAISON (v26.0) — rappels programmés du catalogue ═══
-     Pour chaque règle activée : à son heure locale (HH:MM), le(s) jour(s)
-     d'exécution, Amina émet la voix (customMessage sinon defaultMessage).
-     Dédupliquée par jour (dedupKey rule:{id}:{date}). Les règles
-     « automatic » (capteurs) restent en attente d'intégrations dédiées. */
-  const scheduledRules = await db.houseRule.findMany({
-    where: { householdId, isActive: true, triggerType: 'scheduled' },
-    orderBy: { priority: 'asc' },
-    select: {
-      id: true, title: true, triggerTime: true, daysOfWeek: true,
-      defaultMessage: true, customMessage: true, intensity: true,
-    },
-  });
+  /* ═══ RÈGLES DE LA MAISON (v26.0 + v28 Phase 1) — rappels du catalogue ═══
+     • PROGRAMMÉES : à son heure locale (HH:MM), le(s) jour(s) d'exécution,
+       Amina émet la voix (customMessage sinon defaultMessage) — les
+       VARIABLES DYNAMIQUES {member_name}, {weather.temp}, {menu.dinner},
+       {prayer_name}, {time}, {day}… sont substituées avec le contexte RÉEL
+       du foyer (météo chargée seulement si le message y fait référence).
+     • AUTOMATIQUES : « prayer_times_geo » déclenche à chaque heure de
+       prière géolocalisée (Aladhan, cache mémoire 1 appel/jour). Les
+       autres conditions automatiques (capteurs physique) restent en
+       attente d'intégrations dédiées.
+     Dédupliquées par jour (dedupKey rule:{id}:{date} / :prayer:{name}:{date}). */
+  const [scheduledRules, autoRules] = await Promise.all([
+    db.houseRule.findMany({
+      where: { householdId, isActive: true, triggerType: 'scheduled' },
+      orderBy: { priority: 'asc' },
+      select: {
+        id: true, title: true, triggerTime: true, daysOfWeek: true,
+        defaultMessage: true, customMessage: true, intensity: true, recipients: true,
+      },
+    }),
+    db.houseRule.findMany({
+      where: { householdId, isActive: true, triggerType: 'automatic' },
+      orderBy: { priority: 'asc' },
+      select: {
+        id: true, title: true, triggerCondition: true,
+        defaultMessage: true, customMessage: true, intensity: true, recipients: true,
+      },
+    }),
+  ]);
+
+  /* Contexte réel du foyer — construit une seule fois par tick si des règles
+     existent ; la météo n'est fetchée que si un message y fait référence. */
+  const rulesNeedCtx = scheduledRules.length > 0 || autoRules.length > 0;
+  const prayerRulesWanted = autoRules.some((r) => r.triggerCondition === 'prayer_times_geo')
+    || [...scheduledRules, ...autoRules].some((r) => (r.customMessage || r.defaultMessage || '').includes('{prayer'));
+  const prayers = coords?.lat && coords?.lon && prayerRulesWanted
+    ? await getPrayerContext(coords.lat, coords.lon, localDateKey(now, tz))
+    : null;
+  const baseCtx = rulesNeedCtx
+    ? await buildAminaContext(householdId, now, {
+        needWeather: [...scheduledRules, ...autoRules].some((r) => (r.customMessage || r.defaultMessage || '').includes('{weather')),
+        prayerContext: prayers,
+      })
+    : null;
+
+  // — PROGRAMMÉES
   for (const rule of scheduledRules) {
     if (!rule.triggerTime || rule.triggerTime !== loc.hhmm) continue;
     try {
       const days = JSON.parse(rule.daysOfWeek || '[0,1,2,3,4,5,6]') as number[];
       if (Array.isArray(days) && !days.includes(loc.dayOfWeek)) continue;
     } catch { /* jours invalides → exécuter */ }
-    const message = rule.customMessage?.trim() || rule.defaultMessage || rule.title;
+    let message = rule.customMessage?.trim() || rule.defaultMessage || rule.title;
+    if (baseCtx && message.includes('{')) {
+      const member = await resolveRuleMember(householdId, rule.recipients);
+      message = replaceAminaVariables(message, { ...baseCtx, memberName: member.name, memberRole: member.role });
+    }
     await push({
       type: `rule:${rule.id.slice(0, 8)}`, title: rule.title, trigger: 'scheduled',
       message,
@@ -399,5 +439,112 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
     }, false);
   }
 
+  // — AUTOMATIQUES : prières géolocalisées (prayer_times_geo)
+  const prayerAutoRules = autoRules.filter((r) => r.triggerCondition === 'prayer_times_geo');
+  if (prayerAutoRules.length > 0 && baseCtx?.currentPrayer) {
+    const current = baseCtx.currentPrayer;
+    for (const rule of prayerAutoRules) {
+      let message = rule.customMessage?.trim() || rule.defaultMessage || rule.title;
+      if (message.includes('{')) {
+        const member = await resolveRuleMember(householdId, rule.recipients);
+        message = replaceAminaVariables(message, { ...baseCtx, memberName: member.name, memberRole: member.role });
+      }
+      await push({
+        type: `rule:${rule.id.slice(0, 8)}`, title: `Prière : ${current.name}`, trigger: 'event',
+        message,
+        priority: rule.intensity === 'insistant' ? 'urgent' : rule.intensity === 'doux' ? 'info' : 'normal',
+        dedupKey: `rule:${rule.id}:prayer:${current.name}:${loc.dateKey}`,
+        data: { ruleId: rule.id, prayer: current.name, prayerTime: current.time },
+      }, false);
+    }
+  }
+
   return emitted;
+}
+
+/* ── Destinataire nommé d'une règle : premier membre identifié (nom + rôle) ── */
+async function resolveRuleMember(householdId: string, recipientsJson: string): Promise<{ name: string | null; role: string | null }> {
+  try {
+    const ids = JSON.parse(recipientsJson || '[]') as string[];
+    const firstId = ids.find((r) => r && r !== 'all');
+    if (!firstId) return { name: null, role: null };
+    const m = await db.familyMember.findFirst({
+      where: { id: firstId, householdId },
+      select: { name: true, role: true },
+    });
+    if (m) return { name: m.name, role: m.role };
+    return { name: firstId.length <= 24 ? firstId : null, role: null }; // fallback : prénom libre
+  } catch {
+    return { name: null, role: null };
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TEST D'UNE RÈGLE — v28.0 Phase 1 (endpoint /api/amina/test)
+   Substitution des variables avec le contexte réel, diffusion
+   immédiate via SSE (tous les appareils ouverts parlent) et
+   écriture dans le centre de notifications (type « rule_test »).
+   ═══════════════════════════════════════════════════════════════ */
+
+export async function testAminaRule(householdId: string, ruleId: string, now = new Date()): Promise<{
+  ok: boolean;
+  message?: string;
+  error?: string;
+}> {
+  try {
+    const rule = await db.houseRule.findFirst({
+      where: { id: ruleId, householdId },
+      select: {
+        id: true, title: true, isActive: true, triggerType: true,
+        defaultMessage: true, customMessage: true, recipients: true,
+      },
+    });
+    if (!rule) return { ok: false, error: 'Règle introuvable dans ce foyer' };
+    if (!rule.isActive) return { ok: false, error: 'Règle désactivée — activez-la avant de tester la voix' };
+
+    const hh = await db.household.findUnique({ where: { id: householdId }, select: { timezone: true, coordinates: true } });
+    if (!hh) return { ok: false, error: 'Foyer introuvable' };
+    const tz = hh.timezone || 'Europe/Paris';
+    const coords = parseHouseholdCoordinates(hh.coordinates);
+
+    const member = await resolveRuleMember(householdId, rule.recipients);
+    const rawMessage = rule.customMessage?.trim() || rule.defaultMessage || rule.title;
+    const ctx = await buildAminaContext(householdId, now, {
+      memberName: member.name,
+      memberRole: member.role,
+      needWeather: rawMessage.includes('{weather'),
+      prayerContext: coords?.lat && coords?.lon
+        ? await getPrayerContext(coords.lat, coords.lon, localDateKey(now, tz))
+        : null,
+    });
+    if (!ctx) return { ok: false, error: 'Impossible de construire le contexte du foyer' };
+
+    const message = rawMessage.includes('{') ? replaceAminaVariables(rawMessage, ctx) : rawMessage;
+
+    const created = await db.voiceNotification.create({
+      data: {
+        householdId,
+        type: 'rule_test',
+        title: `[Test] ${rule.title}`,
+        message,
+        priority: 'normal',
+        trigger: 'event',
+        dedupKey: `ruletest:${rule.id}:${now.getTime()}`, // unique → passe toujours l'anti-doublon
+        data: JSON.stringify({ ruleId: rule.id, test: true }),
+        scheduledFor: new Date(),
+      },
+    });
+
+    // Test explicite → parlé même pendant les heures silencieuses
+    broadcastEvent(householdId, 'amina:speak', {
+      id: created.id, type: 'rule_test', title: created.title,
+      message, priority: 'normal',
+    });
+    await db.voiceNotification.update({ where: { id: created.id }, data: { spokenAt: new Date() } });
+
+    return { ok: true, message };
+  } catch (err) {
+    console.error('[AMINA-TEST]', err);
+    return { ok: false, error: err instanceof Error ? err.message : 'Erreur serveur' };
+  }
 }

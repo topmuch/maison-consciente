@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ScrollText, Search, Plus, Pencil, Trash2, Clock, Users, Zap,
-  ChevronUp, X, Loader2, Mic,
+  ChevronUp, X, Loader2, Mic, Volume2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -81,6 +81,22 @@ export default function HouseRulesPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [testingId, setTestingId] = useState<string | null>(null);
+
+  /* ── Test voix (v28) : Amina lit la règle MAINTENANT avec les variables substituées ── */
+  const testVoice = async (rule: HouseRule) => {
+    setTestingId(rule.id);
+    try {
+      const res = await fetch("/api/amina/test", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ruleId: rule.id }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.success) toast.success(`Amina dit : « ${data.message} »`, { duration: 8000 });
+      else toast.error(data?.error || "Test impossible");
+    } catch { toast.error("Erreur réseau"); }
+    setTestingId(null);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -289,6 +305,12 @@ export default function HouseRulesPage() {
                             {openId === r.id ? <ChevronUp className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
                             Modifier le message, l&apos;heure et les destinataires
                           </button>
+                          {r.isActive && (
+                            <button onClick={() => testVoice(r)} disabled={testingId !== null} className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300 disabled:opacity-50">
+                              {testingId === r.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Volume2 className="h-3.5 w-3.5" />}
+                              Tester la voix
+                            </button>
+                          )}
                           {!r.isTemplate && (
                             <button onClick={() => remove(r)} className="ml-auto text-muted-foreground hover:text-rose-400" aria-label="Supprimer">
                               <Trash2 className="h-3.5 w-3.5" />

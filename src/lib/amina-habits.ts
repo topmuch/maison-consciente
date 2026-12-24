@@ -15,7 +15,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import { db } from '@/lib/db';
-import { haversineDistance } from '@/lib/geo-utils';
+import { haversineDistance, parseHouseholdCoordinates } from '@/lib/geo-utils';
 
 const WEEKDAYS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const HOME_RADIUS_M = 150;      // périmètre « à la maison »
@@ -82,7 +82,7 @@ export async function learnHabitsForHousehold(householdId: string, now = new Dat
   }
 
   /* ── Source 2 : transitions LocationLog → rentre à la maison ── */
-  const coords = hh.coordinates as { lat: number; lon: number } | null;
+  const coords = parseHouseholdCoordinates(hh.coordinates);
   if (coords?.lat && coords?.lon) {
     const memberIds = members.map((m) => m.id);
     const logs = await db.locationLog.findMany({
