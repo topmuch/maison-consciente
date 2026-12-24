@@ -53,6 +53,7 @@ const PUBLIC_API_PATHS = [
   "/api/guest-passes/portal", // QR Invité — portail public par token (le token EST l'autorisation)
   "/api/assistant-name", // Nom public de l'assistant du foyer (orbe/annonces des portails QR)
   "/api/family-tasks", // Tâches familiales : dashboard protégé par guards ; portail public par zoneSlug
+  "/api/voice-messages", // Messages vocaux des QR : POST public autorisé par zoneSlug ; GET/audio par token du membre (boîte du portail personnel /m/<token>, visite sans session) — le handler valide tout lui-même
   "/api/portal-events", // Événements du portail QR (panique, checklist de nuit) — autorisés par zoneSlug
   "/api/portal-life", // Vie pratique du portail QR (favoris courses, tâches ménage) — autorisée par zoneSlug ;
   // SANS cette entrée, le middleware renvoyait 401 sur CHAQUE appel du QR anonyme
