@@ -1741,7 +1741,7 @@ model HouseRule {
   priority        Int      @default(100)
   createdBy       String   @default("owner") // "system" (seed) | "owner"
   createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime @default(now()) @updatedAt
   household       Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@unique([householdId, templateKey])
