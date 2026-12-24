@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [zones, activeList, activeLists, pantryProducts, purchaseHistory, monthlyLists, fridgeItems] = await Promise.all([
+    const [zones, activeList, activeLists, pantryProducts, purchaseHistory, monthlyLists, fridgeItems, completedLists] = await Promise.all([
       prisma.zone.findMany({
         where: { householdId },
         select: { qrCode: true, name: true },
@@ -174,6 +174,30 @@ export async function GET(req: NextRequest) {
           expirationDate: Date;
           location: string;
         }>),
+      // HISTORIQUE DES LISTES — listes complétées/archivées conservées
+      // (SmartShop centralisé v27 : consultable depuis le QR personnel)
+      prisma.shoppingList
+        .findMany({
+          where: { householdId, status: { in: ["completed", "archived"] } },
+          orderBy: { updatedAt: "desc" },
+          take: 12,
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            spentCents: true,
+            completedAt: true,
+            _count: { select: { items: true } },
+          },
+        })
+        .catch(() => [] as Array<{
+          id: string;
+          name: string;
+          status: string;
+          spentCents: number;
+          completedAt: Date | null;
+          _count: { items: number };
+        }>),
     ]);
 
     /* Slug de zone servant d'autorisation aux actions publiques du
@@ -221,33 +245,42 @@ export async function GET(req: NextRequest) {
         take: 60,
       })).map((r) => ({ ...r, recipients: JSON.parse(r.recipients || "[]") })),
       frigo: frigoSummary,
-      smartShop: actionZoneSlug
-        ? {
-            zoneSlug: actionZoneSlug,
-            list: activeList,
-            lists: activeLists,
-            pantry: pantryProducts.map((p) => ({
-              id: p.id,
-              name: p.name,
-              quantity: p.quantity,
-              minQuantity: p.minQuantity,
-              unit: p.unit,
-              category: p.category,
-              status: pantryStatus(p.quantity, p.minQuantity),
-            })),
-            budget: {
-              monthlySpentCents,
-              listBudgetCents: activeList?.budgetCents ?? 0,
-              listSpentCents: activeList?.spentCents ?? 0,
-            },
-            history: purchaseHistory.map((h) => ({
-              id: h.id,
-              itemName: h.itemName,
-              boughtAt: h.boughtAt.toISOString(),
-              category: h.category,
-            })),
-          }
-        : null,
+      // SmartShop centralisé v27 — TOUJOURS fourni (même sans zone QR) :
+      // le QR personnel doit permettre de consulter/cocher les listes
+      // du foyer au supermarché. memberToken = autorisation des mutations.
+      smartShop: {
+        zoneSlug: actionZoneSlug,
+        list: activeList,
+        lists: activeLists,
+        completedLists: completedLists.map((l) => ({
+          id: l.id,
+          name: l.name,
+          status: l.status,
+          spentCents: l.spentCents,
+          completedAt: l.completedAt ? l.completedAt.toISOString() : null,
+          itemCount: l._count.items,
+        })),
+        pantry: pantryProducts.map((p) => ({
+          id: p.id,
+          name: p.name,
+          quantity: p.quantity,
+          minQuantity: p.minQuantity,
+          unit: p.unit,
+          category: p.category,
+          status: pantryStatus(p.quantity, p.minQuantity),
+        })),
+        budget: {
+          monthlySpentCents,
+          listBudgetCents: activeList?.budgetCents ?? 0,
+          listSpentCents: activeList?.spentCents ?? 0,
+        },
+        history: purchaseHistory.map((h) => ({
+          id: h.id,
+          itemName: h.itemName,
+          boughtAt: h.boughtAt.toISOString(),
+          category: h.category,
+        })),
+      },
     });
   } catch (err) {
     console.error("[FamilyScanZones] error:", err);

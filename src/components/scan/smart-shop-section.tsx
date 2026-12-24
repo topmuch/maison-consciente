@@ -4,24 +4,36 @@
    SMARTSHOP SECTION — Onglet « SmartShop » à sous-onglets
    (portails QR salon / cuisine + QR personnel /m/<token>)
 
-   Demande du foyer : UN onglet « SmartShop ». Un clic l'ouvre et
-   affiche DEUX sous-onglets :
-   • « Liste des courses » → liste commune, produits manquants,
-     stock maison, budget et historique (SmartShopPortalCard) ;
-   • « Scanner » → ouvre directement le scanner EAN plein écran
-     (mode courses ScanSession). Le scanner est réservé au compte
-     du foyer : vérification de session avant ouverture, carte de
-     connexion sinon (l'API /api/shop-session est authentifiée).
+   v27 — SMARTSHOP CENTRALISÉ : un seul SmartShop pour toute la
+   maison. Les 4 espaces (Dashboard, QR Personnel, QR Salon, QR
+   Cuisine) partagent les mêmes listes :
+
+   • LECTURE  : listes actives du foyer fournies par le parent
+     (payload scan / scan-zones) + rafraîchissement 30 s ;
+   • TEMPS RÉEL : SSE /api/smart-shop/sse par portée (token membre
+     ou slug de zone) → les mutations du dashboard et des autres QR
+     apparaissent instantanément ;
+   • ÉCRITURE : API unifiée /api/smart-shop/portal (créer une liste,
+     cocher, quantités, renommer, supprimer) — autorisée par
+     zoneSlug OU memberToken ; l'ajout cible la liste sélectionnée ;
+   • HISTORIQUE : listes complétées/archivées consultables ;
+   • HORS-LIGNE : mutations bloquées + données du dernier état connu.
+
+   Un clic ouvre DEUX sous-onglets :
+   • « Liste des courses » → sélecteur de listes + carte interactive ;
+   • « Scanner » → scanner EAN plein écran (réservé à la session du
+     foyer — API /api/shop-session authentifiée).
 
    `listeHeader` permet d'insérer un bloc au-dessus de la liste
    (ex. favoris « il manque… » + péremption du QR salon).
    ═══════════════════════════════════════════════════════════════ */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
+  History,
   ListChecks,
   Loader2,
   Lock,
@@ -33,10 +45,12 @@ import { toast } from 'sonner';
 import { ScanSession } from '@/components/smart-shop/scan-session';
 import {
   SmartShopPortalCard,
+  type CompletedListData,
   type PantryItem,
   type PortalBudget,
   type PurchaseHistoryItem,
 } from '@/components/scan/portal-widgets';
+import { useShopRealtime } from '@/hooks/use-shop-realtime';
 
 type ShopSub = 'liste' | 'scanner';
 type ScanAuth = 'idle' | 'checking' | 'ok' | 'denied';
@@ -55,25 +69,32 @@ export function SmartShopSection({
   budget,
   history,
   zoneSlug,
+  memberToken,
+  completedLists,
   delay = 0,
   listeHeader,
   onListChanged,
-  canCreateList = false,
+  canCreateList,
 }: {
   accent: string;
   list: ShopListData | null;
-  /** TOUTES les listes actives du foyer (SmartShop synchronisé v25.0) — sinon on retombe sur `list` */
+  /** TOUTES les listes actives du foyer (SmartShop centralisé) — sinon on retombe sur `list` */
   lists?: ShopListData[];
   pantry: PantryItem[];
   budget: PortalBudget;
   history: PurchaseHistoryItem[];
-  zoneSlug: string;
+  /** QR de zone (Salon, Cuisine…) — peut être null dans le QR personnel sans zones */
+  zoneSlug?: string | null;
+  /** QR personnel du membre (/m/<token>) — autorise mutations + création (v27) */
+  memberToken?: string;
+  /** Historique : listes complétées/archivées conservées (v27) */
+  completedLists?: CompletedListData[];
   delay?: number;
   /** Bloc optionnel au-dessus de la liste (favoris courses + péremption du salon) */
   listeHeader?: React.ReactNode;
-  /** Appelé quand le scanner a modifié la liste / le budget → rafraîchir les données parentes */
+  /** Appelé quand les données ont changé (mutation locale, SSE, scanner) → rafraîchir le parent */
   onListChanged?: () => void;
-  /** Création de liste permise (QR zone avec action portal-life — QR Salon, QR Cuisine…) */
+  /** Création de liste permise — défaut : dès qu'un QR autorise (zone OU membre) */
   canCreateList?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -84,7 +105,14 @@ export function SmartShopSection({
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [savingList, setSavingList] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [online, setOnline] = useState(true);
   const pathname = usePathname();
+
+  /* Autorisation des mutations : QR personnel (token membre) d'abord,
+     sinon QR de zone. Aucun scope → lecture seule (visiteur). */
+  const hasScope = Boolean(memberToken || zoneSlug);
+  const allowCreate = canCreateList ?? hasScope;
 
   /* Liste effective : la liste sélectionnée parmi les listes du foyer,
      sinon la liste unique fournie par le parent (rétrocompatibilité). */
@@ -95,24 +123,62 @@ export function SmartShopSection({
     return list;
   }, [lists, list, selectedId]);
 
-  /* Synchronisation : rafraîchissement discret toutes les 30 s quand
-     l'onglet est ouvert (les mutations dashboard apparaissent au QR). */
+  /* ── TEMPS RÉEL (v27) — SSE par portée : les mutations du dashboard
+     et des autres espaces QR apparaissent instantanément ici. ── */
+  const refreshRef = useRef(onListChanged);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    refreshRef.current = onListChanged;
+  });
+  useShopRealtime({
+    // SSE ouvert UNIQUEMENT quand l'onglet SmartShop est déplié —
+    // un flux fermé = zéro requête (pas de boucle 401, pas de
+    // saturation des 6 connexions HTTP/1.1 du navigateur)
+    enabled: open,
+    onEvent: () => {
+      // Coalescence : 1 rafraîchissement par rafale d'événements (500 ms)
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      refreshTimer.current = setTimeout(() => refreshRef.current?.(), 500);
+    },
+    scope: { memberToken, zoneSlug },
+  });
+
+  /* ── Hors-ligne : les mutations sont bloquées, les données du
+     dernier état connu restent affichées. ── */
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    setOnline(navigator.onLine);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+
+  /* Synchronisation de secours : rafraîchissement discret toutes les
+     30 s quand l'onglet est ouvert (si le SSE est indisponible). */
   useEffect(() => {
     if (!open || !onListChanged || !lists) return;
     const t = setInterval(() => onListChanged(), 30_000);
     return () => clearInterval(t);
   }, [open, onListChanged, lists]);
 
-  /* Créer une liste depuis le QR (portal-life) */
+  /* ── Créer une liste (API unifiée v27 — autorisée par token membre
+     OU slug de zone ; plus de dépendance portal-life) ── */
   const createList = async () => {
     const name = newName.trim();
-    if (!name || savingList) return;
+    if (!name || savingList || !online) return;
     setSavingList(true);
     try {
-      const res = await fetch('/api/portal-life', {
+      const body = memberToken
+        ? { memberToken, action: 'create-list', name }
+        : { zoneSlug, action: 'create-list', name };
+      const res = await fetch('/api/smart-shop/portal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ zoneSlug, action: 'create-list', name }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (data.success) {
@@ -233,17 +299,18 @@ export function SmartShopSection({
               {/* Sous-onglet LISTE DES COURSES */}
               {sub === 'liste' && (
                 <div>
-                  {/* Sélecteur de listes du foyer (SmartShop synchronisé v25.0) */}
+                  {/* Sélecteur de listes du foyer (SmartShop centralisé) */}
                   {lists && lists.length > 0 && (
                     <div className="mb-3">
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
                           Listes du foyer ({lists.length})
                         </p>
-                        {canCreateList && !creating && (
+                        {allowCreate && !creating && (
                           <button
                             onClick={() => setCreating(true)}
-                            className="flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold"
+                            disabled={!online}
+                            className="flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold disabled:opacity-40"
                             style={{ borderColor: `${accent}55`, color: accent }}
                           >
                             <Plus className="h-3 w-3" /> Nouvelle liste
@@ -309,9 +376,56 @@ export function SmartShopSection({
                     pantry={pantry}
                     budget={budget}
                     history={history}
-                    zoneSlug={zoneSlug}
+                    zoneSlug={memberToken ? null : zoneSlug}
+                    memberToken={memberToken}
                     delay={delay}
+                    onListChanged={onListChanged}
                   />
+
+                  {/* Historique des listes conservées (v27) */}
+                  {completedLists && completedLists.length > 0 && (
+                    <div className="rounded-3xl border border-white/[0.08] bg-white/[0.04] p-4 backdrop-blur-xl">
+                      <button
+                        onClick={() => setShowHistory((h) => !h)}
+                        aria-expanded={showHistory}
+                        className="flex w-full items-center gap-2 text-left"
+                      >
+                        <History className="h-4 w-4 shrink-0" style={{ color: accent }} />
+                        <span className="flex-1 text-sm font-bold text-white">
+                          Historique des listes ({completedLists.length})
+                        </span>
+                        <motion.span animate={{ rotate: showHistory ? 180 : 0 }} transition={{ duration: 0.2 }}>
+                          <ChevronDown className="h-4 w-4 text-white/50" />
+                        </motion.span>
+                      </button>
+                      <AnimatePresence initial={false}>
+                        {showHistory && (
+                          <motion.ul
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.25 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="mt-3 space-y-1.5">
+                              {completedLists.map((l) => (
+                                <li key={l.id} className="flex items-center gap-2.5 rounded-xl bg-white/[0.03] px-3 py-2 text-sm">
+                                  <ListChecks className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
+                                  <span className="min-w-0 flex-1 truncate text-white/75">{l.name}</span>
+                                  <span className="shrink-0 text-[11px] text-white/40">
+                                    {l.itemCount} article{l.itemCount > 1 ? 's' : ''}
+                                    {l.completedAt
+                                      ? ` · ${new Date(l.completedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`
+                                      : ''}
+                                  </span>
+                                </li>
+                              ))}
+                            </div>
+                          </motion.ul>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -361,13 +475,19 @@ export function SmartShopSection({
         )}
       </AnimatePresence>
 
-      {/* Scanner EAN plein écran (au-dessus de tout, z-70 — bouton fermer intégré) */}
-      <ScanSession
-        open={sessionOpen}
-        onClose={() => setSessionOpen(false)}
-        activeList={activeList}
-        onListChanged={onListChanged}
-      />
+      {/* Scanner EAN plein écran (z-70 — bouton fermer intégré).
+          MONTAGE CONDITIONNEL : ScanSession ouvre son propre flux SSE —
+          monté en permanence il provoquait une boucle de reconnexion
+          401 sur les pages QR (aucune session) et saturait les
+          connexions HTTP du navigateur. Fermé = démonté = 0 requête. */}
+      {sessionOpen && (
+        <ScanSession
+          open={sessionOpen}
+          onClose={() => setSessionOpen(false)}
+          activeList={activeList}
+          onListChanged={onListChanged}
+        />
+      )}
     </div>
   );
 }

@@ -11,18 +11,20 @@
    • /_next/static/* (assets hashés, immuables) : CACHE-FIRST.
    • Images : CACHE-FIRST (30 jours).
    • GET /api ciblés (/api/family/scan-zones, /api/scan,
-     /api/recipes, /api/menu/today) : STALE-WHILE-REVALIDATE —
-     réponse du cache immédiate + refresh réseau en arrière-plan
-     (cache API mis à jour si succès). Les autres /api/* restent
-     exclus du cache (toujours en direct), y compris tous les
-     POST/PUT/DELETE.
+     /api/recipes, /api/menu/today) : NETWORK-FIRST (v27 — ex
+     STALE-WHILE-REVALIDATE : le cache immédiat masquait les
+     mises à jour temps réel du SmartShop centralisé — un article
+     coché au supermarché n'apparaissait qu'au cycle suivant).
+     En ligne = toujours frais ; hors-ligne = secours par le cache.
+     Les autres /api/* restent exclus du cache (toujours en
+     direct), y compris tous les POST/PUT/DELETE.
    • Activate : purge des caches des versions précédentes.
 
-   • Version: maellis-v9 (purge totale des caches v8 — mode
-     hors-ligne renforcé : SWR API + fallback /offline)
+   • Version: maellis-v17 (purge totale des caches v16 — SmartShop
+     temps réel : API ciblées passées en network-first)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v16";
+const CACHE_VERSION = "maellis-v17";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;
@@ -73,37 +75,30 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// ─── Stale-while-revalidate (API GET ciblées) ───
-// Réponse du cache immédiate si disponible ; le réseau rafraîchit
-// le cache en arrière-plan. Premier passage (cache froid) : on
-// attend la réponse réseau. Échec réseau sans cache : 503 JSON.
-async function staleWhileRevalidate(event) {
+// ─── Network-first (API GET ciblées — v27 SmartShop temps réel) ───
+// Règle critique : en ligne, la réponse est TOUJOURS fraîche — les
+// mutations SmartShop (cochage au supermarché, ajout depuis un QR)
+// doivent apparaître immédiatement dans tous les espaces. Le cache
+// n'est utilisé qu'en SECOURS hors-ligne (données du dernier état
+// connu). Échec réseau sans cache : 503 JSON.
+async function networkFirst(event) {
   const { request } = event;
   const cache = await caches.open(API_CACHE);
-  const cached = await cache.match(request);
-
-  const refresh = fetch(request)
-    .then((response) => {
-      if (response && response.ok) {
-        // cache.put peut rejeter (Set-Cookie, etc.) → toléré
-        cache.put(request, response.clone()).catch(() => {});
-      }
-      return response;
-    })
-    .catch(() => null);
-
-  if (cached) {
-    // Réponse immédiate depuis le cache + refresh en arrière-plan
-    event.waitUntil(refresh);
-    return cached;
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) {
+      // cache.put peut rejeter (Set-Cookie, etc.) → toléré
+      cache.put(request, response.clone()).catch(() => {});
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    return new Response(
+      JSON.stringify({ success: false, error: "Hors ligne — aucune donnée en cache." }),
+      { status: 503, headers: { "Content-Type": "application/json" } }
+    );
   }
-
-  const response = await refresh;
-  if (response && response.ok) return response;
-  return new Response(
-    JSON.stringify({ success: false, error: "Hors ligne — aucune donnée en cache." }),
-    { status: 503, headers: { "Content-Type": "application/json" } }
-  );
 }
 
 // ─── Fetch ───
@@ -119,11 +114,14 @@ self.addEventListener("fetch", (event) => {
   if (url.protocol === "chrome-extension:") return;
   if (url.origin !== self.location.origin) return;
 
-  // ─── API : uniquement les GET ciblés en stale-while-revalidate ───
+  // ─── API : uniquement les GET ciblés en network-first ───
+  // (v27 — ex stale-while-revalidate : le cache immédiat masquait les
+  // mises à jour temps réel du SmartShop — un article coché au
+  // supermarché n'apparaissait qu'au cycle de cache suivant)
   // Tout le reste de /api/* reste en direct, sans interception.
   if (url.pathname.startsWith("/api/")) {
     if (SWR_API_PATHS.has(url.pathname)) {
-      event.respondWith(staleWhileRevalidate(event));
+      event.respondWith(networkFirst(event));
     }
     return;
   }

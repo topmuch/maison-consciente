@@ -1,0 +1,64 @@
+════════════════════════════════════════════════════════════════════
+SmartShop v27 — Vérifications techniques des appels API (/api/smart-shop)
+Session agent-browser: task-03e363425671 — localhost:3000 uniquement
+════════════════════════════════════════════════════════════════════
+
+1) EVAL DEMANDÉ (performance API) — Dashboard /dashboard/smart-shop (onglet t3)
+   Commande: agent-browser eval "performance.getEntriesByType('resource')
+             .filter(r=>r.name.includes('/api/smart-shop'))
+             .map(r=>({url:r.name.split('/api')[1],status:r.responseStatus}))"
+   Résultat: 13 entrées, TOUTES:
+     { url: "/smart-shop", status: 200 }   (13 × POST /api/smart-shop → 200)
+   Les flux SSE (EventSource) n'apparaissent pas dans le buffer resource
+   tant que la connexion reste ouverte (comportement normal).
+
+2) EVAL DEMANDÉ — page QR personnel /m/MQLS-93554d0a-… (onglet t4)
+   Résultat: [] (aucune entrée /api/smart-shop dans le buffer de la page).
+   NB: la page /m fait ses appels via POST /api/smart-shop/portal et les SSE ;
+   ceux-ci sont visibles dans le log réseau agent-browser (section 3), pas
+   dans performance.getEntriesByType (tampon vidé au reload / via SW).
+   Idem sur le portail QR Salon /scan/ec3e5f6f-salon : [].
+
+3) LOG RÉSEAU agent-browser (network requests --filter smart-shop) — synthèse
+   ── Comptage global (154 lignes filtrées) ──
+   • POST /api/smart-shop (Fetch) ............ 29 × 200
+   • POST /api/smart-shop (Fetch) sans statut . 7 (pendants/échecs — incidents
+     « Erreur de chargement » + crash/rédémarrage du serveur dev en cours de test)
+   • POST /api/smart-shop/portal (Fetch) ..... 6 × 200
+   • GET  /api/smart-shop/sse?token=MQLS-… ... 5 × 200  (SSE authentifié par token QR)
+   • GET  /api/smart-shop/sse?slug=ec3e5f6f… . 2 × 200  (SSE portail par slug)
+   • GET  /api/smart-shop/sse 200 ............ 14 (flux SSE ouverts côté dashboard)
+   • GET  /api/smart-shop/sse 401 ............ 39 (!) boucle de reconnexion :
+     les pages QR (/m et /scan) ouvrent un 2e flux SSE SANT identifiants qui
+     est refusé (401) puis retente en boucle.
+   • GET /smart-shop (Document) .............. 1 × 404 (route /smart-shop inexistante,
+     la bonne route dashboard est /dashboard/smart-shop — cf. rapport)
+
+   Extrait représentatif (page QR, début de session):
+     [3704.95]   GET /api/smart-shop/sse (EventSource) 401
+     [3704.96]   GET /api/smart-shop/sse?token=MQLS-93554d0a-… 200
+     [3704.98]   GET /api/smart-shop/sse (EventSource) 401
+     [3704.99]   GET /api/smart-shop/sse (EventSource) 401
+     [3704.103]  GET /api/smart-shop/sse?token=MQLS-93554d0a-… 200
+     [3704.110]  POST /api/smart-shop/portal (Fetch) 200
+
+   Extrait (dashboard, ajout « Poivre »/« Miel » via portail → push live OK):
+     [5390.101-103] POST /api/smart-shop (Fetch) 200 ×3
+     [5390.105]     GET /api/smart-shop/sse (EventSource) 200
+     → après curl POST portal add-item : toast « QR Salon a ajouté Miel »
+       et l'article apparaît SANS reload dans le détail dashboard.
+
+4) DONNÉES SERVEUR (contrôle croisé curl POST /api/smart-shop/portal get-lists 200)
+   • « Courses Ramadan » : Dattes (×2 pièce, non coché) + Sel (non coché)
+   • « Test SSE Temps réel » : Café (isChecked:true) + Sucre + Thé vert
+     + Poivre + Miel (ajouts de test fin de session)
+   • « Courses du week-end » : complétée (historique)
+
+5) INCIDENTS ENVIRONNEMENT (hors périmètre v27)
+   • Crash du serveur Next.js dev (~15:09, Port 3000 down, exit 7) pendant le
+     Scénario C → page « Vous êtes hors ligne », ChunkLoadError console,
+     toasts « Erreur de chargement ». Serveur relancé (next dev -p 3000),
+     aucune donnée perdue ; les POST suivants repassent en 200.
+   • Saturation connexions HTTP/1.1 par hôte (6 max) quand 3 onglets+ SSE
+     multiples → POST en attente sans réponse (« Erreur de chargement » à
+     l'ouverture d'une liste). Reproduit puis disparu après fermeture d'onglets.

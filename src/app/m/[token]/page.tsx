@@ -25,6 +25,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { CheckCircle2, DoorOpen, Loader2, MapPin, Mic, QrCode, RefreshCw, ShieldCheck, WifiOff, XCircle } from 'lucide-react';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
+import type { CompletedListData } from '@/components/scan/portal-widgets';
 import { VoiceMessagesInbox } from '@/components/scan/voice-messages-inbox';
 import { FrigoMiniCard } from '@/components/frigo/frigo-mini-card';
 import { AdminPanel } from '@/components/scan/admin-panel';
@@ -33,9 +34,10 @@ import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components
 import { appOffline, dateFR, scanZonesKey, startScanQueueListener } from '@/lib/app-offline';
 
 interface SmartShopData {
-  zoneSlug: string;
+  zoneSlug: string | null;
   list: { id: string; name: string; items: Array<{ id: string; productName: string; quantity: number; unit: string; isChecked: boolean }> } | null;
   lists?: Array<{ id: string; name: string; items: Array<{ id: string; productName: string; quantity: number; unit: string; isChecked: boolean }> }>;
+  completedLists?: CompletedListData[];
   pantry: PantryItem[];
   budget: PortalBudget;
   history: PurchaseHistoryItem[];
@@ -376,6 +378,8 @@ export function MemberScanClient({ token }: { token: string }) {
                 budget={smartShop.budget}
                 history={smartShop.history}
                 zoneSlug={smartShop.zoneSlug}
+                memberToken={token}
+                completedLists={smartShop.completedLists}
                 onListChanged={() => void refreshSmartShop()}
               />
             </div>
@@ -480,6 +484,8 @@ export function MemberScanClient({ token }: { token: string }) {
               budget={smartShop.budget}
               history={smartShop.history}
               zoneSlug={smartShop.zoneSlug}
+              memberToken={token}
+              completedLists={smartShop.completedLists}
               onListChanged={() => void refreshSmartShop()}
             />
           </div>

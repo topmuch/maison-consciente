@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 import {
   AlarmClock,
   AlertTriangle,
@@ -25,13 +26,17 @@ import {
   Coins,
   History,
   ListChecks,
+  Loader2,
+  Minus,
   PackageX,
   Pause,
+  Pencil,
   Play,
   Plus,
   Radio as RadioIcon,
   Send,
   Sparkles,
+  Trash2,
   Volume2,
 } from 'lucide-react';
 
@@ -473,7 +478,31 @@ export function AgendaCard({
   );
 }
 
-/* ═════════ SMART SHOP — QR public : lecture + ajout ═════════ */
+/* ═════════ SMART SHOP — v27 centralisé : lecture + mutations ═════════
+
+   Carte interactive utilisée par les 3 espaces QR (Salon, Cuisine,
+   Personnel) : les articles sont cochables, modifiables (quantité,
+   nom) et supprimables ; l'ajout cible la liste SÉLECTIONNÉE (fini
+   le « toujours la première liste »). Mutations via l'API unifiée
+   /api/smart-shop/portal — autorisée par zoneSlug OU memberToken. */
+
+export interface CompletedListData {
+  id: string;
+  name: string;
+  status: string;
+  spentCents: number;
+  completedAt: string | null;
+  itemCount: number;
+}
+
+interface PortalShopItem {
+  id: string;
+  productName: string;
+  quantity: number;
+  unit: string;
+  isChecked: boolean;
+}
+
 export function SmartShopPortalCard({
   accent,
   list,
@@ -481,49 +510,169 @@ export function SmartShopPortalCard({
   budget,
   history,
   zoneSlug,
+  memberToken,
   delay,
+  onListChanged,
 }: {
   accent: string;
-  list: { id: string; name: string; items: Array<{ id: string; productName: string; quantity: number; unit: string; isChecked: boolean }> } | null;
+  list: { id: string; name: string; items: PortalShopItem[] } | null;
   pantry: PantryItem[];
   budget: PortalBudget;
   history: PurchaseHistoryItem[];
-  zoneSlug: string;
+  /** QR de zone (Salon, Cuisine…) — autorisation des mutations */
+  zoneSlug?: string | null;
+  /** QR personnel du membre (/m/<token>) — autorisation des mutations */
+  memberToken?: string;
   delay?: number;
+  /** Appelé après chaque mutation réussie → rafraîchir les données parentes */
+  onListChanged?: () => void;
 }) {
   const [itemName, setItemName] = useState('');
   const [sending, setSending] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [online, setOnline] = useState(
+    () => (typeof navigator !== 'undefined' ? navigator.onLine : true)
+  );
 
+  // Garde-fou hors-ligne : aucune mutation quand le réseau est coupé
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+
+  const canEdit = Boolean(memberToken || zoneSlug);
+  const offlineBlocked = canEdit && !online;
   const missing = pantry.filter((p) => p.status === 'missing');
   const low = pantry.filter((p) => p.status === 'low');
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
-  const sendAction = async (action: 'add-list-item' | 'report-missing', name: string) => {
-    if (!name.trim() || sending) return;
-    setSending(true);
-    setDone(null);
-    setError(null);
+  /* Mutation unifiée v27 — le scope (zone OU membre) EST l'autorisation */
+  const shopPost = async (payload: Record<string, unknown>): Promise<boolean> => {
+    if (!canEdit) return false;
     try {
-      const res = await fetch('/api/scan-actions', {
+      const res = await fetch('/api/smart-shop/portal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: zoneSlug, action, name: name.trim() }),
+        body: JSON.stringify(
+          memberToken ? { memberToken, ...payload } : { zoneSlug, ...payload }
+        ),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: string } | null;
+      if (!res.ok || !data?.success) {
         setError(data?.error || 'Impossible pour le moment.');
-      } else {
-        setDone(action === 'report-missing' ? `${name} signalé manquant ✅` : `${name} ajouté à la liste ✅`);
-        if (action === 'add-list-item') setItemName('');
+        return false;
       }
+      setError(null);
+      return true;
     } catch {
       setError('Connexion impossible.');
-    } finally {
-      setSending(false);
+      return false;
     }
+  };
+
+  /* Ajouter un produit à la liste SÉLECTIONNÉE (correction du bug
+     « toujours la première liste » de /api/scan-actions) */
+  const addToList = async (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed || sending || !online) return;
+    if (!list) {
+      setError('Aucune liste active — créez-en une d’abord.');
+      return;
+    }
+    setSending(true);
+    setFeedback(null);
+    const ok = await shopPost({ action: 'add-item', listId: list.id, name: trimmed });
+    if (ok) {
+      setFeedback(`${trimmed} ajouté à « ${list.name} »`);
+      setItemName('');
+      toast.success(`${trimmed} ajouté`);
+      onListChanged?.();
+    }
+    setSending(false);
+  };
+
+  const toggleItem = async (item: PortalShopItem) => {
+    if (!list || busyItemId || !online) return;
+    setBusyItemId(item.id);
+    setFeedback(null);
+    const ok = await shopPost({ action: 'toggle-item', listId: list.id, itemId: item.id });
+    if (ok) {
+      setFeedback(
+        item.isChecked
+          ? `${item.productName} remis dans la liste`
+          : `${item.productName} coché — dans le panier`
+      );
+      onListChanged?.();
+    }
+    setBusyItemId(null);
+  };
+
+  /* Quantité ± : mutation immédiate (pas de bouton enregistrer) */
+  const changeQty = async (item: PortalShopItem, delta: number) => {
+    if (!list || busyItemId || !online) return;
+    const next = Math.min(Math.max(item.quantity + delta, 1), 99);
+    if (next === item.quantity) return;
+    setBusyItemId(item.id);
+    const ok = await shopPost({
+      action: 'update-item',
+      listId: list.id,
+      itemId: item.id,
+      quantity: next,
+    });
+    if (ok) onListChanged?.();
+    setBusyItemId(null);
+  };
+
+  const renameItem = async (item: PortalShopItem) => {
+    if (!list || !online) return;
+    const name = editName.trim();
+    if (!name || name === item.productName) {
+      setEditingId(null);
+      return;
+    }
+    setBusyItemId(item.id);
+    const ok = await shopPost({
+      action: 'update-item',
+      listId: list.id,
+      itemId: item.id,
+      productName: name,
+    });
+    if (ok) {
+      toast.success('Article renommé');
+      onListChanged?.();
+    }
+    setBusyItemId(null);
+    setEditingId(null);
+  };
+
+  const deleteItem = async (item: PortalShopItem) => {
+    if (!list || busyItemId || !online) return;
+    if (!window.confirm(`Supprimer « ${item.productName} » de la liste ?`)) return;
+    setBusyItemId(item.id);
+    const ok = await shopPost({ action: 'delete-item', listId: list.id, itemId: item.id });
+    if (ok) {
+      toast.success('Article supprimé');
+      setEditingId(null);
+      onListChanged?.();
+    }
+    setBusyItemId(null);
+  };
+
+  const openEdit = (item: PortalShopItem) => {
+    if (!canEdit) return;
+    setEditingId(item.id);
+    setEditName(item.productName);
   };
 
   const budgetPct =
@@ -545,9 +694,9 @@ export function SmartShopPortalCard({
                   <p className="text-[11px] text-white/50">Épuisé — seuil {p.minQuantity} {p.unit}</p>
                 </div>
                 <button
-                  onClick={() => sendAction('add-list-item', p.name)}
-                  disabled={sending}
-                  className="shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition-opacity disabled:opacity-40"
+                  onClick={() => void addToList(p.name)}
+                  disabled={sending || offlineBlocked}
+                  className="min-h-[44px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition-opacity disabled:opacity-40"
                   style={{ background: `${accent}26`, color: accent }}
                 >
                   + Liste
@@ -574,64 +723,176 @@ export function SmartShopPortalCard({
         </Shell>
       )}
 
-      {/* Liste de courses commune */}
-      <Shell label="Liste de courses commune" icon={ListChecks} accent={accent} delay={(delay ?? 0) + 0.08}>
-        {list && list.items.length > 0 ? (
-          <ul className="mb-4 space-y-1.5">
-            {list.items.slice(0, 12).map((it) => (
-              <li key={it.id} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
-                {it.isChecked ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: accent }} />
-                ) : (
-                  <span className="h-4 w-4 shrink-0 rounded-md border border-white/25" />
-                )}
-                <span
-                  className={`flex-1 text-sm ${it.isChecked ? 'text-white/40 line-through' : 'text-white/80'}`}
-                >
-                  {it.productName}
-                  {it.quantity > 1 && (
-                    <span className="ml-1.5 text-xs text-white/40">×{it.quantity}</span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mb-4 text-sm text-white/45">La liste est vide — ajoutez un produit ci-dessous.</p>
+      {/* Liste de courses commune — INTERACTIVE (v27) */}
+      <Shell label={`Liste « ${list?.name ?? 'de courses'} »`} icon={ListChecks} accent={accent} delay={(delay ?? 0) + 0.08}>
+        {/* Bandeau hors-ligne */}
+        {offlineBlocked && (
+          <p className="mb-3 flex items-center gap-2 rounded-xl border border-[#ff6b4a]/30 bg-[#ff6b4a]/10 px-3 py-2 text-xs text-[#ff8a6b]">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            Hors-ligne — cochez/modifiez au retour du réseau (données conservées).
+          </p>
         )}
 
-        {/* Formulaire visiteur : ajouter un produit */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendAction('add-list-item', itemName);
-          }}
-          className="flex gap-2"
-        >
-          <input
-            value={itemName}
-            onChange={(e) => setItemName(e.target.value)}
-            placeholder="Produit à ajouter… (ex: sucre, riz)"
-            maxLength={80}
-            className="h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-black/30 px-3 text-sm text-white placeholder:text-white/30 focus:border-[color:var(--accent)]/50 focus:outline-none"
-            style={{ ['--accent' as string]: accent }}
-          />
-          <button
-            type="submit"
-            disabled={!itemName.trim() || sending}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold transition-opacity disabled:opacity-40"
-            style={{ background: `${accent}26`, color: accent }}
-            aria-label="Ajouter à la liste"
+        {list && list.items.length > 0 ? (
+          <ul className="mb-4 space-y-1">
+            {list.items.slice(0, 15).map((it) => (
+              <li
+                key={it.id}
+                className="rounded-xl px-1 py-1 transition-colors"
+                style={editingId === it.id ? { background: 'rgba(255,255,255,0.05)' } : undefined}
+              >
+                <div className="flex min-h-[44px] items-center gap-2.5">
+                  {/* Coche — TAP pour cocher/décocher (v27) */}
+                  <button
+                    type="button"
+                    onClick={() => void toggleItem(it)}
+                    disabled={!canEdit || offlineBlocked || busyItemId === it.id}
+                    aria-label={it.isChecked ? `Décocher ${it.productName}` : `Cocher ${it.productName}`}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-opacity disabled:opacity-30"
+                  >
+                    {busyItemId === it.id && editingId !== it.id ? (
+                      <Loader2 className="h-4.5 w-4.5 animate-spin" style={{ color: accent }} />
+                    ) : it.isChecked ? (
+                      <CheckCircle2 className="h-5 w-5" style={{ color: accent }} />
+                    ) : (
+                      <span className="h-5 w-5 rounded-md border-2 border-white/25" />
+                    )}
+                  </button>
+                  {/* Nom + quantité — TAP pour ouvrir l'édition */}
+                  <button
+                    type="button"
+                    onClick={() => openEdit(it)}
+                    disabled={!canEdit || busyItemId === it.id}
+                    className={`min-w-0 flex-1 text-left text-sm transition-opacity disabled:opacity-40 ${
+                      it.isChecked ? 'text-white/40 line-through' : 'text-white/85'
+                    }`}
+                  >
+                    {it.productName}
+                    {it.quantity > 1 && (
+                      <span className="ml-1.5 text-xs text-white/40">×{it.quantity} {it.unit}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(it)}
+                    disabled={!canEdit || offlineBlocked || busyItemId === it.id}
+                    aria-label={`Modifier ${it.productName}`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white/40 transition-colors hover:text-white/80 disabled:opacity-20"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Édition inline : quantité ±, renommage, suppression */}
+                {editingId === it.id && (
+                  <div className="mb-1 ml-[44px] flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/30 p-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void changeQty(it, -1)}
+                        disabled={busyItemId === it.id || offlineBlocked}
+                        aria-label="Diminuer la quantité"
+                        className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 text-white/70 disabled:opacity-30"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="w-8 text-center text-sm font-bold text-white">{it.quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => void changeQty(it, 1)}
+                        disabled={busyItemId === it.id || offlineBlocked}
+                        aria-label="Augmenter la quantité"
+                        className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 text-white/70 disabled:opacity-30"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void renameItem(it);
+                        if (e.key === 'Escape') setEditingId(null);
+                      }}
+                      maxLength={80}
+                      aria-label="Nom de l'article"
+                      className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 text-sm text-white focus:outline-none"
+                      style={{ borderColor: `${accent}44` }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void renameItem(it)}
+                      disabled={busyItemId === it.id || offlineBlocked}
+                      className="flex h-11 min-w-[44px] items-center justify-center rounded-lg px-3 text-xs font-bold disabled:opacity-30"
+                      style={{ background: `${accent}30`, color: accent }}
+                    >
+                      OK
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteItem(it)}
+                      disabled={busyItemId === it.id || offlineBlocked}
+                      aria-label={`Supprimer ${it.productName}`}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#ff6b4a]/40 text-[#ff8a6b] disabled:opacity-30"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+            {list.items.length > 15 && (
+              <li className="px-2 py-1.5 text-xs text-white/40">
+                + {list.items.length - 15} autres articles…
+              </li>
+            )}
+          </ul>
+        ) : (
+          <p className="mb-4 text-sm text-white/45">
+            {list ? 'La liste est vide — ajoutez un produit ci-dessous.' : 'Aucune liste active pour le moment.'}
+          </p>
+        )}
+
+        {/* Formulaire : ajouter un produit à la liste sélectionnée */}
+        {list && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addToList(itemName);
+            }}
+            className="flex gap-2"
           >
-            <Plus className="h-4 w-4" />
-          </button>
-        </form>
-        {done && (
+            <input
+              value={itemName}
+              onChange={(e) => setItemName(e.target.value)}
+              placeholder="Produit à ajouter… (ex: sucre, riz)"
+              maxLength={80}
+              disabled={offlineBlocked}
+              className="h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-black/30 px-3 text-sm text-white placeholder:text-white/30 focus:border-[color:var(--accent)]/50 focus:outline-none disabled:opacity-40"
+              style={{ ['--accent' as string]: accent }}
+            />
+            <button
+              type="submit"
+              disabled={!itemName.trim() || sending || offlineBlocked}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-bold transition-opacity disabled:opacity-40"
+              style={{ background: `${accent}26`, color: accent }}
+              aria-label="Ajouter à la liste"
+            >
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            </button>
+          </form>
+        )}
+        {feedback && (
           <p className="mt-2 flex items-center gap-1.5 text-xs" style={{ color: accent }}>
-            <Check className="h-3.5 w-3.5" /> {done}
+            <Check className="h-3.5 w-3.5" /> {feedback}
           </p>
         )}
         {error && <p className="mt-2 text-xs text-[#ff8a6b]">{error}</p>}
+        {!canEdit && (
+          <p className="mt-2 text-[11px] text-white/35">
+            Lecture seule — scannez le QR personnel du foyer pour cocher et modifier.
+          </p>
+        )}
       </Shell>
 
       {/* Budget du mois */}
