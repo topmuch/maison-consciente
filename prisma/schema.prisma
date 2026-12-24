@@ -88,6 +88,9 @@ model Household {
   appointments       Appointment[]
   reminders          Reminder[]
   knowledgeBase      KnowledgeBaseItem[]
+  /** ═══ AMINA — Base de Connaissances (Phase 1) ═══ */
+  houseRules         HouseRule[]
+  houseContacts      HouseContact[]
   activities         Activity[]
   safeArrivals       SafeArrival[]
   whatsappNumber     String?
@@ -95,6 +98,8 @@ model Household {
    * ═══ MEMORY & PREFERENCES (Maellis) ═══
    */
   userPreferences    Json? // { "musicGenre":"jazz", "zodiacSign":null, "dietaryRestrictions":[], "learningMode":true, "knownInterests":[] }
+  /** ═══ AMINA — Préférences générales de la Base de Connaissances ═══ */
+  knowledgePrefs     Json? // { "music":"Jazz", "movies":"Action", "temperature":"22°C", "cookingStyle":"Sénégalais" }
   /**
    * ═══ HOSPITALITY EXTENDED ═══
    */
@@ -787,6 +792,11 @@ model FamilyMember {
   healthProfile      HealthProfile?
   /** Rappels ciblant ce membre (médicaments, vaccins) */
   reminders          Reminder[]
+  /** ═══ AMINA — Base de Connaissances (Phase 1) ═══ */
+  phone              String?       // Téléphone du membre (contacts famille)
+  school             String?       // École / établissement (enfants)
+  allergies          String        @default("[]") // JSON: ["arachides", "gluten"]
+  memberPreferences  String        @default("{}") // JSON: { drink, music, ... }
 
   @@index([householdId, isActive])
   @@index([trackingToken])
@@ -1691,4 +1701,37 @@ model TvPairing {
 
   @@index([householdId])
   @@index([status])
+}
+
+/**
+ * ═══ AMINA — BASE DE CONNAISSANCES (Phase 1) ═══
+ * Règles de la maison : éditables par le propriétaire (QR Maître)
+ * ou le Super Admin, consultables par tous les membres via Amina.
+ */
+model HouseRule {
+  id          String    @id @default(uuid())
+  householdId String
+  text        String
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+}
+
+/**
+ * ═══ AMINA — Contacts importants du foyer ═══
+ * Plombier, électricien, médecin, voisin… alimente les réponses
+ * « c'est qui le plombier ? » de l'assistante.
+ */
+model HouseContact {
+  id          String    @id @default(uuid())
+  householdId String
+  category    String    @default("autre") // "plombier" | "electricien" | "voisin" | "medecin" | "autre"
+  name        String
+  phone       String
+  specialty   String?
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
 }

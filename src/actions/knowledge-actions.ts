@@ -138,3 +138,48 @@ export async function getKnowledgeCategories(householdId: string): Promise<strin
     return [];
   }
 }
+
+/* ═══ Wrappers « mon foyer » (v21.0) — householdId pris de la session,
+   jamais du client. Consultation : tous les membres ; écriture : déjà
+   gardée owner/superadmin dans les fonctions ci-dessus. ═══ */
+
+export async function getMyKnowledgeItems() {
+  try {
+    const auth = await getAuthUser();
+    return await db.knowledgeBaseItem.findMany({
+      where: { householdId: auth.householdId, isActive: true },
+      orderBy: [{ category: 'asc' }, { question: 'asc' }],
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function getMyKnowledgeCategories(): Promise<string[]> {
+  try {
+    const auth = await getAuthUser();
+    const items = await db.knowledgeBaseItem.findMany({
+      where: { householdId: auth.householdId, isActive: true },
+      select: { category: true },
+      distinct: ['category'],
+    });
+    return items.map(i => i.category);
+  } catch {
+    return [];
+  }
+}
+
+export async function createMyKnowledgeItem(input: {
+  question: string;
+  answer: string;
+  category: string;
+  room?: string;
+  keywords?: string[];
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const auth = await getAuthUser();
+    return await createKnowledgeItem({ ...input, householdId: auth.householdId });
+  } catch {
+    return { success: false, error: 'Erreur serveur' };
+  }
+}

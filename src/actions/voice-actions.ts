@@ -16,6 +16,7 @@ import { prisma } from '@/lib/db';
 import { getAuthUser } from '@/lib/server-auth';
 import { recommendForHousehold } from '@/lib/playlist-recommend';
 import { getFamilyStatus, getMenuToday } from '@/lib/family-detection';
+import { tryAnswerFromKnowledge } from '@/lib/amina-knowledge';
 import {
   parseVoiceCommand,
   stripWakeWord,
@@ -698,6 +699,20 @@ export async function processVoiceCommandInternal(
       message: 'Cette action est réservée aux membres de la famille. Vous pouvez me demander la météo, les actualités, une blague ou une recette !',
       actionType: 'guest_restricted',
     };
+  }
+
+  // ═══ AMINA — Base de Connaissances (Phase 1, v21.0) ═══
+  // Questions « maison » (famille, contacts, règles, Q/R personnalisées,
+  // préférences) : réponse déterministe depuis la Base de Connaissances.
+  // Réservé aux membres connectés — les visiteurs du QR public n'y
+  // ont pas accès (code WiFi, contacts, informations privées).
+  if (!guest && command.intent === 'unknown') {
+    try {
+      const kbAnswer = await tryAnswerFromKnowledge(householdId, processedText);
+      if (kbAnswer) return kbAnswer;
+    } catch {
+      // La Base de Connaissances ne doit jamais bloquer l'assistant
+    }
   }
 
   await recordQuery(householdId, `${command.intent} ${JSON.stringify(command.entities)}`);
