@@ -137,6 +137,63 @@ export async function learnHabitsForHousehold(householdId: string, now = new Dat
     learned += 1;
   }
 
+  /* ── Sources 3 & 4 : scans de présence (v30, Phase 3) ──
+     Réveil  : PREMIER scan du membre avant 10h00 locale
+     Coucher : DERNIER scan du membre après 20h00 locale
+     Médiane par (membre, jour de semaine) — mêmes règles de fiabilité. */
+  const scans = await db.memberScan.findMany({
+    where: { householdId, memberId: { in: members.map((m) => m.id) }, createdAt: { gte: since } },
+    select: { memberId: true, createdAt: true },
+    orderBy: { createdAt: 'asc' },
+    take: MAX_LOGS_PER_MEMBER * members.length > 20000 ? 20000 : MAX_LOGS_PER_MEMBER * members.length,
+  });
+  const scanGroups = new Map<string, { memberId: string; name: string; weekday: number; minutes: number[]; last: Date; kind: 'wake_up' | 'bed_time' }>();
+  // Regrouper les scans par membre + jour local (1er du jour = réveil, dernier = coucher)
+  const dayScans = new Map<string, { memberId: string; weekday: number; minutes: number[]; last: Date }>();
+  for (const s of scans) {
+    const loc = localWeekdayMinutes(s.createdAt, tz);
+    if (!loc) continue;
+    const dayKey = `${s.memberId}:${s.createdAt.toISOString().slice(0, 10)}`;
+    const entry = dayScans.get(dayKey) ?? { memberId: s.memberId, weekday: loc.weekday, minutes: [], last: s.createdAt };
+    entry.minutes.push(loc.minutes);
+    if (s.createdAt > entry.last) entry.last = s.createdAt;
+    dayScans.set(dayKey, entry);
+  }
+  for (const entry of dayScans.values()) {
+    const memberId = entry.memberId;
+    const name = memberNames.get(memberId) ?? 'Membre';
+    const first = Math.min(...entry.minutes);
+    const last = Math.max(...entry.minutes);
+    if (first < 10 * 60) {
+      const key = `wu:${memberId}:${entry.weekday}`;
+      const g = scanGroups.get(key) ?? { memberId, name, weekday: entry.weekday, minutes: [], last: entry.last, kind: 'wake_up' as const };
+      g.minutes.push(first);
+      if (entry.last > g.last) g.last = entry.last;
+      scanGroups.set(key, g);
+    }
+    if (last > 20 * 60) {
+      const key = `bt:${memberId}:${entry.weekday}`;
+      const g = scanGroups.get(key) ?? { memberId, name, weekday: entry.weekday, minutes: [], last: entry.last, kind: 'bed_time' as const };
+      g.minutes.push(last);
+      if (entry.last > g.last) g.last = entry.last;
+      scanGroups.set(key, g);
+    }
+  }
+  for (const g of scanGroups.values()) {
+    if (g.minutes.length < MIN_SAMPLES) continue;
+    const med = median(g.minutes);
+    await db.habitPattern.upsert({
+      where: { householdId_subjectId_category_weekday: { householdId, subjectId: g.memberId, category: g.kind, weekday: g.weekday } },
+      update: { subjectName: g.name, medianMinutes: med, sampleCount: g.minutes.length, confidence: Math.min(1, g.minutes.length / CONFIDENCE_DIVISOR), lastObservedAt: g.last },
+      create: {
+        householdId, subjectId: g.memberId, subjectName: g.name, category: g.kind,
+        weekday: g.weekday, medianMinutes: med, sampleCount: g.minutes.length,
+        confidence: Math.min(1, g.minutes.length / CONFIDENCE_DIVISOR), lastObservedAt: g.last,
+      },
+    });
+    learned += 1;
+  }
+
   // Nettoyage : patterns qui n'ont plus assez d'échantillons frais (incohérence, membre parti)
   await db.habitPattern.deleteMany({ where: { householdId, subjectId: { notIn: members.map((m) => m.id) } } });
 

@@ -47,6 +47,10 @@ async function aminaTick(): Promise<void> {
     // AMINA — apprentissage des habitudes (Phase 3) : auto-throttlé à 30 min
     const { learnAllHabits } = await import('@/lib/amina-habits');
     await learnAllHabits().catch((err) => console.error('[AMINA-HABITS] tick:', err));
+
+    // AMINA — génération des suggestions de règles (v30, Phase 3) : auto-throttlé à 60 min
+    const { generateAllSuggestions } = await import('@/lib/amina-suggestions');
+    await generateAllSuggestions().catch((err) => console.error('[AMINA-SUGGEST] tick:', err));
   } finally {
     globalForAminaScheduler.mcAminaSchedulerRunning = false;
   }
