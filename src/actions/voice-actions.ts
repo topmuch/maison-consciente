@@ -706,7 +706,9 @@ export async function processVoiceCommandInternal(
   // préférences) : réponse déterministe depuis la Base de Connaissances.
   // Réservé aux membres connectés — les visiteurs du QR public n'y
   // ont pas accès (code WiFi, contacts, informations privées).
-  if (!guest && command.intent === 'unknown') {
+  if (!guest && (command.intent === 'unknown' ||
+    /\b(qui est|qui c est|numero|numéro de|telephone|règles|regles|allerg|wifi|code|plombier|electricien|medecin|docteur|voisin|voisine|ecole|école|prefere|préfere)\b/i.test(processedText)
+  )) {
     try {
       const kbAnswer = await tryAnswerFromKnowledge(householdId, processedText);
       if (kbAnswer) return kbAnswer;
