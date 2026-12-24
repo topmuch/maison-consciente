@@ -34,8 +34,13 @@ export async function GET() {
   try {
     const auth = await getAuthUser();
 
-    // Seed idempotent : 40 templates à la première ouverture (maisons nouvelles ET anciennes)
-    const seed = await seedHouseRulesForHousehold(auth.householdId);
+    // Seed idempotent NON bloquant : si l'import échoue, le dashboard reste lisible
+    let seed: { imported: number; migrated: number; alreadySeeded: boolean } | null = null;
+    try {
+      seed = await seedHouseRulesForHousehold(auth.householdId);
+    } catch (e) {
+      console.error('[HOUSE-RULES] seed (non bloquant):', e);
+    }
 
     const rules = await db.houseRule.findMany({
       where: { householdId: auth.householdId },
@@ -67,8 +72,13 @@ export async function GET() {
       canEdit,
       seed,
     });
-  } catch {
-    return NextResponse.json({ success: false, error: 'Session expirée' }, { status: 401 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[HOUSE-RULES] GET error:', message);
+    if (message.includes('UNAUTHORIZED') || message.includes('NO_HOUSEHOLD')) {
+      return NextResponse.json({ success: false, error: 'Session expirée' }, { status: 401 });
+    }
+    return NextResponse.json({ success: false, error: `Erreur serveur: ${message}` }, { status: 500 });
   }
 }
 
