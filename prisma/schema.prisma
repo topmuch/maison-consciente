@@ -92,6 +92,7 @@ model Household {
   houseRules         HouseRule[]
   houseContacts      HouseContact[]
   voiceNotifications VoiceNotification[]
+  habitPatterns      HabitPattern[]
   activities         Activity[]
   safeArrivals       SafeArrival[]
   whatsappNumber     String?
@@ -1766,4 +1767,30 @@ model VoiceNotification {
   @@unique([householdId, dedupKey])
   @@index([householdId, isRead, createdAt(sort: Desc)])
   @@index([householdId, createdAt(sort: Desc)])
+}
+
+/**
+ * ═══ AMINA — APPRENTISSAGE DES HABITUDES (Phase 3) ═══
+ * Patterns quotidiens appris de l'historique réel du foyer :
+ * heure de retour habituelle par membre et par jour de semaine
+ * (médiane des arrivées : SafeArrival confirmés + transitions
+ * LocationLog entrant dans le périmètre maison). Alimente les
+ * briefings, le point du soir et l'alerte de retard adaptative.
+ */
+model HabitPattern {
+  id             String   @id @default(uuid())
+  householdId    String
+  subjectId      String // FamilyMember.id
+  subjectName    String // Nom au moment de l'apprentissage
+  category       String   @default("return_time") // "return_time"
+  weekday        Int // 0=dimanche … 6=samedi (heure locale du foyer)
+  medianMinutes  Int // Minutes depuis minuit local (médiane des arrivées)
+  sampleCount    Int      @default(0) // Nombre d'arrivées observées
+  confidence     Float    @default(0) // 0→1 (1 = 5 arrivées ou plus)
+  lastObservedAt DateTime // Dernière arrivée ayant nourri le pattern
+  createdAt      DateTime @default(now())
+  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, subjectId, category, weekday])
+  @@index([householdId, category])
 }

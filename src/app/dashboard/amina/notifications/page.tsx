@@ -8,10 +8,11 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   Bell, RefreshCw, Play, Pause, CheckCheck, Volume2, VolumeX,
   Sunrise, Sunset, Backpack, CalendarClock, Trash2, Snowflake,
-  DoorOpen, AlarmClock, Save, ShieldAlert,
+  DoorOpen, AlarmClock, Save, ShieldAlert, Brain,
 } from "lucide-react";
 import { getAminaVoiceConfig, saveAminaVoiceConfig } from "@/actions/amina-voice-actions";
 
@@ -172,6 +173,9 @@ export default function AminaNotificationsPage() {
             </div>
           </div>
           <div className="flex gap-2">
+            <Link href="/dashboard/amina/habits" className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border text-sm hover:border-cyan-500/40">
+              <Brain className="w-4 h-4" /> Habitudes
+            </Link>
             <button onClick={() => openConfig()} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border text-sm hover:border-cyan-500/40">
               <ShieldAlert className="w-4 h-4" /> Horaires
             </button>

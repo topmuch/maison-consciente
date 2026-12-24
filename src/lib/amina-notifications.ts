@@ -21,6 +21,7 @@
 
 import { db } from '@/lib/db';
 import { broadcastEvent } from '@/lib/sse';
+import { getReturnHabits, formatMinutes } from '@/lib/amina-habits';
 
 /* ── Configuration par défaut ── */
 
@@ -209,6 +210,11 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
     if (lunch) parts.push(`aujourd'hui au menu : ${lunch}${dinner ? ` et ce soir, ${dinner}` : ''}`);
     else if (dinner) parts.push(`ce soir au menu : ${dinner}`);
     if (eventsToday[0]) parts.push(`à ne pas oublier : ${eventsToday[0].title}`);
+    // Habitudes apprises (Phase 3) : retours habituels du jour
+    const habits = await getReturnHabits(householdId, loc.dayOfWeek);
+    if (habits.length > 0) {
+      parts.push(`au retour : ${habits.map((h) => `${h.name} rentre d'habitude vers ${formatMinutes(h.medianMinutes)}`).join(', ')}`);
+    }
     parts.push('Bonne journée !');
     await push({
       type: 'morning_briefing', title: 'Briefing du matin', trigger: 'scheduled',
@@ -228,6 +234,15 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
     if (dinner) parts.push(`ce soir au menu, ${dinner}`);
     if (items.length > 0) parts.push(`il reste ${items.length} articles sur la liste de courses : ${items.slice(0, 4).map((i) => i.productName).join(', ')}`);
     else parts.push('la liste de courses est à jour');
+    // Habitudes apprises (Phase 3) : retours imminents (≤ 45 min) des membres absents
+    const dueHabits = (await getReturnHabits(householdId, loc.dayOfWeek))
+      .filter((h) => h.medianMinutes >= loc.hour * 60 + loc.minute && h.medianMinutes <= loc.hour * 60 + loc.minute + 45);
+    if (dueHabits.length > 0) {
+      const away = await db.familyMember.findMany({ where: { householdId, isActive: true, id: { in: dueHabits.map((h) => h.memberId) }, status: { notIn: ['home', 'offline'] } }, select: { id: true } });
+      const awayIds = new Set(away.map((a) => a.id));
+      const due = dueHabits.filter((h) => awayIds.has(h.memberId));
+      if (due.length > 0) parts.push(`${due.map((h) => `${h.name} rentre d'habitude vers ${formatMinutes(h.medianMinutes)} — c'est bientôt l'heure`).join(', ')}`);
+    }
     await push({
       type: 'afternoon_check', title: 'Point du soir', trigger: 'scheduled',
       message: parts.join('. ') + '.',
@@ -320,24 +335,38 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
     }, false);
   }
 
-  // ── Retard de sortie (seuil configurable) ──
-  const lateMembers = await db.familyMember.findMany({
+  // ── Retard de sortie (seuil configurable) — horaire attendu :
+  //      l'horaire prévu du membre, sinon son HABITUDE apprise (Phase 3) ──
+  const awayMembers = await db.familyMember.findMany({
     where: {
       householdId, isActive: true,
       status: { notIn: ['home', 'offline'] },
-      expectedHomeBefore: { lt: now },
     },
     select: { id: true, name: true, status: true, expectedHomeBefore: true },
   });
-  for (const m of lateMembers) {
-    if (!m.expectedHomeBefore) continue;
-    const lateMin = Math.floor((now.getTime() - m.expectedHomeBefore.getTime()) / 60_000);
-    if (lateMin < cfg.lateThresholdMin) continue;
+  const todayHabits = new Map((await getReturnHabits(householdId, loc.dayOfWeek)).map((h) => [h.memberId, h]));
+  const curMinutes = loc.hour * 60 + loc.minute;
+  for (const m of awayMembers) {
+    let lateMin: number | null = null;
+    let source: 'prévu' | 'habitude' = 'prévu';
+    if (m.expectedHomeBefore) {
+      lateMin = Math.floor((now.getTime() - m.expectedHomeBefore.getTime()) / 60_000);
+    } else {
+      const habit = todayHabits.get(m.id);
+      if (habit) {
+        lateMin = curMinutes - habit.medianMinutes;
+        source = 'habitude';
+      }
+    }
+    if (lateMin === null || lateMin < cfg.lateThresholdMin) continue;
+    const when = source === 'habitude'
+      ? `devait rentrer vers ${formatMinutes(todayHabits.get(m.id)!.medianMinutes)} comme d'habitude`
+      : 'devait rentrer';
     await push({
       type: 'late_return', title: `Retard : ${m.name}`, trigger: 'event',
-      message: `Attention : ${m.name} devait rentrer il y a ${lateMin} minutes et n'est pas encore à la maison.`,
+      message: `Attention : ${m.name} ${when} — il y a ${lateMin} minutes et ${m.name} n'est pas encore à la maison.`,
       priority: 'urgent', dedupKey: `late:${m.id}:${loc.dateKey}`,
-      data: { memberId: m.id, name: m.name, lateMin },
+      data: { memberId: m.id, name: m.name, lateMin, source },
     }, true);
   }
 

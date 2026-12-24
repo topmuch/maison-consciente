@@ -43,6 +43,10 @@ async function aminaTick(): Promise<void> {
       }
     }
     if (total > 0) console.log(`[AMINA-SCHEDULER] ${total} notification(s) vocale(s) émise(s)`);
+
+    // AMINA — apprentissage des habitudes (Phase 3) : auto-throttlé à 30 min
+    const { learnAllHabits } = await import('@/lib/amina-habits');
+    await learnAllHabits().catch((err) => console.error('[AMINA-HABITS] tick:', err));
   } finally {
     globalForAminaScheduler.mcAminaSchedulerRunning = false;
   }
