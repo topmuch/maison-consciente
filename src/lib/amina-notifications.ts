@@ -370,5 +370,34 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
     }, true);
   }
 
+  /* ═══ RÈGLES DE LA MAISON (v26.0) — rappels programmés du catalogue ═══
+     Pour chaque règle activée : à son heure locale (HH:MM), le(s) jour(s)
+     d'exécution, Amina émet la voix (customMessage sinon defaultMessage).
+     Dédupliquée par jour (dedupKey rule:{id}:{date}). Les règles
+     « automatic » (capteurs) restent en attente d'intégrations dédiées. */
+  const scheduledRules = await db.houseRule.findMany({
+    where: { householdId, isActive: true, triggerType: 'scheduled' },
+    orderBy: { priority: 'asc' },
+    select: {
+      id: true, title: true, triggerTime: true, daysOfWeek: true,
+      defaultMessage: true, customMessage: true, intensity: true,
+    },
+  });
+  for (const rule of scheduledRules) {
+    if (!rule.triggerTime || rule.triggerTime !== loc.hhmm) continue;
+    try {
+      const days = JSON.parse(rule.daysOfWeek || '[0,1,2,3,4,5,6]') as number[];
+      if (Array.isArray(days) && !days.includes(loc.dayOfWeek)) continue;
+    } catch { /* jours invalides → exécuter */ }
+    const message = rule.customMessage?.trim() || rule.defaultMessage || rule.title;
+    await push({
+      type: `rule:${rule.id.slice(0, 8)}`, title: rule.title, trigger: 'scheduled',
+      message,
+      priority: rule.intensity === 'insistant' ? 'urgent' : rule.intensity === 'doux' ? 'info' : 'normal',
+      dedupKey: `rule:${rule.id}:${loc.dateKey}`,
+      data: { ruleId: rule.id },
+    }, false);
+  }
+
   return emitted;
 }

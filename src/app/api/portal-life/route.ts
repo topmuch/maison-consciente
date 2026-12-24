@@ -24,6 +24,7 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("done-task"), zoneSlug: z.string().min(1).max(120), taskId: z.string().min(1) }),
   z.object({ action: z.literal("get-shop-extras"), zoneSlug: z.string().min(1).max(120) }),
   z.object({ action: z.literal("get-members"), zoneSlug: z.string().min(1).max(120) }),
+  z.object({ action: z.literal("get-rules"), zoneSlug: z.string().min(1).max(120) }),
   z.object({
     action: z.literal("create-list"),
     zoneSlug: z.string().min(1).max(120),
@@ -127,6 +128,17 @@ export async function POST(request: NextRequest) {
         },
       });
       return NextResponse.json({ success: true, favorites, expiring, lists });
+    }
+
+    /* ── Règles de la maison activées (consultation membres, v26.0) ── */
+    if (body.action === "get-rules") {
+      const rules = await db.houseRule.findMany({
+        where: { householdId, isActive: true },
+        orderBy: { priority: "asc" },
+        select: { id: true, title: true, description: true, category: true, triggerTime: true, triggerCondition: true, recipients: true },
+        take: 60,
+      });
+      return NextResponse.json({ success: true, rules });
     }
 
     /* ── Membres du foyer (avatars pour les messages vocaux personnalisés, v25.0) ── */

@@ -213,6 +213,13 @@ export async function GET(req: NextRequest) {
         isAdmin,
       },
       zones: zones.map((z) => ({ qrCode: z.qrCode, name: z.name })),
+      // Règles de la maison activées (consultation membres, v26.0)
+      houseRules: (await prisma.houseRule.findMany({
+        where: { householdId, isActive: true },
+        orderBy: { priority: "asc" },
+        select: { id: true, title: true, category: true, triggerTime: true, triggerCondition: true, recipients: true },
+        take: 60,
+      })).map((r) => ({ ...r, recipients: JSON.parse(r.recipients || "[]") })),
       frigo: frigoSummary,
       smartShop: actionZoneSlug
         ? {

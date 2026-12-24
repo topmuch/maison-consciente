@@ -1717,11 +1717,36 @@ model TvPairing {
 model HouseRule {
   id          String    @id @default(uuid())
   householdId String
-  text        String
-  createdAt   DateTime  @default(now())
-  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  text        String    @default("") // LEGACY (module Connaissances d'Amina) — maintenu synchronisé avec le titre
+  /* ═══ CATALOGUE HYBRIDE « RÈGLES DE LA MAISON » (v26.0) ═══
+     40 templates codés en dur (30 actives / 10 désactivées) injectés à la
+     création du foyer ; le propriétaire active, personnalise et crée les
+     siennes. Les rappels programmés sont diffusés par le scheduler Amina
+     (runAminaNotificationsForHousehold → VoiceNotification + SSE). */
+  title           String   @default("")
+  description     String   @default("")
+  category        String   @default("autre") // repas|sommeil|ecole|securite|entretien|economie|religion|famille|numerique|autre
+  isActive        Boolean  @default(true)
+  triggerType     String   @default("scheduled") // "scheduled" (heure+jours) | "automatic" (capteurs, à venir) | "manual"
+  triggerTime     String? // "19:55" (HH:MM, heure locale du foyer)
+  triggerCondition String  @default("daily") // libellé humain du déclencheur (5min_before_meal, tuesday_evening…)
+  daysOfWeek      String   @default("[0,1,2,3,4,5,6]") // JSON : jours d'exécution (0=dimanche)
+  recipients      String   @default("[\"all\"]") // JSON : ["all"] ou ids FamilyMember
+  defaultMessage  String   @default("") // message vocal d'origine du template
+  customMessage   String? // reformulation du propriétaire (prioritaire)
+  voice           String   @default("female") // "female" | "male"
+  intensity       String   @default("normal") // "doux" | "normal" | "insistant"
+  isTemplate      Boolean  @default(false) // true = issu du catalogue (non supprimable)
+  templateKey     String? // "rule_001"… clé stable du catalogue (pousser de nouveaux templates)
+  priority        Int      @default(100)
+  createdBy       String   @default("owner") // "system" (seed) | "owner"
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  household       Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
-  @@index([householdId])
+  @@unique([householdId, templateKey])
+  @@index([householdId, isActive])
+  @@index([householdId, category])
 }
 
 /**

@@ -37,6 +37,7 @@ import {
   PartyPopper,
   HeartPulse,
   Mic,
+  ScrollText,
   LogOut,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -132,6 +133,7 @@ const NAV_LIFE: NavEntry[] = [
   { icon: PartyPopper, label: 'Activités', href: '/dashboard/activities' },
   { icon: HeartPulse, label: 'Santé et rappels', href: '/dashboard/health' },
   { icon: Mic, label: 'Messages vocaux', href: '/dashboard/voice-messages', badge: true },
+  { icon: ScrollText, label: 'Règles de la maison', href: '/dashboard/house-rules' },
 ];
 
 const NAV_HOUSE: NavEntry[] = [

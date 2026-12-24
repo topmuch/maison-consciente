@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/core/db";
+import { seedHouseRulesForHousehold } from "@/lib/house-rules-seed";
 import { auth, hashPassword } from "@/core/auth/lucia";
 import { registerSchema } from "@/core/validations/schemas";
 import { rateLimit } from "@/lib/rate-limit";
@@ -78,6 +79,14 @@ export async function POST(request: NextRequest) {
         }),
       },
     });
+
+    // ═══ RÈGLES DE LA MAISON (v26.0) : 40 templates (30 actives / 10 désactivées)
+    //     injectés automatiquement dans chaque nouvelle maison ═══
+    try {
+      await seedHouseRulesForHousehold(household.id);
+    } catch (e) {
+      console.error('[REGISTER] seed règles maison échoué (non bloquant):', e);
+    }
 
     // Créer l'utilisateur avec rôle "owner"
     const user = await db.user.create({
