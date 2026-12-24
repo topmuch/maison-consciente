@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
+import { smartShopToFrigoCategory, FRIGO_EXPIRY_DAYS } from '@/lib/frigo';
 import {
   AlarmClock,
   AlertTriangle,
@@ -501,6 +502,7 @@ interface PortalShopItem {
   quantity: number;
   unit: string;
   isChecked: boolean;
+  category?: string | null;
 }
 
 export function SmartShopPortalCard({
@@ -534,6 +536,9 @@ export function SmartShopPortalCard({
   const [editName, setEditName] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /* FRIGO v29 — produit alimentaire coché (acheté) → proposer l'ajout au frigo */
+  const [frigoCandidate, setFrigoCandidate] = useState<PortalShopItem | null>(null);
+  const [frigoSaving, setFrigoSaving] = useState(false);
   const [online, setOnline] = useState(
     () => (typeof navigator !== 'undefined' ? navigator.onLine : true)
   );
@@ -613,9 +618,55 @@ export function SmartShopPortalCard({
           ? `${item.productName} remis dans la liste`
           : `${item.productName} coché — dans le panier`
       );
+      /* FRIGO v29 : article acheté alimentaire → proposer l'ajout au frigo
+         (péremption pré-remplie selon la catégorie) */
+      if (!item.isChecked && smartShopToFrigoCategory(item.category)) {
+        setFrigoCandidate(item);
+      }
       onListChanged?.();
     }
     setBusyItemId(null);
+  };
+
+  /* FRIGO v29 — ajout au frigo depuis le QR (autorisation zone OU membre) */
+  const frigoPost = async (payload: Record<string, unknown>): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/frigo-portal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...(memberToken ? { memberToken } : { zoneSlug }), ...payload }),
+      });
+      const data = await res.json();
+      if (!data?.success) {
+        toast.error(data?.error ?? 'Ajout au frigo impossible');
+        return false;
+      }
+      return true;
+    } catch {
+      toast.error('Erreur réseau');
+      return false;
+    }
+  };
+
+  const addToFrigo = async (item: PortalShopItem) => {
+    if (frigoSaving) return;
+    setFrigoSaving(true);
+    const category = smartShopToFrigoCategory(item.category) ?? 'autre';
+    const d = new Date();
+    d.setDate(d.getDate() + (FRIGO_EXPIRY_DAYS[category] ?? 7));
+    const ok = await frigoPost({
+      action: 'add',
+      name: item.productName,
+      category,
+      quantity: Math.max(1, item.quantity),
+      unit: item.unit,
+      expirationDate: d.toISOString(),
+    });
+    if (ok) {
+      toast.success(`🧊 ${item.productName} ajouté au frigo`);
+      setFrigoCandidate(null);
+    }
+    setFrigoSaving(false);
   };
 
   /* Quantité ± : mutation immédiate (pas de bouton enregistrer) */
@@ -682,6 +733,35 @@ export function SmartShopPortalCard({
 
   return (
     <div className="mb-4">
+      {/* FRIGO v29 — proposition d'ajout après coche (alimentaire uniquement) */}
+      {frigoCandidate && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/10 p-3"
+        >
+          <span className="text-lg" aria-hidden>🧊</span>
+          <p className="min-w-0 flex-1 text-xs text-white/85">
+            Ajouter <span className="font-bold text-white">« {frigoCandidate.productName} »</span> au frigo ?
+            <span className="block text-[10px] text-white/50">
+              Péremption pré-remplie : +{FRIGO_EXPIRY_DAYS[smartShopToFrigoCategory(frigoCandidate.category) ?? 'autre']} jours
+            </span>
+          </p>
+          <button
+            onClick={() => void addToFrigo(frigoCandidate)}
+            disabled={frigoSaving}
+            className="min-h-[44px] shrink-0 rounded-xl bg-[#8B5CF6] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
+          >
+            {frigoSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Oui, ajouter'}
+          </button>
+          <button
+            onClick={() => setFrigoCandidate(null)}
+            className="min-h-[44px] shrink-0 rounded-xl border border-white/15 px-3 py-1.5 text-xs text-white/60"
+          >
+            Non
+          </button>
+        </motion.div>
+      )}
       {/* Alerte produits manquants */}
       {missing.length > 0 && (
         <Shell label={`Produits manquants (${missing.length})`} icon={PackageX} accent={accent} delay={delay}>

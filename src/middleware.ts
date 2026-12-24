@@ -62,6 +62,7 @@ const PUBLIC_API_PATHS = [
   // même modèle que /api/scan-actions). Prouvé en prod le 2026-12-23 :
   // 401 "Authentication required" sur zone inexistante au lieu du 400/404 du handler.
   "/api/smart-shop/portal", // SmartShop centralisé v27 — mutations des QR (zone OU token membre, validés dans le handler, rate-limit 60/min)
+  "/api/frigo-portal", // Frigo Intelligent v29 — lecture/mutations des QR (zone OU token membre, validés dans le handler, rate-limit 60/min)
   "/api/smart-shop/sse", // SSE SmartShop — session OU token QR membre OU slug de zone (résolution foyer dans le handler)
   "/api/alerts", // Alertes familiales — protégé par CRON_SECRET en interne
   "/api/voice/command", // Orbe vocal du portail — foyer dérivé de la session OU du zoneSlug

@@ -391,6 +391,7 @@ export function MemberScanClient({ token }: { token: string }) {
                 items={frigo}
                 accent="#8B5CF6"
                 showSeeAll
+                auth={{ memberToken: token }}
               />
             </div>
           )}
@@ -507,6 +508,7 @@ export function MemberScanClient({ token }: { token: string }) {
               items={frigo}
               accent="#8B5CF6"
               showSeeAll
+              auth={{ memberToken: token }}
             />
           </div>
         )}

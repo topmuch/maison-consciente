@@ -319,6 +319,71 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
     }, daysLeft <= 1);
   }
 
+  // ── Rupture de stock (v29, Phase 2) : produit consommé sous 24 h ──
+  //     Amina signale la rupture et CRÉE une suggestion « ajouter aux
+  //     courses » (type shopping) visible dans le SmartShop ; produit
+  //     déjà sur une liste active → aucune suggestion inutile.
+  const recentConsumed = await db.fridgeItem.findMany({
+    where: { householdId, consumed: true, consumedAt: { gte: new Date(now.getTime() - 24 * 3_600_000) } },
+    select: { id: true, name: true, category: true, quantity: true, unit: true, estimatedPriceCents: true, purchaseDate: true },
+    take: 12,
+    orderBy: { consumedAt: 'desc' },
+  });
+  if (recentConsumed.length > 0) {
+    const activeLists = await db.shoppingList.findMany({ where: { householdId, status: 'active' }, select: { id: true } });
+    const openNames = activeLists.length > 0
+      ? await db.shoppingListItem.findMany({
+          where: { listId: { in: activeLists.map((l) => l.id) }, isChecked: false },
+          select: { productName: true },
+        })
+      : [];
+    const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const inOpenLists = new Set(openNames.map((i) => norm(i.productName)));
+
+    for (const item of recentConsumed) {
+      if (inOpenLists.has(norm(item.name))) continue; // déjà prévu sur une liste
+      const lastPurchase = item.purchaseDate
+        ? ` (dernier achat le ${item.purchaseDate.toLocaleDateString('fr-FR')})`
+        : '';
+      await push({
+        type: 'out_of_stock',
+        title: `Rupture : ${item.name}`,
+        trigger: 'event',
+        message: `Il n'y a plus de ${item.name}${lastPurchase}. Je l'ajoute à la liste de courses ?`,
+        priority: 'normal',
+        dedupKey: `oos:${item.id}`,
+        data: { itemId: item.id, name: item.name, category: item.category },
+      }, false);
+
+      // Suggestion pour le SmartShop (accepter → liste active, refuser → stop)
+      const alreadySuggested = await db.aminaSuggestion.findUnique({
+        where: { householdId_dedupKey: { householdId, dedupKey: `oos:${item.id}` } },
+        select: { id: true },
+      });
+      if (!alreadySuggested) {
+        await db.aminaSuggestion.create({
+          data: {
+            householdId,
+            type: 'shopping',
+            title: `Il n'y a plus de ${item.name}`,
+            description: 'Rupture de stock détectée par le frigo — voulez-vous l\'ajouter à la liste de courses ?',
+            payload: JSON.stringify({
+              itemId: item.id,
+              productName: item.name,
+              category: item.category,
+              quantity: Math.max(1, Math.round(item.quantity) || 1),
+              unit: item.unit,
+              priceCents: item.estimatedPriceCents ?? 0,
+            }),
+            suggestedBy: 'amina',
+            status: 'pending',
+            dedupKey: `oos:${item.id}`,
+          },
+        }).catch(() => { /* course entre ticks (dedupKey) → rien */ });
+      }
+    }
+  }
+
   // ── Arrivée d'invité (salutation vocale) ──
   const recentGuestLogs = await db.guestLog.findMany({
     where: { householdId, createdAt: { gte: new Date(now.getTime() - 15 * 60_000) } },

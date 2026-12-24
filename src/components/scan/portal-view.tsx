@@ -1998,12 +1998,13 @@ export function ScanPortalView({
                           transition={{ duration: 0.35 }}
                         >
                           {/* FRIGO INTELLIGENT — carte cuisine (produits qui expirent bientôt) */}
-                          {isKitchenZone && (portal.frigo?.length ?? 0) > 0 && (
+                          {isKitchenZone && (
                             <FrigoMiniCard
-                              items={portal.frigo!}
+                              items={portal.frigo ?? []}
                               accent={accent}
                               delay={0.05}
                               showSeeAll={false}
+                              auth={{ zoneSlug }}
                             />
                           )}
                           <SmartShopSection

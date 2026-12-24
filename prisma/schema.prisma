@@ -93,6 +93,7 @@ model Household {
   houseContacts      HouseContact[]
   voiceNotifications VoiceNotification[]
   habitPatterns      HabitPattern[]
+  aminaSuggestions   AminaSuggestion[]
   aminaRequestLogs   AminaRequestLog[]
   voiceMessages      VoiceMessage[]
   activities         Activity[]
@@ -1863,4 +1864,34 @@ model VoiceMessage {
 
   @@index([householdId, createdAt])
   @@index([householdId, recipientMemberId, isListened])
+}
+
+/**
+ * ═══ AMINA — SUGGESTIONS AUTOMATIQUES (v29.0, Phases 2 & 3) ═══
+ * type "shopping" : produit consommé / rupture de stock détectée par
+ *   le frigo → Amina propose de l'ajouter à la liste de courses
+ *   (payload: { itemId, productName, category, quantity, unit, priceCents }).
+ * type "pattern"  : habitude apprise fiable (Phase 3) → Amina propose
+ *   une règle « Bon retour {membre} » (payload: { patternId, memberName,
+ *   suggestedRule: {...} }) — acceptée → règle programmée créée.
+ * Statut pending → acceptée / refusée (propriétaire, QR Maître).
+ */
+model AminaSuggestion {
+  id          String    @id @default(uuid())
+  householdId String
+  type        String    @default("shopping") // "shopping" | "pattern"
+  title       String
+  description String    @default("")
+  payload     String    @default("{}") // JSON contextuel
+  suggestedBy String    @default("amina") // "amina" | "system"
+  status      String    @default("pending") // pending | accepted | rejected | expired
+  dedupKey    String? // unicité foyer+key (oos:{itemId}, pattern:{patternId}…)
+  createdAt   DateTime  @default(now())
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, dedupKey])
+  @@index([householdId, status, createdAt(sort: Desc)])
+  @@index([householdId, type])
 }
