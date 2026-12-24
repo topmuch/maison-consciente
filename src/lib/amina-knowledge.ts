@@ -183,6 +183,12 @@ function matchContactCategory(q: string): string | null {
   return null;
 }
 
+/* +221771234567 reste international ; 771234567 devient 77 12 34 56 7 */
+function formatPhone(phone: string): string {
+  if (phone.startsWith('+')) return phone;
+  return phone.replace(/(\d{2})(?=\d)/g, '$1 ');
+}
+
 export async function tryAnswerFromKnowledge(
   householdId: string,
   text: string,
@@ -207,14 +213,14 @@ export async function tryAnswerFromKnowledge(
   if (best) return { message: best.answer, actionType: 'query_knowledge' };
 
   /* ── 2. Contacts (« c'est qui le plombier ? » / « numéro du médecin ») ── */
-  const asksContact = /\b(qui est|numero|numéro|telephone|téléphone|appeler|joindre|contact)\b/.test(q);
+  const asksContact = /\b(est qui|qui est|qui c est|numero|numéro|telephone|téléphone|appeler|joindre|contact)\b/.test(q);
   const cat = matchContactCategory(q);
   if (asksContact || cat) {
     const cible = cat ? manual.contacts.find((c) => c.category === cat) : undefined;
     if (cible) {
       const spe = cible.specialty ? ` (${cible.specialty})` : '';
       return {
-        message: `${cible.name}${spe}, vous pouvez le joindre au ${cible.phone.replace(/(\d{2})(?=\d)/g, '$1 ')}.`,
+        message: `${cible.name}${spe}, vous pouvez le joindre au ${formatPhone(cible.phone)}.`,
         actionType: 'query_knowledge',
       };
     }
@@ -247,7 +253,7 @@ export async function tryAnswerFromKnowledge(
     }
     if (/\b(telephone|numéro|numero|joindre|appeler)\b/.test(q)) {
       if (!member.phone) return { message: `Je n'ai pas le numéro de ${member.name}.`, actionType: 'query_knowledge' };
-      return { message: `Le numéro de ${member.name} est le ${member.phone.replace(/(\d{2})(?=\d)/g, '$1 ')}.`, actionType: 'query_knowledge' };
+      return { message: `Le numéro de ${member.name} est le ${formatPhone(member.phone)}.`, actionType: 'query_knowledge' };
     }
     if (/\b(ecole|école|etablissement|établissement|classe)\b/.test(q)) {
       if (!member.school) return { message: `Je ne connais pas l'école de ${member.name}.`, actionType: 'query_knowledge' };
