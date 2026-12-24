@@ -91,8 +91,8 @@ function ClientInfoPanel() {
   return (
     <>
       <motion.div variants={staggerParent} initial="hidden" animate="visible" className="relative z-10">
-        <span className="inline-flex items-center rounded-2xl bg-white px-5 py-3.5 shadow-xl shadow-black/25">
-          <img src="/landing/qrdomotik-logo.png" alt="QRdomotik" className="h-14 w-auto" />
+        <span className="inline-flex items-center rounded-2xl bg-white px-6 py-4 shadow-xl shadow-black/25">
+          <img src="/landing/qrdomotik-logo.png" alt="QRdomotik" className="h-20 w-auto" />
         </span>
       </motion.div>
 
@@ -469,7 +469,6 @@ export function AuthPage({
         <motion.div variants={cardVariants} initial="hidden" animate="visible" className="w-full max-w-[460px]">
           {/* Titre de la zone formulaire */}
           <div className="mb-8">
-            <img src="/landing/qrdomotik-logo.png" alt="QRdomotik" className="h-14 w-auto mb-5" />
             {isAdmin && (
               <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3.5 py-1.5 text-xs font-semibold text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300">
                 <ShieldAlert className="w-3.5 h-3.5" />

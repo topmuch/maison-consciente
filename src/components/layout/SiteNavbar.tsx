@@ -26,10 +26,10 @@ export function SiteNavbar({ activePage }: { activePage?: string }) {
   return (
     <nav className="sticky top-0 z-50 bg-background/80 backdrop-blur-md border-b border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        {/* Logo — marque QRdomotik (logo blanc sur badge violet) */}
+        {/* Logo — marque QRdomotik (logo BLANC sur badge violet — version blanche dédiée, visible sur fond sombre) */}
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex items-center justify-center rounded-xl bg-[#6B46C1] px-2 py-1.5 shadow-sm">
-            <img src="/qrdomotik-logo.png" alt="QRdomotik" className="h-7 w-auto" />
+          <span className="flex items-center justify-center rounded-xl bg-[#6B46C1] px-3 py-2 shadow-sm">
+            <img src="/qrdomotik-logo-white.png" alt="QRdomotik" className="h-9 w-auto" />
           </span>
           <span className="font-['--font-playfair'] text-lg tracking-wide font-bold text-foreground">Maellis</span>
         </Link>
