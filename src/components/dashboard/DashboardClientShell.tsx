@@ -29,6 +29,7 @@ import {
   Siren,
   CalendarDays,
   AlarmClock,
+  Sparkles,
   LogOut,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -101,6 +102,7 @@ const NAV_HOUSE: NavEntry[] = [
   { icon: User, label: 'Famille', href: '/dashboard/family' },
   { icon: MapPin, label: 'Zones & QR', href: '/dashboard/zones', view: 'zones' },
   { icon: Siren, label: 'Panique', href: '/dashboard/panic', view: 'panic' },
+  { icon: Sparkles, label: 'Amina', href: '/dashboard/amina' },
   // Hub : YouTube, Radio, Infos, Playlists, Médiathèque, Frigo, Stock,
   // Vie pratique, Tablette, Widgets, Historique, Configuration guidée…
   { icon: LayoutGrid, label: 'Tous les modules', href: '/dashboard/modules' },

@@ -93,6 +93,7 @@ model Household {
   houseContacts      HouseContact[]
   voiceNotifications VoiceNotification[]
   habitPatterns      HabitPattern[]
+  aminaRequestLogs   AminaRequestLog[]
   activities         Activity[]
   safeArrivals       SafeArrival[]
   whatsappNumber     String?
@@ -1793,4 +1794,23 @@ model HabitPattern {
 
   @@unique([householdId, subjectId, category, weekday])
   @@index([householdId, category])
+}
+
+/**
+ * ═══ AMINA — INTERFACE (Phase 4) ═══
+ * Journal des demandes adressées à Amina depuis le portail
+ * « Parler à Amina » : question, réponse donnée, type d'action
+ * déclenchée. Sert à l'historique consultable du foyer.
+ */
+model AminaRequestLog {
+  id          String   @id @default(uuid())
+  householdId String
+  question    String
+  answer      String
+  actionType  String   @default("unknown") // intent résolue
+  source      String   @default("chat")    // "chat" | "voice"
+  createdAt   DateTime @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, createdAt])
 }
