@@ -83,11 +83,12 @@ export async function GET(req: NextRequest) {
     const token = req.nextUrl.searchParams.get('token');
     const memberId = req.nextUrl.searchParams.get('memberId');
 
-    // Destinataire : portail personnel (token) ou membre choisi (dashboard)
+    // Destinataire : portail personnel (token QR du membre) ou membre choisi (dashboard)
     let member: { id: string; householdId: string } | null = null;
     if (token) {
-      member = await db.familyMember.findUnique({
-        where: { trackingToken: token },
+      // Le QR personnel utilise scanQrToken ; l'API mobile trackingToken — les deux acceptés
+      member = await db.familyMember.findFirst({
+        where: { OR: [{ scanQrToken: token }, { trackingToken: token }] },
         select: { id: true, householdId: true },
       });
     } else if (memberId) {

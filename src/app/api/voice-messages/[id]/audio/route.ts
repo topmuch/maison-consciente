@@ -31,8 +31,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       allowed = false;
     }
     if (!allowed && token) {
-      const member = await db.familyMember.findUnique({
-        where: { trackingToken: token },
+      const member = await db.familyMember.findFirst({
+        where: { OR: [{ scanQrToken: token }, { trackingToken: token }] },
         select: { id: true, householdId: true },
       });
       allowed = Boolean(
