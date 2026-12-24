@@ -33,6 +33,7 @@ export const HOUSE_RULES_CATEGORIES: Record<string, string> = {
   religion: '🕌 Religion & culture',
   famille: '👨‍👩‍👧 Famille',
   numerique: '📱 Numérique',
+  courses: '🛒 Courses',
   autre: '📌 Autre',
 };
 
@@ -676,6 +677,22 @@ export const HOUSE_RULES_TEMPLATES: HouseRuleTemplate[] = [
     voice: 'female',
     intensity: 'doux',
     priority: 40,
+  },
+  {
+    templateKey: 'rule_shopping_001',
+    category: 'courses',
+    title: 'Rappel courses',
+    description: 'Rappel du moment de faire les courses (articles restants annoncés)',
+    isActive: true,
+    triggerType: 'scheduled',
+    triggerTime: '10:00',
+    triggerCondition: 'saturday_morning',
+    daysOfWeek: [6],
+    recipients: ['all'],
+    defaultMessage: "Bonjour, c'est samedi matin. Il y a {shopping.pending_items} articles dans la liste de courses. C'est le moment d'aller au supermarché !",
+    voice: 'female',
+    intensity: 'normal',
+    priority: 50,
   },
 ];
 

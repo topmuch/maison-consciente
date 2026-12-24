@@ -45,9 +45,9 @@ const CATEGORIES: Record<string, string> = {
   repas: "🍽️ Repas", sommeil: "🛏️ Sommeil", ecole: "🎒 École",
   securite: "🔒 Sécurité", entretien: "🧹 Entretien", economie: "💰 Économie",
   religion: "🕌 Religion & culture", famille: "👨‍👩‍👧 Famille",
-  numerique: "📱 Numérique", autre: "📌 Autre",
+  numerique: "📱 Numérique", courses: "🛒 Courses", autre: "📌 Autre",
 };
-const CAT_ORDER = ["repas", "sommeil", "ecole", "securite", "entretien", "economie", "religion", "famille", "numerique", "autre"];
+const CAT_ORDER = ["repas", "sommeil", "ecole", "securite", "entretien", "economie", "religion", "famille", "numerique", "courses", "autre"];
 const DAYS_LABEL = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
 
 function parseRecipients(json: string): string[] {

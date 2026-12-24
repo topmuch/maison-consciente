@@ -57,6 +57,7 @@ import { fireConfetti } from '@/lib/confetti';
 import { notifyShopEvent } from '@/lib/shop-notifications';
 import { enqueueShopAction, flushShopActions, queuedActionCount } from '@/lib/shop-offline-queue';
 import { FrigoAddModal, defaultFrigoValues } from '@/components/frigo/frigo-add-modal';
+import { AminaSuggestionsCard } from '@/components/smart-shop/amina-suggestions-card';
 import { smartShopToFrigoCategory } from '@/lib/frigo';
 import {
   useSmartShopStore,
@@ -82,6 +83,8 @@ const UNIT_OPTIONS = ['pièce', 'kg', 'litre', 'pack', 'boîte', 'sachet'] as co
 
 function getSuggestedByStyle(suggestedBy: string | null | undefined): string {
   switch (suggestedBy) {
+    case 'amina':
+      return 'bg-amber-500/20 text-amber-300';
     case 'ai':
       return 'bg-purple-500/20 text-purple-400';
     case 'voice':
@@ -3277,6 +3280,9 @@ export function SmartShop() {
             )}
 
             {/* ─── Phase 3 — AI Suggestions Panel ─── */}
+            {/* SUGGESTIONS D'AMINA + STATS (v31 Phase 4) — ruptures de stock → liste, stats du mois */}
+            <AminaSuggestionsCard onChanged={() => { if (activeList) void loadList(activeList.id); }} />
+
             {activeList.status === 'active' && (
               <AISuggestionsPanel
                 listId={activeList.id}
@@ -3417,6 +3423,11 @@ export function SmartShop() {
                 Créer ma liste de courses
               </motion.button>
             </motion.div>
+
+            {/* SUGGESTIONS D'AMINA + STATS — visibles aussi sans liste active (v31 Phase 4) */}
+            <div className="mt-6 max-w-[420px] mx-auto text-left">
+              <AminaSuggestionsCard />
+            </div>
           </div>
         )}
       </div>

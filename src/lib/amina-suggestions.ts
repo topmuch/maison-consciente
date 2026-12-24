@@ -20,6 +20,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import { db } from '@/lib/db';
+import { broadcastEvent } from '@/lib/sse';
 import { formatMinutes } from '@/lib/amina-habits';
 
 export const SUGGESTION_TTL_DAYS = 7;
@@ -301,6 +302,11 @@ export async function acceptSuggestion(householdId: string, suggestionId: string
       where: { id: suggestion.id },
       data: { status: 'accepted', reviewedAt: new Date(), reviewedBy, payload: JSON.stringify({ ...payload, createdItemId: item.id, listId: list.id }) },
     });
+    // Synchro temps réel : le dashboard et les QR voient l'article ajouté par Amina
+    try {
+      broadcastEvent(householdId, 'smart-shop-update', { action: 'item-added', listId: list.id, byName: 'Amina', itemId: item.id });
+      broadcastEvent(householdId, 'shopping:updated', { listId: list.id });
+    } catch { /* le temps réel ne doit jamais casser la requête */ }
     return { ok: true, ruleId: list.id };
   }
 

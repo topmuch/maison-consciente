@@ -309,6 +309,7 @@ export function getCategoryIcon(category: string | null | undefined): string {
 export function getSuggestedByLabel(suggestedBy: string | null | undefined): string {
   const labels: Record<string, string> = {
     user: 'Ajouté par vous',
+    amina: '🤖 Suggéré par Amina',
     ai: 'Suggestion IA',
     recipe: 'Recette',
     voice: 'Voix',
