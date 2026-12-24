@@ -684,7 +684,7 @@ export function DashboardClientShell({
 
           {/* ─── Content Area ─── */}
           <main className="flex-1 overflow-y-auto neon-bg transition-colors duration-200">
-            <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <div className="max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8">
               {/* Breadcrumb — "DASHBOARD / ACCUEIL" comme la référence */}
               <nav
                 aria-label="Fil d'Ariane"
@@ -700,7 +700,7 @@ export function DashboardClientShell({
 
             {/* Footer inside main content area */}
             <footer className="px-4 sm:px-6 lg:px-8 pb-8">
-              <div className="max-w-7xl mx-auto mt-6 pt-4 border-t border-border">
+              <div className="max-w-[1600px] mx-auto mt-6 pt-4 border-t border-border">
                 <p className="text-center text-xs text-muted-foreground">
                   QRdomotik — Maison Consciente &copy; {new Date().getFullYear()}
                   <span className="ml-2 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-400/90">

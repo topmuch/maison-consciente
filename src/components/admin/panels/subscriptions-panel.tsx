@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Crown, Sparkles, Star, Gem, RefreshCw, Check,
+  Crown, Sparkles, Star, Gem, RefreshCw, Check, Pause, Play, XCircle, Search, Loader2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -106,6 +106,253 @@ const formatPrice = (cents: number) => {
 const tierOrder: Record<string, number> = { free: 0, starter: 1, comfort: 2, prestige: 3, pro: 4 };
 
 /* ═══════════════════════════════════════════════════════
+   GESTION DES ABONNEMENTS CLIENTS (v20.0)
+   Ajouter une formule, suspendre, réactiver, résilier —
+   via PUT /api/admin/subscriptions (réservé superadmin).
+   ═══════════════════════════════════════════════════════ */
+
+interface AdminHousehold {
+  id: string;
+  name: string;
+  subscriptionPlan: string;
+  subscriptionStatus: string;
+  subscriptionEndsAt: string | null;
+  _count?: { users: number; zones: number; messages: number };
+  users?: Array<{ id: string; email: string; name: string; role: string }>;
+}
+
+const planBadgeCls: Record<string, string> = {
+  free: 'bg-muted/80 text-muted-foreground',
+  starter: 'bg-blue-500/10 text-blue-500',
+  comfort: 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]',
+  prestige: 'bg-copper/10 text-copper',
+  pro: 'bg-purple-500/10 text-purple-400',
+};
+
+const statusMeta: Record<string, { cls: string; label: string }> = {
+  active: { cls: 'bg-emerald-500/10 text-emerald-500', label: 'Actif' },
+  trialing: { cls: 'bg-blue-500/10 text-blue-400', label: 'Essai' },
+  inactive: { cls: 'bg-muted/80 text-muted-foreground', label: 'Inactif' },
+  past_due: { cls: 'bg-amber-500/10 text-amber-500', label: 'Impayé' },
+  canceled: { cls: 'bg-red-500/10 text-red-400', label: 'Résilié' },
+};
+
+function HouseholdsManager({ onChanged }: { onChanged?: () => void }) {
+  const [households, setHouseholds] = useState<AdminHousehold[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [search, setSearch] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/admin/households');
+      if (res.ok) {
+        const json = await res.json();
+        setHouseholds(json.households || []);
+      }
+    } catch { /* silencieux */ } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const act = async (
+    h: AdminHousehold,
+    action: 'set' | 'activate' | 'deactivate' | 'cancel',
+    plan?: string,
+  ) => {
+    if (busyId) return;
+    setBusyId(h.id);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/subscriptions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ householdId: h.id, action, plan }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        const done = action === 'set' && plan
+          ? `formule changée → ${planDefs.find((p) => p.id === plan)?.name || plan}`
+          : action === 'activate' ? 'abonnement réactivé'
+          : action === 'deactivate' ? 'abonnement suspendu'
+          : 'abonnement résilié';
+        setFeedback({ ok: true, text: `${h.name} — ${done}` });
+        await load();
+        onChanged?.();
+      } else {
+        setFeedback({ ok: false, text: json?.error || 'Action impossible' });
+      }
+    } catch {
+      setFeedback({ ok: false, text: 'Erreur réseau' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const ownerEmail = (h: AdminHousehold) =>
+    h.users?.find((u) => u.role === 'owner' || u.role === 'superadmin')?.email || h.users?.[0]?.email || '—';
+
+  const filtered = households.filter((h) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return h.name.toLowerCase().includes(q) || ownerEmail(h).toLowerCase().includes(q);
+  });
+
+  return (
+    <GlassCard className="p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h3 className="text-lg font-serif font-bold text-foreground flex items-center gap-2">
+            <Crown className="w-5 h-5 text-[#fbbf24]" />
+            Gestion des abonnements clients
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Ajouter / changer de formule, suspendre, réactiver ou résilier l&apos;abonnement d&apos;un foyer
+          </p>
+        </div>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher un foyer…"
+            className="pl-9 pr-3 py-2 rounded-xl bg-muted/40 border border-border text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/40 w-56"
+            aria-label="Rechercher un foyer"
+          />
+        </div>
+      </div>
+
+      {feedback && (
+        <div
+          className={`mb-4 rounded-xl border px-4 py-2.5 text-sm ${
+            feedback.ok
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+              : 'border-red-500/30 bg-red-500/10 text-red-400'
+          }`}
+          role="status"
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex items-center justify-center py-10">
+          <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
+        </div>
+      ) : filtered.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">Aucun foyer trouvé</p>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((h) => {
+            const status = statusMeta[h.subscriptionStatus] || { cls: 'bg-muted/80 text-muted-foreground', label: h.subscriptionStatus };
+            const currentPlan = h.subscriptionPlan;
+            const busy = busyId === h.id;
+            return (
+              <div
+                key={h.id}
+                className="rounded-2xl border border-border bg-muted/20 p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {/* Foyer + propriétaire */}
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground truncate">{h.name}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {ownerEmail(h)} · {h._count?.users ?? 0} utilisateur(s)
+                    </p>
+                  </div>
+
+                  {/* Formule + statut */}
+                  <div className="flex items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${planBadgeCls[currentPlan] || 'bg-muted/80 text-muted-foreground'}`}>
+                      {planDefs.find((p) => p.id === currentPlan)?.name || currentPlan}
+                    </span>
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${status.cls}`}>
+                      {status.label}
+                    </span>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {busy ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-primary)]" />
+                    ) : (
+                      <>
+                        {/* Changer / ajouter une formule */}
+                        <div className="flex items-center gap-1 rounded-xl border border-border bg-background/40 p-1">
+                          {planDefs.map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              disabled={busy || p.id === currentPlan}
+                              onClick={() => act(h, 'set', p.id)}
+                              title={p.id === currentPlan ? 'Formule actuelle' : `Passer en ${p.name}`}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all duration-200 disabled:opacity-45 ${
+                                p.id === currentPlan
+                                  ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                              }`}
+                            >
+                              {p.name}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Suspendre / Réactiver */}
+                        {(h.subscriptionStatus === 'active' || h.subscriptionStatus === 'trialing') && (
+                          <button
+                            type="button"
+                            onClick={() => act(h, 'deactivate')}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-500 hover:bg-amber-500/20 transition-all duration-200"
+                          >
+                            <Pause className="w-3.5 h-3.5" />
+                            Suspendre
+                          </button>
+                        )}
+                        {h.subscriptionStatus !== 'active' && h.subscriptionStatus !== 'canceled' && (
+                          <button
+                            type="button"
+                            onClick={() => act(h, 'activate')}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-500 hover:bg-emerald-500/20 transition-all duration-200"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            Réactiver
+                          </button>
+                        )}
+
+                        {/* Résilier */}
+                        {h.subscriptionStatus !== 'canceled' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Résilier définitivement l'abonnement de « ${h.name} » ?`)) {
+                                act(h, 'cancel');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/20 transition-all duration-200"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Résilier
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </GlassCard>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════
    SUBSCRIPTIONS PANEL
    ═══════════════════════════════════════════════════════ */
 
@@ -168,6 +415,11 @@ export function SubscriptionsPanel() {
           </GlassCard>
         </motion.div>
       </div>
+
+      {/* ═══ GESTION DES ABONNEMENTS CLIENTS ═══ */}
+      <motion.div custom={0.16} variants={fadeUp} initial="hidden" animate="visible">
+        <HouseholdsManager onChanged={fetchSubscriptions} />
+      </motion.div>
 
       {/* ═══ PLAN CARDS ═══ */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

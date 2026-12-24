@@ -3,6 +3,17 @@
 import { db } from '@/lib/db';
 import { getAuthUser, getOptionalAuthUser } from '@/lib/server-auth';
 
+/* ═══ GARDE D'ACCÈS (v20.0 — cahier des charges Amina) ═══
+   La modification, l'ajout et la suppression d'éléments de la
+   Base de Connaissances sont réservés au propriétaire du foyer
+   (QR Maître) et au Super Admin. Les autres membres consultent
+   seulement (getKnowledgeItems / getKnowledgeCategories). */
+const MANAGER_ROLES = ['owner', 'superadmin'];
+
+function isManager(auth: { user: { role?: string | null } }): boolean {
+  return MANAGER_ROLES.includes(auth.user.role || '');
+}
+
 export async function getKnowledgeItems(householdId: string) {
   try {
     const auth = await getOptionalAuthUser();
@@ -28,6 +39,9 @@ export async function createKnowledgeItem(input: {
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const auth = await getAuthUser();
+    if (!isManager(auth)) {
+      return { success: false, error: 'Ajout réservé au propriétaire du foyer (QR Maître)' };
+    }
     if (!input.question || !input.answer || !input.category || !input.householdId) {
       return { success: false, error: 'Champs requis manquants' };
     }
@@ -61,6 +75,9 @@ export async function updateKnowledgeItem(id: string, updates: {
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const auth = await getAuthUser();
+    if (!isManager(auth)) {
+      return { success: false, error: 'Modification réservée au propriétaire du foyer (QR Maître)' };
+    }
     // Verify household ownership
     const existing = await db.knowledgeBaseItem.findUnique({
       where: { id },
@@ -87,6 +104,9 @@ export async function updateKnowledgeItem(id: string, updates: {
 export async function deleteKnowledgeItem(id: string): Promise<{ success: boolean }> {
   try {
     const auth = await getAuthUser();
+    if (!isManager(auth)) {
+      return { success: false };
+    }
     // Verify household ownership
     const existing = await db.knowledgeBaseItem.findUnique({
       where: { id },

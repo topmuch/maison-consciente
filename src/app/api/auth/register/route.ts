@@ -52,11 +52,25 @@ export async function POST(request: NextRequest) {
     // Hasher le mot de passe avec Argon2id
     const passwordHash = await hashPassword(password);
 
-    // Créer le foyer par défaut
+    /* ── Formule d'abonnement choisie à l'inscription (v20.0) ──
+       Le client choisit sa formule pendant l'inscription : elle est
+       enregistrée directement sur son foyer et synchronisée avec la
+       gestion des abonnements du Super Admin. */
+    const VALID_PLANS = ["free", "starter", "comfort", "prestige"] as const;
+    const requestedPlan = (body as { subscriptionPlan?: string })?.subscriptionPlan;
+    const subscriptionPlan = VALID_PLANS.includes(
+      requestedPlan as (typeof VALID_PLANS)[number],
+    )
+      ? (requestedPlan as (typeof VALID_PLANS)[number])
+      : "free";
+
+    // Créer le foyer par défaut — avec la formule choisie
     const household = await db.household.create({
       data: {
         name: householdName || `Maison de ${name}`,
         type: parsed.data.householdType,
+        subscriptionPlan,
+        subscriptionStatus: "active",
         settings: JSON.stringify({
           lang: "fr",
           accent: "gold",

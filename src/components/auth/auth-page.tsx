@@ -207,6 +207,16 @@ function safeNextUrl(sessionId: string, fallback = '/dashboard'): string {
   return next.startsWith('/dashboard') ? `${next}${next.includes('?') ? '&' : '?'}s=${sessionId}` : next;
 }
 
+/* Formules proposées à l'inscription (v20.0) — enregistrées sur le foyer
+   à la création et synchronisées avec la gestion des abonnements du
+   Super Admin (même source : Household.subscriptionPlan). */
+const REG_PLANS = [
+  { id: 'free', name: 'Gratuit', price: '0 € — découverte' },
+  { id: 'starter', name: 'Starter', price: '19 € / mois' },
+  { id: 'comfort', name: 'Confort', price: '49 € / mois' },
+  { id: 'prestige', name: 'Prestige', price: '99 € / mois' },
+] as const;
+
 /* ─── Main Auth Page ─── */
 export function AuthPage({
   onBack,
@@ -239,6 +249,7 @@ export function AuthPage({
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
+  const [regPlan, setRegPlan] = useState('free');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
 
   const handleTabChange = (value: string) => {
@@ -349,6 +360,9 @@ export function AuthPage({
           name: regName.trim(),
           email: regEmail.trim(),
           password: regPassword,
+          // Formule choisie pendant l'inscription (v20.0) — enregistrée
+          // automatiquement sur le foyer côté serveur
+          subscriptionPlan: regPlan,
           // Foyer particulier uniquement
           householdType: 'home' as const,
         }),
@@ -696,6 +710,41 @@ export function AuthPage({
                           {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                       </div>
+                    </div>
+
+                    {/* Formule d'abonnement (v20.0) — choisie à l'inscription,
+                        enregistrée automatiquement sur le foyer */}
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Formule d&apos;abonnement
+                      </Label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {REG_PLANS.map((p) => {
+                          const selected = regPlan === p.id;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => setRegPlan(p.id)}
+                              disabled={isLoading}
+                              aria-pressed={selected}
+                              className={`rounded-xl border px-3 py-2.5 text-left transition-all duration-200 ${
+                                selected
+                                  ? 'border-[#6B46C1] bg-[#6B46C1]/10 shadow-sm shadow-violet-600/10'
+                                  : 'border-border bg-background/40 hover:border-[#6B46C1]/50'
+                              }`}
+                            >
+                              <span className={`block text-sm font-semibold ${selected ? 'text-[#6B46C1]' : 'text-foreground'}`}>
+                                {p.name}
+                              </span>
+                              <span className="block text-[11px] text-muted-foreground">{p.price}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground/80">
+                        La formule choisie est enregistrée sur votre foyer dès la création du compte.
+                      </p>
                     </div>
 
                     {/* Submit */}
