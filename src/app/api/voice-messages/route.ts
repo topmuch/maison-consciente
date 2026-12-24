@@ -79,34 +79,40 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await getAuthUser();
     const token = req.nextUrl.searchParams.get('token');
     const memberId = req.nextUrl.searchParams.get('memberId');
 
-    // Destinataire : portail personnel (token QR du membre) ou membre choisi (dashboard)
+    // Le token du QR personnel (portail /m/<token>, visité SANS session)
+    // est une autorisation à part entière — la session n'est requise que sans token.
+    let householdId: string;
+    let auth: { householdId: string; user: { id: string } } | null = null;
     let member: { id: string; householdId: string } | null = null;
+
     if (token) {
       // Le QR personnel utilise scanQrToken ; l'API mobile trackingToken — les deux acceptés
       member = await db.familyMember.findFirst({
         where: { OR: [{ scanQrToken: token }, { trackingToken: token }] },
         select: { id: true, householdId: true },
       });
-    } else if (memberId) {
-      member = await db.familyMember.findFirst({
-        where: { id: memberId, householdId: auth.householdId },
-        select: { id: true, householdId: true },
-      });
-    }
-    if (token && (!member || member.householdId !== auth.householdId)) {
-      return NextResponse.json({ success: false, error: 'Membre introuvable' }, { status: 404 });
-    }
-
-    // Sans paramètre : membre lié à la session (FamilyMember.userId) si existant
-    if (!member && !memberId) {
-      member = await db.familyMember.findFirst({
-        where: { userId: auth.user.id, householdId: auth.householdId },
-        select: { id: true, householdId: true },
-      });
+      if (!member) {
+        return NextResponse.json({ success: false, error: 'Membre introuvable' }, { status: 404 });
+      }
+      householdId = member.householdId;
+    } else {
+      auth = await getAuthUser();
+      householdId = auth.householdId;
+      if (memberId) {
+        member = await db.familyMember.findFirst({
+          where: { id: memberId, householdId: auth.householdId },
+          select: { id: true, householdId: true },
+        });
+      } else {
+        // Membre lié à la session (FamilyMember.userId) si existant
+        member = await db.familyMember.findFirst({
+          where: { userId: auth.user.id, householdId: auth.householdId },
+          select: { id: true, householdId: true },
+        });
+      }
     }
 
     const listSelect = {
@@ -120,11 +126,11 @@ export async function GET(req: NextRequest) {
       createdAt: true,
     } as const;
 
-    const whereFamily = { householdId: auth.householdId, recipientMemberId: null };
+    const whereFamily = { householdId, recipientMemberId: null };
     const family = await db.voiceMessage.findMany({ where: whereFamily, orderBy: { createdAt: 'desc' }, take: 30, select: listSelect });
     const personal = member
       ? await db.voiceMessage.findMany({
-          where: { householdId: auth.householdId, recipientMemberId: member.id },
+          where: { householdId, recipientMemberId: member.id },
           orderBy: { createdAt: 'desc' },
           take: 30,
           select: listSelect,

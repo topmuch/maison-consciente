@@ -6,4 +6,4 @@
    standalone Next.js — il n'était donc jamais fiable).
    ═══════════════════════════════════════════════════════ */
 
-export const APP_VERSION = '2.10.2-v25.2';
+export const APP_VERSION = '2.10.3-v25.3';
