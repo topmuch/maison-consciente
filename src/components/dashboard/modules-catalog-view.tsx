@@ -20,6 +20,7 @@ import {
    ═══════════════════════════════════════════════════════ */
 
 const CATEGORY_CHIP: Record<ModuleCategory, string> = {
+  foyer: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/25',
   maison: 'bg-amber-500/10 text-amber-400 border-amber-500/25',
   cuisine: 'bg-orange-500/10 text-orange-400 border-orange-500/25',
   famille: 'bg-rose-500/10 text-rose-400 border-rose-500/25',

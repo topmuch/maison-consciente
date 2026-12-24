@@ -17,7 +17,7 @@
    (ex. favoris « il manque… » + péremption du QR salon).
    ═══════════════════════════════════════════════════════════════ */
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -25,9 +25,11 @@ import {
   ListChecks,
   Loader2,
   Lock,
+  Plus,
   ScanLine,
   ShoppingCart,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { ScanSession } from '@/components/smart-shop/scan-session';
 import {
   SmartShopPortalCard,
@@ -48,6 +50,7 @@ interface ShopListData {
 export function SmartShopSection({
   accent,
   list,
+  lists,
   pantry,
   budget,
   history,
@@ -55,9 +58,12 @@ export function SmartShopSection({
   delay = 0,
   listeHeader,
   onListChanged,
+  canCreateList = false,
 }: {
   accent: string;
   list: ShopListData | null;
+  /** TOUTES les listes actives du foyer (SmartShop synchronisé v25.0) — sinon on retombe sur `list` */
+  lists?: ShopListData[];
   pantry: PantryItem[];
   budget: PortalBudget;
   history: PurchaseHistoryItem[];
@@ -67,12 +73,63 @@ export function SmartShopSection({
   listeHeader?: React.ReactNode;
   /** Appelé quand le scanner a modifié la liste / le budget → rafraîchir les données parentes */
   onListChanged?: () => void;
+  /** Création de liste permise (QR zone avec action portal-life — QR Salon, QR Cuisine…) */
+  canCreateList?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState<ShopSub>('liste');
   const [scanAuth, setScanAuth] = useState<ScanAuth>('idle');
   const [sessionOpen, setSessionOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [savingList, setSavingList] = useState(false);
   const pathname = usePathname();
+
+  /* Liste effective : la liste sélectionnée parmi les listes du foyer,
+     sinon la liste unique fournie par le parent (rétrocompatibilité). */
+  const effectiveList = useMemo(() => {
+    if (lists && lists.length > 0) {
+      return lists.find((l) => l.id === selectedId) ?? lists[0];
+    }
+    return list;
+  }, [lists, list, selectedId]);
+
+  /* Synchronisation : rafraîchissement discret toutes les 30 s quand
+     l'onglet est ouvert (les mutations dashboard apparaissent au QR). */
+  useEffect(() => {
+    if (!open || !onListChanged || !lists) return;
+    const t = setInterval(() => onListChanged(), 30_000);
+    return () => clearInterval(t);
+  }, [open, onListChanged, lists]);
+
+  /* Créer une liste depuis le QR (portal-life) */
+  const createList = async () => {
+    const name = newName.trim();
+    if (!name || savingList) return;
+    setSavingList(true);
+    try {
+      const res = await fetch('/api/portal-life', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zoneSlug, action: 'create-list', name }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(`Liste « ${name} » créée`);
+        setNewName('');
+        setCreating(false);
+        setSelectedId(data.list?.id ?? null);
+        onListChanged?.();
+      } else {
+        toast.error(data.error || 'Création impossible');
+      }
+    } catch {
+      toast.error('Erreur réseau');
+    } finally {
+      setSavingList(false);
+    }
+  };
 
   /* Clic sur le sous-onglet « Scanner » : vérifie la session du foyer
      puis ouvre le scanner plein écran (ou propose la connexion). */
@@ -98,10 +155,10 @@ export function SmartShopSection({
     }
   };
 
-  const activeList = list
+  const activeList = effectiveList
     ? {
-        id: list.id,
-        name: list.name,
+        id: effectiveList.id,
+        name: effectiveList.name,
         budgetCents: budget.listBudgetCents,
         spentCents: budget.listSpentCents,
       }
@@ -176,10 +233,79 @@ export function SmartShopSection({
               {/* Sous-onglet LISTE DES COURSES */}
               {sub === 'liste' && (
                 <div>
+                  {/* Sélecteur de listes du foyer (SmartShop synchronisé v25.0) */}
+                  {lists && lists.length > 0 && (
+                    <div className="mb-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+                          Listes du foyer ({lists.length})
+                        </p>
+                        {canCreateList && !creating && (
+                          <button
+                            onClick={() => setCreating(true)}
+                            className="flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold"
+                            style={{ borderColor: `${accent}55`, color: accent }}
+                          >
+                            <Plus className="h-3 w-3" /> Nouvelle liste
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {lists.map((l) => {
+                          const sel = effectiveList?.id === l.id;
+                          return (
+                            <button
+                              key={l.id}
+                              onClick={() => setSelectedId(l.id)}
+                              className="flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors"
+                              style={
+                                sel
+                                  ? { borderColor: `${accent}88`, background: `${accent}26`, color: '#fff' }
+                                  : { borderColor: 'rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.55)' }
+                              }
+                            >
+                              {l.name}
+                              <span className="rounded-full px-1.5 py-0.5 text-[10px]" style={{ background: sel ? `${accent}40` : 'rgba(255,255,255,0.08)' }}>
+                                {l.items?.filter((i) => !i.isChecked).length ?? 0}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {creating && (
+                        <div className="mt-2 flex gap-2">
+                          <input
+                            value={newName}
+                            onChange={(e) => setNewName(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') void createList(); }}
+                            placeholder="Nom de la liste (ex: Courses du week-end)"
+                            maxLength={60}
+                            autoFocus
+                            className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm text-white placeholder-white/35 focus:outline-none"
+                          />
+                          <button
+                            onClick={() => void createList()}
+                            disabled={!newName.trim() || savingList}
+                            className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-bold disabled:opacity-40"
+                            style={{ background: `${accent}dd`, color: '#0a0712' }}
+                          >
+                            {savingList ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                            Créer
+                          </button>
+                          <button
+                            onClick={() => { setCreating(false); setNewName(''); }}
+                            className="flex min-h-[44px] items-center rounded-xl border border-white/15 px-3 text-sm text-white/60"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {listeHeader}
                   <SmartShopPortalCard
                     accent={accent}
-                    list={list}
+                    list={effectiveList}
                     pantry={pantry}
                     budget={budget}
                     history={history}

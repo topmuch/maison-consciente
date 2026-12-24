@@ -27,7 +27,6 @@ import {
   ImageIcon,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useAuthStore } from "@/store/auth-store";
 import {
   getActivitiesDashboard,
   createActivity,
@@ -93,16 +92,15 @@ export function ActivitiesPanel() {
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const user = useAuthStore((s) => s.user);
-  // Foyer réel de la session (bug corrigé : était codé en dur "demo-household")
-  const householdId = user?.householdId || "";
 
   /* ── Load activities ── */
+  // Le householdId n'est plus nécessaire côté client : les actions le
+  // résolvent depuis la session serveur (fix « householdId requis »)
   const loadActivities = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await getActivitiesDashboard(householdId);
+      const result = await getActivitiesDashboard();
       if (result.success) {
         setActivities(result.activities as ActivityItem[]);
       } else {
@@ -113,7 +111,7 @@ export function ActivitiesPanel() {
     } finally {
       setLoading(false);
     }
-  }, [householdId]);
+  }, []);
 
   useEffect(() => {
     loadActivities();
@@ -163,7 +161,6 @@ export function ActivitiesPanel() {
         }
       } else {
         const result = await createActivity({
-          householdId,
           title: form.title,
           category: form.category,
           description: form.description || undefined,

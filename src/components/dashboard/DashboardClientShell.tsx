@@ -30,6 +30,13 @@ import {
   CalendarDays,
   AlarmClock,
   Sparkles,
+  UtensilsCrossed,
+  Wifi,
+  ClipboardList,
+  Tv,
+  PartyPopper,
+  HeartPulse,
+  Mic,
   LogOut,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -86,6 +93,7 @@ type NavEntry = {
   label: string;
   href: string;
   view?: string; // present for ?view= module links
+  badge?: boolean; // badge de non-lus (messages vocaux)
 };
 
 const NAV_MAIN: NavEntry[] = [
@@ -93,7 +101,37 @@ const NAV_MAIN: NavEntry[] = [
   { icon: ShoppingCart, label: 'Smart Shop', href: '/dashboard/smart-shop', view: 'smart-shop' },
   { icon: MessageSquare, label: 'Mur Familial', href: '/dashboard/messages', view: 'messages' },
   { icon: CalendarDays, label: 'Agenda', href: '/dashboard/agenda', view: 'agenda' },
-  { icon: Home, label: 'Menu du jour & WiFi', href: '/dashboard/maison', view: 'maison' },
+  { icon: UtensilsCrossed, label: 'Menu du jour', href: '/dashboard/menu' },
+  { icon: Wifi, label: 'Wi-Fi', href: '/dashboard/wifi' },
+];
+
+/* ─── Vie du foyer : 4 modules autonomes (v25.0) —
+       chacun son onglet, plus aucun regroupement ─── */
+function SidebarVoiceBadge() {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch('/api/voice-messages');
+        const data = await res.json();
+        if (data.success) setUnread(data.unread ?? 0);
+      } catch { /* silencieux */ }
+    })();
+  }, []);
+  if (unread <= 0) return null;
+  return (
+    <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
+      {unread}
+    </span>
+  );
+}
+
+const NAV_LIFE: NavEntry[] = [
+  { icon: ClipboardList, label: 'Tâches familiales', href: '/dashboard/family-tasks' },
+  { icon: Tv, label: 'Apps QR Salon', href: '/dashboard/apps-salon' },
+  { icon: PartyPopper, label: 'Activités', href: '/dashboard/activities' },
+  { icon: HeartPulse, label: 'Santé et rappels', href: '/dashboard/health' },
+  { icon: Mic, label: 'Messages vocaux', href: '/dashboard/voice-messages', badge: true },
 ];
 
 const NAV_HOUSE: NavEntry[] = [
@@ -341,7 +379,8 @@ function NavEntryLink({
         )}
       />
       <span>{item.label}</span>
-      {active && <ChevronRight className="ml-auto h-4 w-4 text-white/90" />}
+      {item.badge && <SidebarVoiceBadge />}
+      {!item.badge && active && <ChevronRight className="ml-auto h-4 w-4 text-white/90" />}
     </Link>
   );
 }
@@ -416,6 +455,15 @@ function SidebarNav({
       <NavSection
         title="Principal"
         items={NAV_MAIN}
+        pathname={pathname}
+        currentView={currentView}
+        onItemClick={onItemClick}
+      />
+
+      {/* ─── Vie du foyer : modules autonomes ─── */}
+      <NavSection
+        title="Vie du foyer"
+        items={NAV_LIFE}
         pathname={pathname}
         currentView={currentView}
         onItemClick={onItemClick}

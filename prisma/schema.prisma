@@ -94,6 +94,7 @@ model Household {
   voiceNotifications VoiceNotification[]
   habitPatterns      HabitPattern[]
   aminaRequestLogs   AminaRequestLog[]
+  voiceMessages      VoiceMessage[]
   activities         Activity[]
   safeArrivals       SafeArrival[]
   whatsappNumber     String?
@@ -1813,4 +1814,28 @@ model AminaRequestLog {
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId, createdAt])
+}
+
+/**
+ * ═══ MESSAGES VOCAUX PERSONNALISÉS (v25.0) ═══
+ * Laissés depuis les QR (Salon, Entrée…) vers un membre précis
+ * ou toute la famille. Conservés jusqu'à consultation (badge),
+ * écoutés depuis le portail personnel du membre ou le dashboard.
+ */
+model VoiceMessage {
+  id                String    @id @default(uuid())
+  householdId       String
+  zoneSlug          String? // QR d'origine (salon, entree…)
+  senderName        String    @default("Invité")
+  senderKind        String    @default("guest") // "guest" | "member"
+  recipientMemberId String? // null = message pour toute la famille
+  audioBase64       String // data:audio/…;base64 (≤ ~90 s) — TEXT natif en Postgres
+  durationSec       Int       @default(0)
+  isListened        Boolean   @default(false)
+  listenedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  household         Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, createdAt])
+  @@index([householdId, recipientMemberId, isListened])
 }

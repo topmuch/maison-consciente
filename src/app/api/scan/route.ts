@@ -346,6 +346,7 @@ export async function POST(request: NextRequest) {
       familyMessages,
       zonePostIts,
       activeList,
+      activeLists,
       publicSecrets,
       recipes,
       soundscapes,
@@ -431,6 +432,33 @@ export async function POST(request: NextRequest) {
           },
         })
         .catch(() => null),
+      // TOUTES les listes actives du foyer (SmartShop synchronisé v25.0 :
+      // dashboard, QR Salon et QR Personnel partagent la même source)
+      db.shoppingList
+        .findMany({
+          where: { householdId, status: "active" },
+          orderBy: { startedAt: "desc" },
+          take: 20,
+          select: {
+            id: true,
+            name: true,
+            storeName: true,
+            budgetCents: true,
+            spentCents: true,
+            items: {
+              orderBy: { createdAt: "asc" },
+              select: {
+                id: true,
+                productName: true,
+                quantity: true,
+                unit: true,
+                isChecked: true,
+                category: true,
+              },
+            },
+          },
+        })
+        .catch(() => []),
       // Coffre-fort : secrets publics (Wi-Fi, codes…) — déchiffrés, sans mot de passe
       db.secretVault
         .findMany({
@@ -1075,6 +1103,7 @@ export async function POST(request: NextRequest) {
       familyMessages: isEntranceZone ? [] : familyMessages,
       zonePostIts: isEntranceZone ? [] : zonePostIts,
       shoppingList: isEntranceZone ? null : activeList,
+      shoppingLists: isEntranceZone ? [] : activeLists,
       publicSecrets: guestSafeSecrets,
       recipes,
       // Menu de la semaine (module maison → QR Cuisine)

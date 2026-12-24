@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/core/db";
+import { broadcastEvent } from "@/lib/sse";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +23,17 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("get-room-tasks"), zoneSlug: z.string().min(1).max(120) }),
   z.object({ action: z.literal("done-task"), zoneSlug: z.string().min(1).max(120), taskId: z.string().min(1) }),
   z.object({ action: z.literal("get-shop-extras"), zoneSlug: z.string().min(1).max(120) }),
+  z.object({ action: z.literal("get-members"), zoneSlug: z.string().min(1).max(120) }),
+  z.object({
+    action: z.literal("create-list"),
+    zoneSlug: z.string().min(1).max(120),
+    name: z.string().trim().min(1).max(60),
+  }),
   z.object({
     action: z.literal("quick-add"),
     zoneSlug: z.string().min(1).max(120),
     name: z.string().trim().min(1).max(80),
+    listId: z.string().min(1).optional(),
     unit: z.string().trim().max(20).optional(),
     category: z.string().trim().max(40).optional(),
   }),
@@ -104,7 +112,41 @@ export async function POST(request: NextRequest) {
           take: 20,
         }),
       ]);
-      return NextResponse.json({ success: true, favorites, expiring });
+      // TOUTES les listes actives du foyer (SmartShop synchronisé v25.0)
+      const lists = await db.shoppingList.findMany({
+        where: { householdId, status: "active" },
+        orderBy: { startedAt: "desc" },
+        take: 20,
+        select: {
+          id: true,
+          name: true,
+          storeName: true,
+          budgetCents: true,
+          spentCents: true,
+          items: { orderBy: { createdAt: "asc" }, select: { id: true, productName: true, quantity: true, unit: true, isChecked: true, category: true } },
+        },
+      });
+      return NextResponse.json({ success: true, favorites, expiring, lists });
+    }
+
+    /* ── Membres du foyer (avatars pour les messages vocaux personnalisés, v25.0) ── */
+    if (body.action === "get-members") {
+      const members = await db.familyMember.findMany({
+        where: { householdId, isActive: true },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, avatarColor: true },
+        take: 12,
+      });
+      return NextResponse.json({ success: true, members });
+    }
+
+    /* ── QR Salon : créer directement une liste de courses (v25.0) ── */
+    if (body.action === "create-list") {
+      const list = await db.shoppingList.create({
+        data: { householdId, name: body.name.slice(0, 60) },
+      });
+      try { broadcastEvent(householdId, "smart-shop-update", { action: "list-created", listId: list.id, name: list.name, byName: "QR " + zone.name }); } catch { /* silencieux */ }
+      return NextResponse.json({ success: true, list: { id: list.id, name: list.name } });
     }
 
     /* ── Cuisine : « il manque … » → liste de courses active ── */
@@ -112,17 +154,17 @@ export async function POST(request: NextRequest) {
       const name = body.name.slice(0, 80);
       const unit = body.unit?.trim() || "pièce";
       const category = body.category?.trim() || "alimentaire";
-      let list = await db.shoppingList.findFirst({
-        where: { householdId, status: "active" },
-        orderBy: { startedAt: "desc" },
-      });
-      if (!list) {
-        list = await db.shoppingList.create({
-          data: { householdId, name: "Courses maison" },
-        });
-      }
+      const list = body.listId
+        ? await db.shoppingList.findFirst({ where: { householdId, id: body.listId, status: "active" } })
+        : await db.shoppingList.findFirst({
+            where: { householdId, status: "active" },
+            orderBy: { startedAt: "desc" },
+          });
+      const target = list ?? (await db.shoppingList.create({
+        data: { householdId, name: "Courses maison" },
+      }));
       const already = await db.shoppingListItem.findFirst({
-        where: { listId: list.id, productName: name, isChecked: false },
+        where: { listId: target.id, productName: name, isChecked: false },
       });
       const item = already
         ? await db.shoppingListItem.update({
@@ -132,7 +174,7 @@ export async function POST(request: NextRequest) {
         : await db.shoppingListItem.create({
             data: {
               householdId,
-              listId: list.id,
+              listId: target.id,
               productName: name,
               quantity: 1,
               unit,
@@ -140,7 +182,9 @@ export async function POST(request: NextRequest) {
               suggestedBy: "user",
             },
           });
-      return NextResponse.json({ success: true, item, listId: list.id });
+      // Synchronisation live : le dashboard (abonné SSE) voit l'ajout du QR
+      try { broadcastEvent(householdId, "smart-shop-update", { action: "item-added", listId: target.id, item, byName: "QR " + zone.name }); } catch { /* silencieux */ }
+      return NextResponse.json({ success: true, item, listId: target.id });
     }
 
     return NextResponse.json({ success: false, error: "Action inconnue" }, { status: 400 });

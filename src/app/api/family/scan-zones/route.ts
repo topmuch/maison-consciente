@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [zones, activeList, pantryProducts, purchaseHistory, monthlyLists, fridgeItems] = await Promise.all([
+    const [zones, activeList, activeLists, pantryProducts, purchaseHistory, monthlyLists, fridgeItems] = await Promise.all([
       prisma.zone.findMany({
         where: { householdId },
         select: { qrCode: true, name: true },
@@ -92,6 +92,32 @@ export async function GET(req: NextRequest) {
         })
         .catch(() => null),
       // Stock maison (SmartShop)
+      // TOUTES les listes actives du foyer (SmartShop synchronisé v25.0)
+      prisma.shoppingList
+        .findMany({
+          where: { householdId, status: "active" },
+          orderBy: { startedAt: "desc" },
+          take: 20,
+          select: {
+            id: true,
+            name: true,
+            storeName: true,
+            budgetCents: true,
+            spentCents: true,
+            items: {
+              orderBy: { createdAt: "asc" },
+              select: {
+                id: true,
+                productName: true,
+                quantity: true,
+                unit: true,
+                isChecked: true,
+                category: true,
+              },
+            },
+          },
+        })
+        .catch(() => []),
       prisma.pantryProduct
         .findMany({
           where: { householdId },
@@ -192,6 +218,7 @@ export async function GET(req: NextRequest) {
         ? {
             zoneSlug: actionZoneSlug,
             list: activeList,
+            lists: activeLists,
             pantry: pantryProducts.map((p) => ({
               id: p.id,
               name: p.name,

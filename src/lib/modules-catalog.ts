@@ -20,6 +20,12 @@ import {
   Newspaper,
   LifeBuoy,
   Siren,
+  UtensilsCrossed,
+  Wifi,
+  ClipboardList,
+  Tv,
+  PartyPopper,
+  HeartPulse,
   CreditCard,
   Receipt,
   Settings,
@@ -42,6 +48,7 @@ import {
    ═══════════════════════════════════════════════════════ */
 
 export const MODULE_CATEGORY_LABELS = {
+  foyer: 'Vie du foyer',
   maison: 'Maison & pièces',
   cuisine: 'Cuisine & courses',
   famille: 'Famille & organisation',
@@ -54,6 +61,7 @@ export type ModuleCategory = keyof typeof MODULE_CATEGORY_LABELS;
 
 /** Ordre d'affichage des catégories */
 export const MODULE_CATEGORY_ORDER: ModuleCategory[] = [
+  'foyer',
   'maison',
   'cuisine',
   'famille',
@@ -76,13 +84,52 @@ export interface ModuleDef {
 export const MODULES_CATALOG: ModuleDef[] = [
   /* ── Maison & pièces ── */
   {
-    view: 'maison',
-    href: '/dashboard/maison',
-    label: 'Menu du jour & WiFi',
+    href: '/dashboard/menu',
+    label: 'Menu du jour',
     description:
-      'Menu de la semaine, WiFi du foyer et ville (météo exacte) — diffusés automatiquement sur vos QR codes.',
-    icon: Home,
-    category: 'maison',
+      'Menu de la semaine (midi/soir) — diffusé automatiquement dans le QR Cuisine et utilisé par Amina.',
+    icon: UtensilsCrossed,
+    category: 'cuisine',
+  },
+  {
+    href: '/dashboard/wifi',
+    label: 'Wi-Fi',
+    description:
+      'Réseau et mot de passe du foyer — affichés sur le QR d\'Entrée et le QR Maison, révélés au clic.',
+    icon: Wifi,
+    category: 'foyer',
+  },
+  {
+    href: '/dashboard/family-tasks',
+    label: 'Tâches familiales',
+    description:
+      '« Je prends / Fait » — les tâches du foyer que chacun coche depuis les QR et le dashboard.',
+    icon: ClipboardList,
+    category: 'foyer',
+  },
+  {
+    href: '/dashboard/apps-salon',
+    label: 'Apps QR Salon',
+    description:
+      'Grosses tuiles Netflix, TikTok, Spotify… configurables et lancées d\'un tap sur le QR du salon.',
+    icon: Tv,
+    category: 'foyer',
+  },
+  {
+    href: '/dashboard/activities',
+    label: 'Activités',
+    description:
+      'Activités & sorties du foyer, partenaires, horaires — visibles dans le QR Salon.',
+    icon: PartyPopper,
+    category: 'foyer',
+  },
+  {
+    href: '/dashboard/health',
+    label: 'Santé et rappels',
+    description:
+      'Santé du foyer : rappels médicaments, documents et infos de santé partagées.',
+    icon: HeartPulse,
+    category: 'foyer',
   },
   {
     view: 'zones',

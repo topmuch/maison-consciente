@@ -26,8 +26,10 @@ const ACTIVITY_CATEGORIES = [
 type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
 // ─── Zod Schemas ────────────────────────────────────────
+// householdId n'est PLUS demandé au client : il est résolu
+// côté serveur depuis la session (fix « householdId requis »
+// quand le store d'auth n'était pas encore hydraté)
 const createActivitySchema = z.object({
-  householdId: z.string().uuid(),
   title: z.string().min(2, 'Le titre doit contenir au moins 2 caractères').max(100, 'Le titre ne peut pas dépasser 100 caractères'),
   category: z.enum(ACTIVITY_CATEGORIES),
   description: z.string().max(2000, 'La description ne peut pas dépasser 2000 caractères').optional(),
@@ -169,19 +171,19 @@ export async function getActivities(
    2. getActivitiesDashboard — Dashboard (householdId-based)
    ═══════════════════════════════════════════════════════ */
 export async function getActivitiesDashboard(
-  householdId: string,
+  householdId?: string,
   category?: string,
 ): Promise<SuccessResponse | ErrorResponse> {
   try {
     const auth = await getAuthUser();
-    if (!householdId) {
-      return { success: false, error: 'householdId requis' };
-    }
-    if (householdId !== auth.householdId) {
+    // Résolution automatique : le foyer de la SESSION fait foi — l'argument
+    // du client (potentiellement vide avant hydratation) est ignoré.
+    const resolved = householdId || auth.householdId;
+    if (resolved !== auth.householdId) {
       return { success: false, error: 'Foyer invalide' };
     }
 
-    const where: Record<string, unknown> = { householdId };
+    const where: Record<string, unknown> = { householdId: auth.householdId };
 
     if (category && category !== 'all') {
       where.category = category;
@@ -207,7 +209,7 @@ export async function getActivitiesDashboard(
    ═══════════════════════════════════════════════════════ */
 export async function createActivity(
   data: {
-    householdId: string;
+    householdId?: string;
     title: string;
     category: string;
     description?: string;
@@ -230,13 +232,10 @@ export async function createActivity(
       return { success: false, error: firstError };
     }
 
-    if (parsed.data.householdId !== auth.householdId) {
-      return { success: false, error: 'Foyer invalide' };
-    }
-
+    // Le foyer vient TOUJOURS de la session — jamais du client
     const activity = await prisma.activity.create({
       data: {
-        householdId: parsed.data.householdId,
+        householdId: auth.householdId,
         title: parsed.data.title,
         category: parsed.data.category,
         description: parsed.data.description ?? null,

@@ -23,8 +23,9 @@
 import { useCallback, useEffect, use, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { CheckCircle2, DoorOpen, Loader2, MapPin, QrCode, RefreshCw, ShieldCheck, WifiOff, XCircle } from 'lucide-react';
+import { CheckCircle2, DoorOpen, Loader2, MapPin, Mic, QrCode, RefreshCw, ShieldCheck, WifiOff, XCircle } from 'lucide-react';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
+import { VoiceMessagesInbox } from '@/components/scan/voice-messages-inbox';
 import { FrigoMiniCard } from '@/components/frigo/frigo-mini-card';
 import { AdminPanel } from '@/components/scan/admin-panel';
 import { MemberAvatar } from '@/components/scan/family-widgets';
@@ -34,6 +35,7 @@ import { appOffline, dateFR, scanZonesKey, startScanQueueListener } from '@/lib/
 interface SmartShopData {
   zoneSlug: string;
   list: { id: string; name: string; items: Array<{ id: string; productName: string; quantity: number; unit: string; isChecked: boolean }> } | null;
+  lists?: Array<{ id: string; name: string; items: Array<{ id: string; productName: string; quantity: number; unit: string; isChecked: boolean }> }>;
   pantry: PantryItem[];
   budget: PortalBudget;
   history: PurchaseHistoryItem[];
@@ -369,6 +371,7 @@ export function MemberScanClient({ token }: { token: string }) {
               <SmartShopSection
                 accent="#22e3c0"
                 list={smartShop.list}
+                lists={smartShop.lists}
                 pantry={smartShop.pantry}
                 budget={smartShop.budget}
                 history={smartShop.history}
@@ -472,6 +475,7 @@ export function MemberScanClient({ token }: { token: string }) {
             <SmartShopSection
               accent="#22e3c0"
               list={smartShop.list}
+              lists={smartShop.lists}
               pantry={smartShop.pantry}
               budget={smartShop.budget}
               history={smartShop.history}
@@ -480,6 +484,15 @@ export function MemberScanClient({ token }: { token: string }) {
             />
           </div>
         )}
+
+        {/* MESSAGES VOCAUX personnalisés — « Mes messages » + famille (v25.0) */}
+        <div className="mt-5 text-left">
+          <div className="mb-2 flex items-center gap-2">
+            <Mic className="h-4 w-4" style={{ color: '#22d3ee' }} />
+            <h3 className="text-sm font-bold text-white">Messages vocaux</h3>
+          </div>
+          <VoiceMessagesInbox token={token} accent="#22d3ee" />
+        </div>
 
         {/* FRIGO INTELLIGENT — résumé compact : produits qui expirent bientôt */}
         {frigo.length > 0 && (
