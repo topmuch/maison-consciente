@@ -304,11 +304,11 @@ export async function runAminaNotificationsForHousehold(householdId: string, now
   // ── Arrivée d'invité (salutation vocale) ──
   const recentGuestLogs = await db.guestLog.findMany({
     where: { householdId, createdAt: { gte: new Date(now.getTime() - 15 * 60_000) } },
-    select: { id: true, type: true, payload: true },
+    select: { id: true, type: true, payload: true, guestPass: { select: { guestName: true } } },
     take: 5,
   });
   for (const log of recentGuestLogs) {
-    let guestName = 'un invité';
+    let guestName = log.guestPass?.guestName?.trim() || 'un invité';
     try {
       const p = JSON.parse(log.payload) as Record<string, string>;
       if (p.name || p.guestName) guestName = p.name ?? p.guestName;
