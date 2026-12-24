@@ -1,0 +1,3 @@
+"[\n  {\n    \"src\": \"/qrdomotik-logo.png\",\n    \"w\": 64.78125,\n    \"h\": 28,\n    \"complete\": true,\n    \"naturalW\": 236,\n    \"visible\": true\n  }\n]"
+"[\n  {\n    \"url\": \"https://qrdomotik.qrtags.pro/qrdomotik-logo.png\",\n    \"status\": 200,\n    \"size\": 0,\n    \"type\": \"link\"\n  }\n]"
+"{\"imgPixels\":{\"total\":24072,\"transparentPct\":74,\"darkPct\":24,\"otherPct\":2},\"badgeBackground\":\"rgb(107, 70, 193)\"}"
