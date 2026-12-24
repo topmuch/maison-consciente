@@ -9,5 +9,8 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startReminderScheduler } = await import('./lib/reminder-scheduler');
     startReminderScheduler();
+    // AMINA — Centre de Notifications Vocales (Phase 2) : tick 60 s
+    const { startAminaScheduler } = await import('./lib/amina-scheduler');
+    startAminaScheduler();
   }
 }

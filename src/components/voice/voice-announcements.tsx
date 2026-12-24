@@ -218,6 +218,42 @@ export function VoiceAnnouncements() {
     };
     es.addEventListener('appointment:fire', onAppointmentFire as EventListener);
 
+    /* ── AMINA — Notifications vocales (Phase 2) : centre + TTS ── */
+    const onAminaSpeak = (event: MessageEvent) => {
+      try {
+        const data = JSON.parse(event.data) as {
+          id?: string;
+          title?: string;
+          message?: string;
+          priority?: string;
+        };
+        const message = data.message ?? '';
+        if (!message) return;
+        const urgent = data.priority === 'urgent';
+        const emoji = urgent ? '🚨' : '🔔';
+        const title = data.title ?? 'Amina';
+        // Notification écrite — TOUJOURS (même MUTE actif)
+        toast(`${emoji} ${title}`, { description: message });
+        // Annonce vocale — si le son est actif
+        void speak(message, { interrupt: urgent });
+        // Marquer comme lue côté serveur (centre)
+        if (data.id) {
+          void fetch('/api/amina/notifications', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: data.id, isRead: true }),
+          }).catch(() => {});
+        }
+        // Notification navigateur (si permission accordée)
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          new Notification(`${emoji} ${assistantNameRef.current} — ${title}`, { body: message });
+        }
+      } catch {
+        // payload invalide — ignorer
+      }
+    };
+    es.addEventListener('amina:speak', onAminaSpeak as EventListener);
+
     return () => {
       cancelled = true;
       es.close();

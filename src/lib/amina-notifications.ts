@@ -1,0 +1,345 @@
+/* ═══════════════════════════════════════════════════════════════
+   AMINA — CENTRE DE NOTIFICATIONS VOCALES (Phase 2, v22.0)
+
+   Génère et diffuse les notifications de Amina :
+   • PROGRAMMÉES : briefing matin (date + météo + menu), point
+     d'après-midi (courses, frigo, enfants), retour école,
+     dimanche soir (semaine à venir), poubelles la veille.
+   • AUTOMATIQUES : frigo J-3 (attention) / J-1 (urgence) / J-0
+     (consomme aujourd'hui), arrivée d'invité, retard de sortie
+     (seuil configurable par enfant).
+
+   Diffusion : broadcast SSE `amina:speak` → tous les appareils
+   ouverts lisent le message à voix haute (TTS navigateur) ;
+   écriture dans Household.notificationLog (cloche) + table
+   VoiceNotification (centre, anti-doublon par dedupKey unique).
+
+   Heures respectées via Household.timezone (ex: Africa/Dakar).
+   Heures silencieuses : les non-urgentes ne sont pas parlées,
+   mais restent dans le centre.
+   ═══════════════════════════════════════════════════════════════ */
+
+import { db } from '@/lib/db';
+import { broadcastEvent } from '@/lib/sse';
+
+/* ── Configuration par défaut ── */
+
+export interface AminaVoiceConfig {
+  morningTime: string;      // "07:30" (HH:MM local)
+  afternoonTime: string;    // "18:00"
+  schoolCheckEnabled: boolean;
+  schoolCheckTime: string;  // "17:15"
+  trashDay: string;         // "lundi" | "mardi" | …
+  trashTime: string;        // "19:30"
+  sundayTime: string;       // "19:00"
+  quietStart: string;       // "22:00"
+  quietEnd: string;         // "07:00"
+  lateThresholdMin: number; // retard avant alerte vocale (minutes)
+}
+
+const DEFAULT_CONFIG: AminaVoiceConfig = {
+  morningTime: '07:30',
+  afternoonTime: '18:00',
+  schoolCheckEnabled: false,
+  schoolCheckTime: '17:15',
+  trashDay: 'lundi',
+  trashTime: '19:30',
+  sundayTime: '19:00',
+  quietStart: '22:00',
+  quietEnd: '07:00',
+  lateThresholdMin: 30,
+};
+
+const WEEKDAYS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+/* ── Heure locale du foyer ── */
+
+function localParts(date: Date, tz: string) {
+  const fmt = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: tz, weekday: 'long', day: 'numeric', month: 'long',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+  const parts = fmt.formatToParts(date);
+  const get = (t: string) => (parts.find((p) => p.type === t)?.value ?? '').replace('24:', '00:');
+  const weekdayLong = get('weekday');
+  const hour = parseInt(get('hour'), 10);
+  const minute = parseInt(get('minute'), 10);
+  const hhmm = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  const dayIdx = WEEKDAYS_FR.findIndex((w) => weekdayLong.startsWith(w));
+  return {
+    weekdayLong, hour, minute, hhmm,
+    dayOfWeek: dayIdx >= 0 ? dayIdx : date.getDay(),
+    dateKey: `${get('day')}/${get('month')}`,
+  };
+}
+
+const inQuietHours = (hhmm: string, cfg: AminaVoiceConfig): boolean => {
+  if (cfg.quietStart <= cfg.quietEnd) return hhmm >= cfg.quietStart && hhmm < cfg.quietEnd;
+  return hhmm >= cfg.quietStart || hhmm < cfg.quietEnd; // traverse minuit
+};
+
+/* ── Météo Open-Meteo (codes WMO → français) ── */
+
+const WMO_FR: Record<number, string> = {
+  0: 'ciel dégagé', 1: 'plutôt dégagé', 2: 'quelques nuages', 3: 'couvert',
+  45: 'brouillard', 48: 'brouillard givrant', 51: 'bruine légère', 53: 'bruine',
+  55: 'bruine dense', 61: 'pluie légère', 63: 'pluie', 65: 'fortes pluies',
+  71: 'neige légère', 73: 'neige', 75: 'fortes neiges', 80: 'averses',
+  81: 'averses', 82: 'fortes averses', 95: 'orage', 96: 'orage grêle', 99: 'orage grêle',
+};
+
+async function fetchWeather(lat: number, lon: number): Promise<{ temp: number; desc: string } | null> {
+  try {
+    const ctrl = new AbortController();
+    setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&timezone=auto`,
+      { signal: ctrl.signal },
+    );
+    const data = (await res.json()) as { current_weather?: { temperature: number; weathercode: number } };
+    if (!data.current_weather) return null;
+    return {
+      temp: Math.round(data.current_weather.temperature),
+      desc: WMO_FR[data.current_weather.weathercode] ?? 'temps variable',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/* ── Création + diffusion d'une notification ── */
+
+interface Draft {
+  type: string;
+  title: string;
+  message: string;
+  priority?: 'info' | 'normal' | 'urgent';
+  trigger?: 'scheduled' | 'event';
+  dedupKey?: string | null;
+  data?: Record<string, unknown>;
+}
+
+async function emitDraft(householdId: string, d: Draft, speakAllowed: boolean): Promise<boolean> {
+  // Pré-vérification (logs propres) + create silencieux (course entre ticks)
+  if (d.dedupKey) {
+    const exists = await db.voiceNotification.findUnique({
+      where: { householdId_dedupKey: { householdId, dedupKey: d.dedupKey } },
+      select: { id: true },
+    });
+    if (exists) return false;
+  }
+  const created = await db.voiceNotification.create({
+    data: {
+      householdId,
+      type: d.type,
+      title: d.title,
+      message: d.message,
+      priority: d.priority ?? 'normal',
+      trigger: d.trigger ?? 'scheduled',
+      dedupKey: d.dedupKey ?? null,
+      data: JSON.stringify(d.data ?? {}),
+      scheduledFor: new Date(),
+    },
+  }).catch(() => null);
+
+  if (!created) return false;
+
+  if (speakAllowed) {
+    broadcastEvent(householdId, 'amina:speak', {
+      id: created.id, type: d.type, title: d.title,
+      message: d.message, priority: created.priority,
+    });
+    await db.voiceNotification.update({ where: { id: created.id }, data: { spokenAt: new Date() } });
+  }
+
+  // Cloche existante du dashboard (journal persistant)
+  try {
+    const hh = await db.household.findUnique({ where: { id: householdId }, select: { notificationLog: true } });
+    const log = Array.isArray(hh?.notificationLog) ? (hh!.notificationLog as unknown[]) : [];
+    log.unshift({ type: d.type, message: d.message, priority: created.priority, createdAt: new Date().toISOString(), consumed: false, consumedAt: null });
+    await db.household.update({ where: { id: householdId }, data: { notificationLog: log.slice(0, 50) as never } });
+  } catch { /* cloche non bloquante */ }
+
+  return true;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TICK — à appeler toutes les 60 s par le scheduler (et manuellement
+   via ?refresh=1 dans l'API du centre)
+   ═══════════════════════════════════════════════════════════════ */
+
+export async function runAminaNotificationsForHousehold(householdId: string, now = new Date()): Promise<number> {
+  const hh = await db.household.findUnique({
+    where: { id: householdId },
+    select: { timezone: true, aminaVoiceConfig: true, coordinates: true, userPreferences: true },
+  });
+  if (!hh) return 0;
+
+  const raw = (hh.aminaVoiceConfig && typeof hh.aminaVoiceConfig === 'object' ? hh.aminaVoiceConfig : {}) as Record<string, unknown>;
+  const cfg: AminaVoiceConfig = {
+    ...DEFAULT_CONFIG,
+    ...Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== null && v !== undefined)),
+  } as AminaVoiceConfig;
+
+  const tz = hh.timezone || 'Europe/Paris';
+  const loc = localParts(now, tz);
+  const quiet = inQuietHours(loc.hhmm, cfg);
+  const todayKey = `${loc.dayOfWeek}-${loc.dateKey}`;
+  let emitted = 0;
+
+  const push = async (d: Draft, urgent = false) => {
+    const ok = await emitDraft(householdId, d, urgent || !quiet);
+    if (ok) emitted += 1;
+  };
+
+  const coords = hh.coordinates as { lat: number; lon: number } | null;
+  // Météo fetchée UNIQUEMENT si le briefing matin doit partir (1 appel/jour/foyer)
+
+  /* ═══ PROGRAMMÉES ═══ */
+
+  // ── Briefing matin ──
+  if (loc.hhmm === cfg.morningTime) {
+    const weather = coords ? await fetchWeather(coords.lat, coords.lon) : null;
+    const menu = await db.weeklyMenu.findMany({ where: { householdId, dayOfWeek: loc.dayOfWeek }, select: { mealType: true, dishName: true } });
+    const lunch = menu.find((m) => m.mealType === 'lunch')?.dishName;
+    const dinner = menu.find((m) => m.mealType === 'dinner')?.dishName;
+    const eventsToday = await db.calendarEvent.findMany({ where: { householdId, date: { gte: now } }, orderBy: { date: 'asc' }, take: 1, select: { title: true } });
+    const parts: string[] = [`Bonjour ! Nous sommes le ${loc.weekdayLong} ${loc.dateKey}`];
+    if (weather) parts.push(`il fait ${weather.temp} degrés et ${weather.desc}`);
+    if (lunch) parts.push(`aujourd'hui au menu : ${lunch}${dinner ? ` et ce soir, ${dinner}` : ''}`);
+    else if (dinner) parts.push(`ce soir au menu : ${dinner}`);
+    if (eventsToday[0]) parts.push(`à ne pas oublier : ${eventsToday[0].title}`);
+    parts.push('Bonne journée !');
+    await push({
+      type: 'morning_briefing', title: 'Briefing du matin', trigger: 'scheduled',
+      message: parts.join(', ').replace(', Bonjour', ' — Bonjour') + '',
+      priority: 'info', dedupKey: `briefing:${todayKey}`,
+      data: { weather, lunch, dinner },
+    }, false);
+  }
+
+  // ── Point d'après-midi ──
+  if (loc.hhmm === cfg.afternoonTime) {
+    const list = await db.shoppingList.findFirst({ where: { householdId, status: 'active' }, include: { items: { where: { isChecked: false }, select: { productName: true }, take: 8 } } });
+    const items = list?.items ?? [];
+    const menu = await db.weeklyMenu.findMany({ where: { householdId, dayOfWeek: loc.dayOfWeek }, select: { mealType: true, dishName: true } });
+    const dinner = menu.find((m) => m.mealType === 'dinner')?.dishName;
+    const parts: string[] = ['Bonsoir ! Petit point de la maison :'];
+    if (dinner) parts.push(`ce soir au menu, ${dinner}`);
+    if (items.length > 0) parts.push(`il reste ${items.length} articles sur la liste de courses : ${items.slice(0, 4).map((i) => i.productName).join(', ')}`);
+    else parts.push('la liste de courses est à jour');
+    await push({
+      type: 'afternoon_check', title: 'Point du soir', trigger: 'scheduled',
+      message: parts.join('. ') + '.',
+      priority: 'info', dedupKey: `afternoon:${todayKey}`, data: { dinner, remaining: items.length },
+    }, false);
+  }
+
+  // ── Retour école ──
+  if (cfg.schoolCheckEnabled && loc.hhmm === cfg.schoolCheckTime && loc.dayOfWeek >= 1 && loc.dayOfWeek <= 5) {
+    const kids = await db.familyMember.findMany({ where: { householdId, isActive: true, role: 'Child' }, select: { name: true, status: true } });
+    const missing = kids.filter((k) => k.status !== 'home');
+    if (kids.length > 0 && missing.length > 0) {
+      await push({
+        type: 'school_check', title: 'Retour école', trigger: 'scheduled',
+        message: `Vérification du retour d'école : ${missing.map((m) => m.name).join(' et ')} ne ${missing.length > 1 ? 'sont' : 'est'} pas encore ${missing.length > 1 ? 'rentrés' : 'rentré'}${missing.some((m) => m.status === 'school') ? " — encore à l'école" : ''}.`,
+        priority: 'normal', dedupKey: `school:${todayKey}`, data: { missing: missing.map((m) => m.name) },
+      }, false);
+    }
+  }
+
+  // ── Dimanche soir : semaine à venir ──
+  if (loc.dayOfWeek === 0 && loc.hhmm === cfg.sundayTime) {
+    const next = new Date(now.getTime() + 7 * 86_400_000);
+    const events = await db.calendarEvent.findMany({ where: { householdId, date: { gte: now, lte: next } }, orderBy: { date: 'asc' }, take: 5, select: { title: true, date: true } });
+    const tomorrowTrash = cfg.trashDay === WEEKDAYS_FR[1];
+    const parts: string[] = ['Bonsoir ! Voici la semaine à venir :'];
+    if (events.length > 0) parts.push(events.map((e) => e.title).join(', '));
+    else parts.push('aucun événement prévu');
+    if (tomorrowTrash) parts.push('pensez à sortir les poubelles ce soir, ramassage demain');
+    await push({
+      type: 'sunday_evening', title: 'Semaine à venir', trigger: 'scheduled',
+      message: parts.join('. ') + '. Bonne soirée !',
+      priority: 'info', dedupKey: `sunday:${todayKey}`, data: { events: events.length },
+    }, false);
+  }
+
+  // ── Poubelles la veille au soir ──
+  if (loc.hhmm === cfg.trashTime) {
+    const tomorrowIdx = (loc.dayOfWeek + 1) % 7;
+    if (WEEKDAYS_FR[tomorrowIdx] === cfg.trashDay) {
+      await push({
+        type: 'trash_tomorrow', title: 'Poubelles', trigger: 'scheduled',
+        message: 'Poubelles demain matin ! Pensez à les sortir ce soir.',
+        priority: 'normal', dedupKey: `trash:${todayKey}`, data: { trashDay: cfg.trashDay },
+      }, false);
+    }
+  }
+
+  /* ═══ AUTOMATIQUES ═══ */
+
+  // ── Frigo : J-3 attention, J-1 urgence, J-0 consomme aujourd'hui ──
+  const fridgeItems = await db.fridgeItem.findMany({
+    where: { householdId, expirationDate: { lte: new Date(now.getTime() + 3 * 86_400_000) } },
+    select: { id: true, name: true, quantity: true, unit: true, expirationDate: true },
+    take: 20,
+  });
+  for (const item of fridgeItems) {
+    const daysLeft = Math.ceil((item.expirationDate.getTime() - now.getTime()) / 86_400_000);
+    if (daysLeft > 3) continue;
+    const level = daysLeft <= 0 ? 'j0' : daysLeft === 1 ? 'j1' : 'j3';
+    const label = daysLeft <= 0 ? `expire aujourd'hui — consommez-le vite !`
+      : daysLeft === 1 ? `expire demain !` : `expire dans ${daysLeft} jours`;
+    await push({
+      type: `fridge_${level}`,
+      title: daysLeft <= 0 ? `Frigo : ${item.name} aujourd'hui` : `Frigo : ${item.name} J-${daysLeft}`,
+      trigger: 'event',
+      message: `Attention, ${item.name} (${item.quantity} ${item.unit}) ${label}`,
+      priority: daysLeft <= 1 ? 'urgent' : 'info',
+      dedupKey: `frigo:${item.id}:${level}`,
+      data: { itemId: item.id, name: item.name, daysLeft },
+    }, daysLeft <= 1);
+  }
+
+  // ── Arrivée d'invité (salutation vocale) ──
+  const recentGuestLogs = await db.guestLog.findMany({
+    where: { householdId, createdAt: { gte: new Date(now.getTime() - 15 * 60_000) } },
+    select: { id: true, type: true, payload: true },
+    take: 5,
+  });
+  for (const log of recentGuestLogs) {
+    let guestName = 'un invité';
+    try {
+      const p = JSON.parse(log.payload) as Record<string, string>;
+      if (p.name || p.guestName) guestName = p.name ?? p.guestName;
+    } catch { /* payload libre */ }
+    await push({
+      type: 'guest_arrival', title: 'Invité arrivé', trigger: 'event',
+      message: `Bienvenue ${guestName} ! La maison est heureuse de vous recevoir.`,
+      priority: 'normal', dedupKey: `guest:${log.id}`, data: { logId: log.id, logType: log.type },
+    }, false);
+  }
+
+  // ── Retard de sortie (seuil configurable) ──
+  const lateMembers = await db.familyMember.findMany({
+    where: {
+      householdId, isActive: true,
+      status: { notIn: ['home', 'offline'] },
+      expectedHomeBefore: { lt: now },
+    },
+    select: { id: true, name: true, status: true, expectedHomeBefore: true },
+  });
+  for (const m of lateMembers) {
+    if (!m.expectedHomeBefore) continue;
+    const lateMin = Math.floor((now.getTime() - m.expectedHomeBefore.getTime()) / 60_000);
+    if (lateMin < cfg.lateThresholdMin) continue;
+    await push({
+      type: 'late_return', title: `Retard : ${m.name}`, trigger: 'event',
+      message: `Attention : ${m.name} devait rentrer il y a ${lateMin} minutes et n'est pas encore à la maison.`,
+      priority: 'urgent', dedupKey: `late:${m.id}:${loc.dateKey}`,
+      data: { memberId: m.id, name: m.name, lateMin },
+    }, true);
+  }
+
+  return emitted;
+}

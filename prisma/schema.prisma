@@ -91,6 +91,7 @@ model Household {
   /** ═══ AMINA — Base de Connaissances (Phase 1) ═══ */
   houseRules         HouseRule[]
   houseContacts      HouseContact[]
+  voiceNotifications VoiceNotification[]
   activities         Activity[]
   safeArrivals       SafeArrival[]
   whatsappNumber     String?
@@ -100,6 +101,8 @@ model Household {
   userPreferences    Json? // { "musicGenre":"jazz", "zodiacSign":null, "dietaryRestrictions":[], "learningMode":true, "knownInterests":[] }
   /** ═══ AMINA — Préférences générales de la Base de Connaissances ═══ */
   knowledgePrefs     Json? // { "music":"Jazz", "movies":"Action", "temperature":"22°C", "cookingStyle":"Sénégalais" }
+  /** ═══ AMINA — Configuration du Centre de Notifications Vocales (Phase 2) ═══ */
+  aminaVoiceConfig   Json? // { morningTime:"07:30", afternoonTime:"18:00", schoolCheckEnabled:true, trashDay:"lundi", trashTime:"19:30", quietStart:"22:00", quietEnd:"07:00", lateThresholdMin:30 }
   /**
    * ═══ HOSPITALITY EXTENDED ═══
    */
@@ -1734,4 +1737,33 @@ model HouseContact {
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId])
+}
+
+/**
+ * ═══ AMINA — CENTRE DE NOTIFICATIONS VOCALES (Phase 2) ═══
+ * Notifications programmées (briefing matin, point d'après-midi,
+ * retour école, dimanche soir) et automatiques (frigo J-3/J-1/J-0,
+ * poubelles la veille, arrivée invité, retard de sortie).
+ * Le scheduler serveur les diffuse en SSE (`amina:speak`) → les
+ * appareils ouverts les lisent à voix haute ; le centre les liste.
+ */
+model VoiceNotification {
+  id           String    @id @default(uuid())
+  householdId  String
+  type         String // "morning_briefing" | "afternoon_check" | "school_check" | "sunday_evening" | "trash_tomorrow" | "fridge_j3" | "fridge_j1" | "fridge_j0" | "guest_arrival" | "late_return"
+  title        String // Titre court (centre de notifications)
+  message      String // Texte complet que Amina lit à voix haute
+  priority     String    @default("normal") // "info" | "normal" | "urgent"
+  trigger      String    @default("scheduled") // "scheduled" | "event"
+  data         String    @default("{}") // JSON contextuel (produit, membre, invité…)
+  dedupKey     String? // Clé d'unicité (briefing:2026-12-24, frigo:{id}:j1, guest:{logId}…) — anti-doublon
+  scheduledFor DateTime?
+  spokenAt     DateTime? // Quand Amina l'a lue sur un appareil
+  isRead       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, dedupKey])
+  @@index([householdId, isRead, createdAt(sort: Desc)])
+  @@index([householdId, createdAt(sort: Desc)])
 }
