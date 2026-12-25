@@ -23,8 +23,7 @@
 import { useCallback, useEffect, use, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { CheckCircle2, DoorOpen, Loader2, MapPin, Mic, QrCode, RefreshCw, ShieldCheck, ShoppingCart, WifiOff, XCircle } from 'lucide-react';
-import { SmartShopSection } from '@/components/scan/smart-shop-section';
+import { CheckCircle2, ChevronRight, DoorOpen, Loader2, MapPin, Mic, QrCode, RefreshCw, ShieldCheck, ShoppingCart, WifiOff, XCircle } from 'lucide-react';
 import type { CompletedListData } from '@/components/scan/portal-widgets';
 import { VoiceMessagesInbox } from '@/components/scan/voice-messages-inbox';
 import { FrigoMiniCard } from '@/components/frigo/frigo-mini-card';
@@ -350,8 +349,7 @@ export function MemberScanClient({ token }: { token: string }) {
             <DoorOpen className="h-4 w-4" />
             Ouvrir le portail {selectedZone.name}
           </Link>
-          {/* SMARTSHOP — application courses complète (PWA) : le token
-              du membre EST l'autorisation → /shop?token=… */}
+          {/* SMARTSHOP — PWA /shop : le token du membre EST l'autorisation → /shop?token=… */}
           <Link
             href={`/shop?token=${encodeURIComponent(token)}`}
             className="mb-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#6B46C1]/20 text-sm font-bold text-[#c4b5fd] transition-colors hover:bg-[#6B46C1]/30"
@@ -376,23 +374,8 @@ export function MemberScanClient({ token }: { token: string }) {
               Mode Admin — Gérer la maison
             </button>
           )}
-          {/* SmartShop — onglet → sous-onglets « Liste des courses » / « Scanner » */}
-          {smartShop && (
-            <div className="mt-5 text-left">
-              <SmartShopSection
-                accent="#22e3c0"
-                list={smartShop.list}
-                lists={smartShop.lists}
-                pantry={smartShop.pantry}
-                budget={smartShop.budget}
-                history={smartShop.history}
-                zoneSlug={smartShop.zoneSlug}
-                memberToken={token}
-                completedLists={smartShop.completedLists}
-                onListChanged={() => void refreshSmartShop()}
-              />
-            </div>
-          )}
+          {/* V33 : l'onglet SmartShop embarqué est remplacé par le lien
+              « Ouvrir SmartShop » ci-dessus → PWA /shop?token=… */}
           {/* FRIGO INTELLIGENT — résumé compact : produits qui expirent bientôt */}
           {frigo.length > 0 && (
             <div className="mt-5 text-left">
@@ -483,23 +466,34 @@ export function MemberScanClient({ token }: { token: string }) {
           </button>
         )}
 
-        {/* SmartShop — onglet → sous-onglets « Liste des courses » / « Scanner » */}
-        {smartShop && (
-          <div className="mt-7 text-left">
-            <SmartShopSection
-              accent="#22e3c0"
-              list={smartShop.list}
-              lists={smartShop.lists}
-              pantry={smartShop.pantry}
-              budget={smartShop.budget}
-              history={smartShop.history}
-              zoneSlug={smartShop.zoneSlug}
-              memberToken={token}
-              completedLists={smartShop.completedLists}
-              onListChanged={() => void refreshSmartShop()}
-            />
-          </div>
-        )}
+          {/* SMARTSHOP — carte lien vers la PWA /shop (remplace l'onglet embarqué) :
+              le token du membre EST l'autorisation → /shop?token=… */}
+          <Link
+            href={`/shop?token=${encodeURIComponent(token)}`}
+            className="mt-7 flex items-center gap-3 rounded-2xl border border-[#6B46C1]/35 bg-[#6B46C1]/[0.12] p-4 text-left transition-colors hover:bg-[#6B46C1]/20"
+          >
+            <span
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+              style={{ background: 'linear-gradient(135deg, #6B46C1, #8B5CF6)' }}
+              aria-hidden="true"
+            >
+              <ShoppingCart className="h-5 w-5 text-white" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-extrabold text-white">
+                SmartShop — Courses & Frigo
+                {smartShop?.list ? (
+                  <span className="ml-1.5 rounded-full bg-[#22e3c0]/15 px-2 py-0.5 text-[10px] font-bold text-[#22e3c0]">
+                    {smartShop.list.items.filter((i) => !i.isChecked).length} à acheter
+                  </span>
+                ) : null}
+              </span>
+              <span className="mt-0.5 block text-xs leading-snug text-white/60">
+                Liste guidée, scanner de produits, promos, itinéraire et frigo automatique
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-white/50" />
+          </Link>
 
         {/* MESSAGES VOCAUX personnalisés — « Mes messages » + famille (v25.0) */}
         <div className="mt-5 text-left">

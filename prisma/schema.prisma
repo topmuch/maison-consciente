@@ -143,6 +143,8 @@ model Household {
   roomTasks          RoomTask[]
   /** Vie pratique : boutons rapides de courses (QR cuisine) */
   shoppingFavorites  ShoppingFavorite[]
+  /** SMART SHOP : promos saisies par l'admin (onglet Promos de /shop) */
+  shopPromos         ShopPromo[]
   /**
    * ═══ DIVERTISSEMENT — PLAYLISTS & MÉDIAS ═══
    */
@@ -1120,6 +1122,34 @@ model ShoppingFavorite {
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([householdId, sortOrder])
+}
+
+/**
+ * ═══ SMART SHOP — Promotion saisie par l'admin (MVP manuel) ═══
+ * Cards visuelles de l'onglet Promos de la PWA /shop : l'admin crée
+ * les promos en cours (produit, magasin, prix avant/après) et les
+ * membres les ajoutent à leur liste en 1 clic.
+ */
+model ShopPromo {
+  id            String    @id @default(uuid())
+  householdId   String
+  title         String // Nom du produit promu ("Riz parfumé 5 kg")
+  storeName     String // Magasin ("Auchan Liberté 6")
+  category      String    @default("alimentaire")
+  oldPriceCents Int // Prix habituel (barré)
+  newPriceCents Int // Prix promo (mis en avant)
+  imageUrl      String? // Photo optionnelle du produit/du flyer
+  note          String? // Précision libre ("Limité à 2 par client")
+  active        Boolean   @default(true)
+  startsAt      DateTime? // Début de validité (optionnel)
+  endsAt        DateTime? // Fin de validité (optionnel)
+  createdByName String    @default("Admin") // Qui a créé la promo
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, active])
+  @@index([householdId, endsAt])
 }
 
 /**

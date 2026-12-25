@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import type { Prisma } from '@prisma/client';
 import { getOptionalAuthUser } from '@/lib/server-auth';
 import { resolveMemberByToken } from '@/lib/qr-owner';
 import { broadcastEvent } from '@/lib/sse';
@@ -336,7 +337,7 @@ async function statsPayload(householdId: string) {
   const byCategory: Record<string, number> = {};
   for (const s of sessions) {
     monthTotalCents += s.totalCents;
-    const items = (Array.isArray(s.items) ? s.items : []) as SessionItem[];
+    const items = (Array.isArray(s.items) ? (s.items as unknown as SessionItem[]) : []);
     for (const it of items) {
       const cat = it.category ?? 'autre';
       byCategory[cat] = (byCategory[cat] ?? 0) + it.unitPriceCents * it.quantity;
@@ -350,8 +351,9 @@ async function statsPayload(householdId: string) {
   };
 }
 
-async function fullState(householdId: string, userName: string) {
-  const [lists, sessions, fridge, favorites, stats, completedLists] = await Promise.all([
+async function fullState(householdId: string, userName: string, allPromos = false) {
+  const now = new Date();
+  const [lists, sessions, fridge, favorites, stats, completedLists, promos] = await Promise.all([
     prisma.shoppingList.findMany({
       where: { householdId, status: 'active' },
       orderBy: { startedAt: 'desc' },
@@ -371,6 +373,25 @@ async function fullState(householdId: string, userName: string) {
       take: 20,
       include: { items: true },
     }),
+    // Promos du foyer (onglet Promos de la PWA /shop + gestion admin) :
+    // mobile = actives dans leur fenêtre de validité ; admin (session) = toutes.
+    prisma.shopPromo.findMany({
+      where: allPromos
+        ? { householdId }
+        : {
+            householdId,
+            active: true,
+            OR: [
+              { startsAt: null },
+              { startsAt: { lte: now } },
+            ],
+            AND: [
+              { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+            ],
+          },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
   ]);
 
   return {
@@ -381,6 +402,7 @@ async function fullState(householdId: string, userName: string) {
     fridgeStats: fridge.stats,
     favorites,
     stats,
+    promos,
     me: userName,
   };
 }
@@ -398,6 +420,7 @@ interface Body {
 export async function POST(request: NextRequest) {
   let householdId = '';
   let userName = 'Un membre';
+  let viaSession = false;
   try {
     const limit = rateLimit(`shop-v2:${clientIp(request)}`, 120, 60_000);
     if (limit.limited) return fail(429, 'Trop de requêtes — réessayez dans une minute');
@@ -410,6 +433,7 @@ export async function POST(request: NextRequest) {
     const auth = await getOptionalAuthUser();
     householdId = auth?.householdId ?? '';
     userName = auth?.user?.name ?? 'Un membre';
+    viaSession = Boolean(householdId);
 
     /* 2) Sans session : QR Personnel — le token du membre EST
        l'autorisation (même modèle que /api/smart-shop/portal).
@@ -429,7 +453,7 @@ export async function POST(request: NextRequest) {
 
     /* ═════════ ÉTAT ═════════ */
     if (action === 'get-state') {
-      const state = await fullState(householdId, userName);
+      const state = await fullState(householdId, userName, viaSession);
       return NextResponse.json({ success: true, ...state });
     }
 
@@ -771,7 +795,7 @@ export async function POST(request: NextRequest) {
           householdId,
           status: 'closed',
           currency: 'XOF',
-          items: sessionItems,
+          items: sessionItems as unknown as Prisma.InputJsonValue,
           totalCents,
           storeName,
           openedAt: list.startedAt,
@@ -781,7 +805,7 @@ export async function POST(request: NextRequest) {
 
       /* Remplissage AUTO du frigo : emplacement + péremption par catégorie.
          Le foyer ajuste ensuite chaque produit (Frigo/Congélateur/Placard). */
-      const fridgeItems = [];
+      const fridgeItems: Awaited<ReturnType<typeof prisma.fridgeItem.create>>[] = [];
       for (const i of checkedItems) {
         const rule = ruleFor(i.category);
         const created = await prisma.fridgeItem.create({
@@ -1039,7 +1063,7 @@ export async function POST(request: NextRequest) {
         });
         if (!session) return fail(404, 'Session introuvable');
         name = `Récap ${session.closedAt?.toLocaleDateString('fr-FR') ?? 'courses'}`;
-        const items = (Array.isArray(session.items) ? session.items : []) as SessionItem[];
+        const items = (Array.isArray(session.items) ? (session.items as unknown as SessionItem[]) : []);
         for (const i of items) {
           itemsToCreate.push({
             barcode: i.barcode,
@@ -1083,6 +1107,86 @@ export async function POST(request: NextRequest) {
         include: { items: { orderBy: { sortOrder: 'asc' } } },
       });
       return NextResponse.json({ success: true, list: created });
+    }
+
+    /* ═════════ PROMOS (onglet Promos — saisie admin, ajout membre) ═════════ */
+    if (action === 'create-promo') {
+      /* Réservé à la session dashboard (admin QR Cuisine) — un membre
+         via token QR Personnel ne peut pas créer de promos. */
+      if (!viaSession) return fail(403, 'Réservé à l\u2019administrateur du foyer');
+      const title = String(body.title ?? '').trim().slice(0, 120);
+      const storeName = String(body.storeName ?? '').trim().slice(0, 60);
+      if (!title) return fail(400, 'Nom du produit requis');
+      if (!storeName) return fail(400, 'Nom du magasin requis');
+      const oldPriceCents = Math.max(0, Math.round(Number(body.oldPriceCents ?? 0)) || 0);
+      const newPriceCents = Math.max(0, Math.round(Number(body.newPriceCents ?? 0)) || 0);
+      if (!newPriceCents) return fail(400, 'Prix promo requis');
+      const promo = await prisma.shopPromo.create({
+        data: {
+          householdId,
+          title,
+          storeName,
+          category: typeof body.category === 'string' && body.category ? body.category : 'alimentaire',
+          oldPriceCents,
+          newPriceCents,
+          imageUrl: typeof body.imageUrl === 'string' && body.imageUrl.trim() ? body.imageUrl.trim() : null,
+          note: typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 200) : null,
+          active: body.active !== false,
+          startsAt: typeof body.startsAt === 'string' && body.startsAt ? new Date(body.startsAt) : null,
+          endsAt: typeof body.endsAt === 'string' && body.endsAt ? new Date(body.endsAt) : null,
+          createdByName: userName,
+        },
+      });
+      broadcast(householdId, { action, promoId: promo.id, byName: userName });
+      return NextResponse.json({ success: true, promo });
+    }
+
+    if (action === 'update-promo') {
+      if (!viaSession) return fail(403, 'Réservé à l\u2019administrateur du foyer');
+      const promoId = String(body.promoId ?? '');
+      const existing = await prisma.shopPromo.findFirst({ where: { id: promoId, householdId } });
+      if (!existing) return fail(404, 'Promo introuvable');
+      const data: Record<string, unknown> = {};
+      if (typeof body.title === 'string' && body.title.trim()) data.title = body.title.trim().slice(0, 120);
+      if (typeof body.storeName === 'string' && body.storeName.trim()) data.storeName = body.storeName.trim().slice(0, 60);
+      if (typeof body.category === 'string' && body.category) data.category = body.category;
+      if (body.oldPriceCents !== undefined) data.oldPriceCents = Math.max(0, Math.round(Number(body.oldPriceCents) || 0));
+      if (body.newPriceCents !== undefined) data.newPriceCents = Math.max(0, Math.round(Number(body.newPriceCents) || 0));
+      if (typeof body.imageUrl === 'string') data.imageUrl = body.imageUrl.trim() || null;
+      if (typeof body.note === 'string') data.note = body.note.trim() || null;
+      if (typeof body.active === 'boolean') data.active = body.active;
+      if (typeof body.startsAt === 'string') data.startsAt = body.startsAt ? new Date(body.startsAt) : null;
+      if (typeof body.endsAt === 'string') data.endsAt = body.endsAt ? new Date(body.endsAt) : null;
+      const promo = await prisma.shopPromo.update({ where: { id: existing.id }, data });
+      broadcast(householdId, { action, promoId: promo.id, byName: userName });
+      return NextResponse.json({ success: true, promo });
+    }
+
+    if (action === 'delete-promo') {
+      if (!viaSession) return fail(403, 'Réservé à l\u2019administrateur du foyer');
+      const promoId = String(body.promoId ?? '');
+      const existing = await prisma.shopPromo.findFirst({ where: { id: promoId, householdId } });
+      if (!existing) return fail(404, 'Promo introuvable');
+      await prisma.shopPromo.delete({ where: { id: existing.id } });
+      broadcast(householdId, { action, promoId: existing.id, byName: userName });
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'get-promos') {
+      const now = new Date();
+      const promos = await prisma.shopPromo.findMany({
+        where: viaSession && body.all === true
+          ? { householdId }
+          : {
+              householdId,
+              active: true,
+              OR: [{ startsAt: null }, { startsAt: { lte: now } }],
+              AND: [{ OR: [{ endsAt: null }, { endsAt: { gte: now } }] }],
+            },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      });
+      return NextResponse.json({ success: true, promos });
     }
 
     return fail(400, `Action inconnue : ${action}`);

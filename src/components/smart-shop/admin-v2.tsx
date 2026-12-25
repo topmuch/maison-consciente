@@ -25,7 +25,7 @@ import { motion } from 'framer-motion';
 import {
   ShoppingCart, ListChecks, Receipt, Refrigerator, Snowflake, Package,
   LogOut, Plus, Pencil, Trash2, Check, RotateCcw, Download, Loader2, X,
-  MapPin, Wallet, TrendingUp, AlertTriangle, FileDown, Sparkles, Settings,
+  MapPin, Wallet, TrendingUp, AlertTriangle, FileDown, Sparkles, Settings, Tag,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useShopRealtime } from '@/hooks/use-shop-realtime';
@@ -79,6 +79,12 @@ interface FridgeItemT {
   addedBy: string | null; addedFrom: string; estimatedPriceCents: number | null;
 }
 interface FavoriteT { id: string; name: string; unit: string; category: string; sortOrder: number; }
+interface PromoT {
+  id: string; title: string; storeName: string; category: string;
+  oldPriceCents: number; newPriceCents: number; imageUrl: string | null;
+  note: string | null; active: boolean; startsAt: string | null;
+  endsAt: string | null; createdByName: string;
+}
 interface StateData {
   lists: ShopListT[];
   sessions: SessionT[];
@@ -86,6 +92,7 @@ interface StateData {
   fridge: FridgeItemT[];
   fridgeStats: { total: number; expiringSoon: number; expired: number; consumedMonth: number; wastePreventedCents: number };
   favorites: FavoriteT[];
+  promos: PromoT[];
   stats: { monthTotalCents: number; monthSessions: number; byCategory: Record<string, number>; avgSessionCents: number };
   me: string;
 }
@@ -114,7 +121,7 @@ async function shopApi<T = Record<string, unknown>>(
    ───────────────────────────────────────────────────────── */
 
 export function SmartShopAdminV2() {
-  const [tab, setTab] = useState<'todo' | 'done' | 'fridge' | 'stats'>('todo');
+  const [tab, setTab] = useState<'todo' | 'promos' | 'done' | 'fridge' | 'stats'>('todo');
   const [data, setData] = useState<StateData | null>(null);
   const [loading, setLoading] = useState(true);
   const [rtOnline, setRtOnline] = useState(false);
@@ -143,6 +150,18 @@ export function SmartShopAdminV2() {
   const [storeFilter, setStoreFilter] = useState('');
   const [minAmt, setMinAmt] = useState('');
   const [maxAmt, setMaxAmt] = useState('');
+
+  /* Gestion des promos (onglet Promos — saisie manuelle MVP, spec v33) */
+  const [promoFormOpen, setPromoFormOpen] = useState(false);
+  const [promoEditId, setPromoEditId] = useState<string | null>(null);
+  const [promoTitle, setPromoTitle] = useState('');
+  const [promoStore, setPromoStore] = useState('');
+  const [promoCat, setPromoCat] = useState('alimentaire');
+  const [promoOldPrice, setPromoOldPrice] = useState('');
+  const [promoNewPrice, setPromoNewPrice] = useState('');
+  const [promoNote, setPromoNote] = useState('');
+  const [promoEndsAt, setPromoEndsAt] = useState('');
+  const [promoSaving, setPromoSaving] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -364,7 +383,7 @@ export function SmartShopAdminV2() {
     });
   };
 
-  const recreateSession = async (s: SessionT) => {
+  const recreateSession = async (s: { id: string }) => {
     try {
       await shopApi('recreate-list', { sessionId: s.id });
       toast.success('Liste recréée — onglet « Courses à faire »');
@@ -434,6 +453,7 @@ export function SmartShopAdminV2() {
           {/* Navigation — SmartShop · Frigo · Stats · Historique · Paramètres (spec) */}
           <nav className="flex flex-col gap-1 px-3" aria-label="Navigation SmartShop">
             <SideBtn active={tab === 'todo'} onClick={() => setTab('todo')} icon={<ShoppingCart className="h-4 w-4" />} label="SmartShop" badge={data?.lists.length ?? 0} />
+            <SideBtn active={tab === 'promos'} onClick={() => setTab('promos')} icon={<Tag className="h-4 w-4" />} label="Promos" badge={(data?.promos ?? []).filter((p) => p.active).length || undefined} />
             <SideBtn active={tab === 'fridge'} onClick={() => setTab('fridge')} icon={<Refrigerator className="h-4 w-4" />} label="Frigo" badge={data?.fridgeStats.expiringSoon ?? 0} danger={(data?.fridgeStats.expiringSoon ?? 0) > 0} />
             <SideBtn active={tab === 'stats'} onClick={() => setTab('stats')} icon={<TrendingUp className="h-4 w-4" />} label="Stats" />
             <SideBtn active={tab === 'done'} onClick={() => setTab('done')} icon={<Receipt className="h-4 w-4" />} label="Historique" badge={data?.sessions.length ?? 0} />
@@ -485,6 +505,7 @@ export function SmartShopAdminV2() {
           {/* Onglets mobiles */}
           <div className="flex gap-2 overflow-x-auto border-b border-white/10 px-4 py-3 md:hidden">
             <MobileTab active={tab === 'todo'} onClick={() => setTab('todo')} label="À faire" />
+            <MobileTab active={tab === 'promos'} onClick={() => setTab('promos')} label="Promos" />
             <MobileTab active={tab === 'done'} onClick={() => setTab('done')} label="Faites" />
             <MobileTab active={tab === 'fridge'} onClick={() => setTab('fridge')} label="Frigo" />
             <MobileTab active={tab === 'stats'} onClick={() => setTab('stats')} label="Stats" />
@@ -495,6 +516,7 @@ export function SmartShopAdminV2() {
 
           <motion.div key={tab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="p-5 sm:p-7">
             {tab === 'todo' && renderTodo()}
+            {tab === 'promos' && renderPromosAdmin()}
             {tab === 'done' && renderDone()}
             {tab === 'fridge' && renderFridge()}
             {tab === 'stats' && renderStats()}
@@ -644,15 +666,15 @@ export function SmartShopAdminV2() {
               </div>
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2">
-              <button onClick={() => downloadTicketPNG({ ...ticketModal, createdAt: new Date(ticketModal.createdAt) })}
-                className="flex flex-col items-center gap-1 rounded-xl border border-white/15 py-3 text-[11px] font-bold" style={{ color: MUTED_W }}>
+              <button onClick={() => downloadTicketPNG({ ...ticketModal, createdAt: new Date(ticketModal.createdAt ?? new Date()) })}
+                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/15 py-3 text-[11px] font-bold" style={{ color: MUTED_W }}>
                 <Download className="h-4 w-4" /> PNG
               </button>
-              <button onClick={() => shareTicketWhatsApp({ ...ticketModal, createdAt: new Date(ticketModal.createdAt) })}
+              <button onClick={() => shareTicketWhatsApp({ ...ticketModal, createdAt: new Date(ticketModal.createdAt ?? new Date()) })}
                 className="flex flex-col items-center gap-1 rounded-xl border border-white/15 py-3 text-[11px] font-bold" style={{ color: MUTED_W }}>
                 <FileDown className="h-4 w-4" /> WhatsApp
               </button>
-              <button onClick={() => void recreateSession(ticketModal)}
+              <button onClick={() => void recreateSession({ id: ticketModal.sessionId })}
                 className="flex flex-col items-center gap-1 rounded-xl py-3 text-[11px] font-bold text-white" style={{ background: PURPLE }}>
                 <RotateCcw className="h-4 w-4" /> Recréer
               </button>
@@ -913,13 +935,213 @@ export function SmartShopAdminV2() {
     );
   }
 
-  function StatCard({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
+  function StatCard({ label, value, icon, accent }: { label: string; value: string; icon: ReactNode; accent?: boolean }) {
     return (
-      <div className={`${CARD} p-4`}>
-        <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest" style={{ color: MUTED_W }}>
+      <div className={`${CARD} p-4`} style={accent ? { borderColor: 'rgba(255,122,89,0.45)', background: 'rgba(255,122,89,0.10)' } : undefined}>
+        <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest" style={{ color: accent ? '#FF7A59' : MUTED_W }}>
           {icon} {label}
         </div>
         <p className="mt-1.5 text-lg font-extrabold tabular-nums">{value}</p>
+      </div>
+    );
+  }
+
+  /* ═══ VUE PROMOS — saisie manuelle des promotions (MVP, spec v33) ═══ */
+  const openPromoForm = (p?: PromoT) => {
+    if (p) {
+      setPromoEditId(p.id);
+      setPromoTitle(p.title);
+      setPromoStore(p.storeName);
+      setPromoCat(p.category);
+      setPromoOldPrice(p.oldPriceCents ? String(Math.round(p.oldPriceCents / 100)) : '');
+      setPromoNewPrice(p.newPriceCents ? String(Math.round(p.newPriceCents / 100)) : '');
+      setPromoNote(p.note ?? '');
+      setPromoEndsAt(p.endsAt ? new Date(p.endsAt).toISOString().slice(0, 10) : '');
+    } else {
+      setPromoEditId(null);
+      setPromoTitle('');
+      setPromoStore('');
+      setPromoCat('alimentaire');
+      setPromoOldPrice('');
+      setPromoNewPrice('');
+      setPromoNote('');
+      setPromoEndsAt('');
+    }
+    setPromoFormOpen(true);
+  };
+
+  const submitPromo = async () => {
+    const title = promoTitle.trim();
+    const storeName = promoStore.trim();
+    const newPriceCents = Math.round(parseFloat(promoNewPrice.replace(',', '.')) * 100) || 0;
+    if (!title) { toast.error('Nom du produit requis'); return; }
+    if (!storeName) { toast.error('Nom du magasin requis'); return; }
+    if (!newPriceCents) { toast.error('Prix promo requis'); return; }
+    setPromoSaving(true);
+    try {
+      const payload = {
+        title,
+        storeName,
+        category: promoCat,
+        oldPriceCents: Math.round(parseFloat(promoOldPrice.replace(',', '.')) * 100) || 0,
+        newPriceCents,
+        note: promoNote.trim() || null,
+        endsAt: promoEndsAt || null,
+      };
+      if (promoEditId) {
+        await shopApi('update-promo', { promoId: promoEditId, ...payload });
+        toast.success('Promo mise à jour — visible dans /shop en temps réel');
+      } else {
+        await shopApi('create-promo', payload);
+        toast.success('Promo créée — visible dans /shop en temps réel');
+      }
+      setPromoFormOpen(false);
+      void refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Enregistrement impossible');
+    } finally {
+      setPromoSaving(false);
+    }
+  };
+
+  const togglePromoActive = async (p: PromoT) => {
+    try {
+      await shopApi('update-promo', { promoId: p.id, active: !p.active });
+      toast.success(p.active ? 'Promo désactivée' : 'Promo réactivée');
+      void refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Action impossible');
+    }
+  };
+
+  const deletePromo = async (p: PromoT) => {
+    if (!window.confirm(`Supprimer définitivement la promo « ${p.title} » ?`)) return;
+    try {
+      await shopApi('delete-promo', { promoId: p.id });
+      toast.success('Promo supprimée');
+      void refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Suppression impossible');
+    }
+  };
+
+  function renderPromosAdmin() {
+    const promos = data?.promos ?? [];
+    const now = Date.now();
+    return (
+      <div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-extrabold tracking-tight">Promos du foyer</h1>
+            <p className="text-xs" style={{ color: MUTED_W }}>
+              {promos.length} promotion(s) — visibles dans l&apos;onglet Promos de la PWA /shop, ajout à la liste en 1 clic.
+            </p>
+          </div>
+          <button
+            onClick={() => openPromoForm()}
+            className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white"
+            style={{ background: PURPLE }}
+          >
+            <Plus className="h-4 w-4" /> Nouvelle promo
+          </button>
+        </div>
+
+        {promos.length === 0 ? (
+          <div className={`${CARD} flex flex-col items-center gap-3 p-10 text-center`}>
+            <Tag className="h-9 w-9" style={{ color: TEAL }} />
+            <p className="text-sm font-bold text-white">Aucune promo pour le moment</p>
+            <p className="max-w-sm text-xs" style={{ color: MUTED_W }}>
+              Créez les promotions en cours dans vos magasins (produit, prix avant/après, validité) — la famille les voit immédiatement sur /shop.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {promos.map((p) => {
+              const pct = p.oldPriceCents > 0 ? Math.round(((p.oldPriceCents - p.newPriceCents) / p.oldPriceCents) * 100) : 0;
+              const expired = p.endsAt ? new Date(p.endsAt).getTime() < now : false;
+              return (
+                <div key={p.id} className={`${CARD} p-4 ${p.active && !expired ? '' : 'opacity-60'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-extrabold text-white">{p.title}</p>
+                      <p className="mt-0.5 truncate text-[11px]" style={{ color: MUTED_W }}>{p.storeName} · {p.category}</p>
+                    </div>
+                    {pct > 0 && (
+                      <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white" style={{ background: CORAL }}>
+                        -{pct} %
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-2">
+                    {p.oldPriceCents > 0 && <span className="text-xs line-through" style={{ color: MUTED_W }}>{fmt(p.oldPriceCents)}</span>}
+                    <span className="text-lg font-extrabold tabular-nums" style={{ color: TEAL }}>{fmt(p.newPriceCents)}</span>
+                  </div>
+                  {p.note && <p className="mt-1 line-clamp-2 text-[11px]" style={{ color: MUTED_W }}>{p.note}</p>}
+                  <p className="mt-1.5 text-[10px]" style={{ color: expired ? CORAL : MUTED_W }}>
+                    {p.endsAt
+                      ? expired
+                        ? `Expirée depuis le ${new Date(p.endsAt).toLocaleDateString('fr-FR')}`
+                        : `Valable jusqu'au ${new Date(p.endsAt).toLocaleDateString('fr-FR')}`
+                      : 'Sans limite de date'}
+                    {' · '}créée par {p.createdByName}
+                  </p>
+                  <div className="mt-3 flex gap-1.5">
+                    <button
+                      onClick={() => void togglePromoActive(p)}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/15 py-2 text-[10px] font-bold"
+                      style={{ color: p.active ? CORAL : TEAL }}
+                      aria-label={p.active ? 'Désactiver la promo' : 'Activer la promo'}
+                    >
+                      {p.active ? 'Désactiver' : 'Réactiver'}
+                    </button>
+                    <button
+                      onClick={() => openPromoForm(p)}
+                      className="rounded-lg border border-white/15 p-2" style={{ color: MUTED_W }}
+                      aria-label={`Modifier la promo ${p.title}`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => void deletePromo(p)}
+                      className="rounded-lg border border-[#ff6b4a]/30 p-2" style={{ color: '#ff6b4a' }}
+                      aria-label={`Supprimer la promo ${p.title}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Formulaire créer / modifier */}
+        <DarkModal open={promoFormOpen} onClose={() => setPromoFormOpen(false)} title={promoEditId ? 'Modifier la promo' : 'Nouvelle promo'}>
+          <input value={promoTitle} onChange={(e) => setPromoTitle(e.target.value)} placeholder="Produit promu (ex. Riz parfumé 5 kg)" className={darkInput} />
+          <input value={promoStore} onChange={(e) => setPromoStore(e.target.value)} placeholder="Magasin (ex. Auchan Liberté 6)" className={`${darkInput} mt-2`} />
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <input value={promoOldPrice} onChange={(e) => setPromoOldPrice(e.target.value)} inputMode="decimal" placeholder="Prix habituel (F)" className={darkInput} />
+            <input value={promoNewPrice} onChange={(e) => setPromoNewPrice(e.target.value)} inputMode="decimal" placeholder="Prix promo (F) *" className={darkInput} />
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <select value={promoCat} onChange={(e) => setPromoCat(e.target.value)} className={darkInput}>
+              {['légumes', 'viande', 'produits laitiers', 'boulangerie', 'boissons', 'surgelés', 'alimentaire', 'hygiène', 'entretien', 'autre'].map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <input type="date" value={promoEndsAt} onChange={(e) => setPromoEndsAt(e.target.value)} className={darkInput} aria-label="Fin de validité" />
+          </div>
+          <input value={promoNote} onChange={(e) => setPromoNote(e.target.value)} placeholder="Précision (ex. Limité à 2 par client)" className={`${darkInput} mt-2`} />
+          <button
+            onClick={() => void submitPromo()}
+            disabled={promoSaving}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white disabled:opacity-50"
+            style={{ background: PURPLE }}
+          >
+            {promoSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+            {promoEditId ? 'Enregistrer les modifications' : 'Créer la promo'}
+          </button>
+        </DarkModal>
       </div>
     );
   }

@@ -3,28 +3,37 @@
 /* ═══════════════════════════════════════════════════════════════
    SMARTSHOP V2 — MOBILE (PWA « QR Personnel », montée sur /shop)
 
-   8 écrans : Splash → Accueil (grille photo 2×2) → Liste guidée →
-   Scanner EAN → Fiche produit (historique de prix + NutriScore) →
+   10 écrans : Splash → Accueil (grille photo 2×3 + Frigo/Stats) →
+   Liste guidée → Scanner EAN → Fiche produit (historique de prix +
+   NutriScore) → Promos → Itinéraire (carte + géofencing) →
    Historique (tickets) → Favoris → Clôture (confettis + frigo).
 
-   Design system : fond #F5F5F0, cartes blanches radius 20 px,
-   violet #6B46C1, teal #22E3C0, coral #FF7A59, texte #1F2937.
+   Design system (spec v33) : Light = fond #F5F5F0 / cartes blanches /
+   header gradient violet · Dark = fond #0a0a0f / cartes #1a1a24 /
+   header gradient violet nuit — bascule dans le header, sauvegardée
+   en localStorage, transitions 0.4 s cubic-bezier. Sora, violet
+   #6B46C1, teal #22E3C0, coral #FF7A59, texte #1F2937.
+   Navigation basse : 4 onglets + bouton central flottant Scanner.
    Scan réussi → DING-DONG FORT (gains 0.9) + vibration + flash.
+   Amina : événements vocaux réels (frigo_expiring, shopping_suggestion,
+   inflation prix, géofencing magasin).
 
    Synchro temps réel SSE (useShopRealtime) avec l'admin et les
    QR Salon/Personnel — mêmes listes, mêmes événements.
    ═══════════════════════════════════════════════════════════════ */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronLeft, X, Check, Plus, Minus, Trash2, ShoppingCart, ScanLine, Star,
   History, Home as HomeIcon, MapPin, Refrigerator, Snowflake, Package,
   AlertTriangle, Camera, Keyboard, Image as ImageIcon, Download,
   MessageCircle, RefreshCw, ArrowUp, ArrowDown, Sparkles, Loader2,
-  CalendarDays, Wallet, Bell, Share2, MoreVertical,
+  CalendarDays, Wallet, Bell, Share2, MoreVertical, Sun, Moon, Tag,
+  Navigation, ExternalLink, Store,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import 'leaflet/dist/leaflet.css';
 import {
   playLoudDingDong, playLoudError, playLoudPop, playLoudFanfare, unlockDingDong,
 } from '@/lib/ding-dong';
@@ -94,7 +103,7 @@ const daysUntil = (iso: string | Date): number =>
 const fmt = (cents: number | null | undefined): string =>
   `${Math.round((cents ?? 0) / 100).toLocaleString('fr-FR')} F`;
 
-const MUTED_STYLE = { color: MUTED } as const;
+const MUTED_STYLE = { color: 'var(--shop-muted)' } as const;
 
 const fmtDate = (iso: string | Date | null | undefined): string =>
   iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—';
@@ -150,6 +159,12 @@ interface FridgeItemT {
   addedBy: string | null; addedFrom: string; estimatedPriceCents: number | null;
 }
 interface FavoriteT { id: string; name: string; unit: string; category: string; sortOrder: number; }
+interface PromoT {
+  id: string; title: string; storeName: string; category: string;
+  oldPriceCents: number; newPriceCents: number; imageUrl: string | null;
+  note: string | null; active: boolean; startsAt: string | null;
+  endsAt: string | null; createdByName: string;
+}
 interface StateData {
   lists: ShopListT[];
   sessions: SessionT[];
@@ -157,6 +172,7 @@ interface StateData {
   fridge: FridgeItemT[];
   fridgeStats: { total: number; expiringSoon: number; expired: number; consumedMonth: number; wastePreventedCents: number };
   favorites: FavoriteT[];
+  promos: PromoT[];
   stats: { monthTotalCents: number; monthSessions: number; byCategory: Record<string, number>; avgSessionCents: number };
   me: string;
 }
@@ -176,7 +192,45 @@ interface ScanResult {
   alert: { oldPriceCents: number; newPriceCents: number; changePercent: number } | null;
 }
 
-type Screen = 'splash' | 'home' | 'list' | 'scanner' | 'product' | 'history' | 'favorites' | 'close';
+type Screen = 'splash' | 'home' | 'list' | 'scanner' | 'product' | 'itinerary' | 'promos' | 'history' | 'favorites' | 'close';
+
+/* Écrans où la barre de navigation basse est affichée (hors flux
+   plein écran scanner / fiche produit / clôture). */
+const NAV_SCREENS: Screen[] = ['home', 'list', 'promos', 'favorites', 'itinerary', 'history'];
+
+/* ─────────────────────────────────────────────────────────
+   THÈME LIGHT / DARK (spec v33) — bascule header, sauvegarde
+   localStorage, transitions 0.4 s cubic-bezier. Les couleurs des
+   composants Tailwind du fichier (bg-white, teintes pastel, bordures)
+   sont réinterprétées en CSS quand [data-theme=dark] est actif.
+   ───────────────────────────────────────────────────────── */
+
+const THEME_STORAGE_KEY = 'smartshop-theme';
+
+const SHOP_THEME_CSS = `
+[data-theme] { transition: background-color .4s cubic-bezier(.4,0,.2,1), color .4s cubic-bezier(.4,0,.2,1); }
+[data-theme] .bg-white,
+[data-theme] .bg-white\\/95 { transition: background-color .4s cubic-bezier(.4,0,.2,1); }
+[data-theme='dark'] .bg-white { background-color: #1a1a24 !important; }
+[data-theme='dark'] .bg-white\\/95 { background-color: rgba(26,26,36,.96) !important; }
+[data-theme='dark'] .bg-\\[\\#F9FAFB\\] { background-color: #22222e !important; }
+[data-theme='dark'] .bg-\\[\\#F3F4F6\\] { background-color: #22222e !important; }
+[data-theme='dark'] .bg-\\[\\#F3F0FF\\] { background-color: rgba(139,92,246,.14) !important; }
+[data-theme='dark'] .bg-\\[\\#FFF3EF\\] { background-color: rgba(255,122,89,.14) !important; }
+[data-theme='dark'] .bg-\\[\\#E6FAF6\\] { background-color: rgba(34,227,192,.12) !important; }
+[data-theme='dark'] .bg-\\[\\#D9FBEF\\] { background-color: rgba(16,185,129,.16) !important; }
+[data-theme='dark'] .bg-\\[\\#FEF2F2\\] { background-color: rgba(239,68,68,.16) !important; }
+[data-theme='dark'] .bg-\\[\\#F5F5F0\\] { background-color: #0a0a0f !important; }
+[data-theme='dark'] .bg-\\[\\#F5F5F0\\]\\/95 { background-color: rgba(10,10,15,.94) !important; }
+[data-theme='dark'] .bg-black\\/5 { background-color: rgba(255,255,255,.08) !important; }
+[data-theme='dark'] .bg-black\\/10 { background-color: rgba(255,255,255,.12) !important; }
+[data-theme='dark'] .border-black\\/5 { border-color: rgba(255,255,255,.08) !important; }
+[data-theme='dark'] .border-black\\/10 { border-color: rgba(255,255,255,.12) !important; }
+[data-theme='dark'] .text-\\[\\#9CA3AF\\] { color: #6B7280 !important; }
+[data-theme='dark'] .text-\\[\\#6B7280\\] { color: #9CA3AF !important; }
+[data-theme='dark'] .text-\\[\\#1F2937\\] { color: #F3F4F6 !important; }
+[data-theme='dark'] .placeholder\\:text-white\\/35::placeholder { color: rgba(255,255,255,.35); }
+`;
 
 /* Scanner html5-qrcode — interface minimale typée */
 interface ScannerLike {
@@ -190,6 +244,38 @@ interface ScannerLike {
   clear(): void;
   applyVideoConstraints(constraints: MediaTrackConstraints): Promise<void>;
   scanFile(file: File, showImage?: boolean): Promise<string>;
+}
+
+/* ── Itinéraire : supermarchés OSM + carte Leaflet (interfaces minimales) ── */
+interface PlaceT {
+  id: string; name: string; lat: number; lng: number;
+  distM: number; kind: string; address: string;
+}
+interface MapLike {
+  remove(): void;
+  setView(center: [number, number], zoom?: number): MapLike;
+  invalidateSize(): MapLike;
+}
+interface LeafletMarkerLike {
+  addTo(map: MapLike): LeafletMarkerLike;
+  bindPopup(content: string): LeafletMarkerLike;
+}
+interface LeafletStatic {
+  map(el: HTMLElement, opts?: Record<string, unknown>): MapLike;
+  tileLayer(url: string, opts?: Record<string, unknown>): { addTo(map: MapLike): unknown };
+  marker(latlng: [number, number], opts?: Record<string, unknown>): LeafletMarkerLike;
+  divIcon(opts: Record<string, unknown>): unknown;
+}
+
+/* Distance haversine (mêmes maths que le serveur /api/shop/places) */
+function haversineM(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const R = 6_371_000;
+  const dLat = ((bLat - aLat) * Math.PI) / 180;
+  const dLng = ((bLng - aLng) * Math.PI) / 180;
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((aLat * Math.PI) / 180) * Math.cos((bLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(s)));
 }
 
 /* Token QR Personnel : quand la PWA est ouverte depuis le portail
@@ -404,6 +490,38 @@ export function MobileShopV2({
   const lastScanRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
   const busyRef = useRef(false);
 
+  /* Thème light/dark (spec v33) — bascule header, sauvegarde localStorage */
+  const [dark, setDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
+    } catch {
+      return false;
+    }
+  });
+  const toggleTheme = useCallback(() => {
+    setDark((v) => {
+      const next = !v;
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light');
+      } catch {
+        /* navigation privée — le thème reste pour la session */
+      }
+      return next;
+    });
+  }, []);
+
+  /* ── ITINÉRAIRE : géolocalisation, magasins OSM, carte Leaflet, géofencing ── */
+  const [geoStatus, setGeoStatus] = useState<'idle' | 'locating' | 'denied' | 'ready'>('idle');
+  const [userPos, setUserPos] = useState<{ lat: number; lng: number } | null>(null);
+  const [places, setPlaces] = useState<PlaceT[] | null>(null);
+  const [placesLoading, setPlacesLoading] = useState(false);
+  const [placesError, setPlacesError] = useState<string | null>(null);
+  const mapDivRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapLike | null>(null);
+  const geofenceFiredRef = useRef<Set<string>>(new Set());
+  const watchIdRef = useRef<number | null>(null);
+
   /* ── Chargement + SSE ── */
   const refresh = useCallback(async () => {
     try {
@@ -474,6 +592,231 @@ export function MobileShopV2({
     if (!initialEan || loading) return;
     void handleCode(initialEan);
   }, [initialEan, loading]);
+
+  /* ── AMINA — événements vocaux sur données réelles ── */
+  /* frigo_expiring : produits du foyer proches de la péremption */
+  const fridgeAlertSpokenRef = useRef(false);
+  useEffect(() => {
+    if (screen !== 'home' || fridgeAlertSpokenRef.current) return;
+    const soon = data?.fridgeStats.expiringSoon ?? 0;
+    if (soon <= 0) return;
+    fridgeAlertSpokenRef.current = true;
+    speakFr(
+      `Attention : ${soon} produit${soon > 1 ? 's' : ''} de votre frigo expire${soon > 1 ? 'nt' : ''} bientôt. Pensez à les consommer.`,
+    );
+  }, [screen, data]);
+
+  /* shopping_suggestion : bonnes affaires réelles de l'onglet Promos */
+  const promoSuggestionSpokenRef = useRef(false);
+  useEffect(() => {
+    if (screen !== 'promos' || promoSuggestionSpokenRef.current) return;
+    const promos = data?.promos ?? [];
+    if (promos.length === 0) return;
+    promoSuggestionSpokenRef.current = true;
+    const bestPct = promos.reduce((max, p) => {
+      const pct = p.oldPriceCents > 0 ? Math.round(((p.oldPriceCents - p.newPriceCents) / p.oldPriceCents) * 100) : 0;
+      return Math.max(max, pct);
+    }, 0);
+    speakFr(
+      bestPct >= 25
+        ? `Bonne affaire : ${promos.length} promotions en cours, dont une réduction de ${bestPct} pour cent.`
+        : `${promos.length} promotion${promos.length > 1 ? 's' : ''} en cours dans vos magasins.`,
+    );
+  }, [screen, data]);
+
+  /* ── ITINÉRAIRE — géolocalisation ── */
+  const locateMe = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoStatus('denied');
+      setPlacesError('Géolocalisation indisponible sur cet appareil — recherchez votre magasin manuellement dans Google Maps');
+      return;
+    }
+    setGeoStatus('locating');
+    setPlacesError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserPos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setGeoStatus('ready');
+      },
+      () => {
+        setGeoStatus('denied');
+        setPlacesError('Position refusée — autorisez la géolocalisation pour voir les magasins proches');
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
+  }, []);
+
+  /* 1re ouverture de l'onglet → position immédiatement */
+  useEffect(() => {
+    if (screen !== 'itinerary') return;
+    if (userPos || geoStatus === 'locating') return;
+    locateMe();
+  }, [screen, userPos, geoStatus, locateMe]);
+
+  /* Magasins réels autour de la position (OpenStreetMap via le serveur) */
+  useEffect(() => {
+    if (screen !== 'itinerary' || !userPos) return;
+    let cancelled = false;
+    setPlacesLoading(true);
+    setPlacesError(null);
+    fetch(`/api/shop/places?lat=${userPos.lat}&lng=${userPos.lng}&radius=2500`)
+      .then(async (r) => ({ ok: r.ok, j: (await r.json().catch(() => null)) as { success?: boolean; places?: PlaceT[]; error?: string } | null }))
+      .then(({ ok, j }) => {
+        if (cancelled) return;
+        if (ok && j?.success && Array.isArray(j.places)) setPlaces(j.places);
+        else setPlacesError(j?.error ?? 'Recherche des magasins impossible');
+      })
+      .catch(() => {
+        if (!cancelled) setPlacesError('Recherche des magasins impossible — vérifiez votre connexion');
+      })
+      .finally(() => {
+        if (!cancelled) setPlacesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [screen, userPos]);
+
+  /* Carte Leaflet (import dynamique — client uniquement) */
+  useEffect(() => {
+    if (screen !== 'itinerary' || !userPos) return;
+    let disposed = false;
+    (async () => {
+      try {
+        const L = (await import('leaflet')) as unknown as LeafletStatic;
+        if (disposed || !mapDivRef.current) return;
+        const map = L.map(mapDivRef.current, { zoomControl: false, attributionControl: true }).setView([userPos.lat, userPos.lng], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap',
+          maxZoom: 19,
+        }).addTo(map);
+        /* Position utilisateur — point teal pulsant */
+        L.marker([userPos.lat, userPos.lng], {
+          icon: L.divIcon({
+            className: '',
+            html: '<span style="display:block;width:18px;height:18px;border-radius:50%;background:#22E3C0;border:3px solid #fff;box-shadow:0 0 0 6px rgba(34,227,192,.28)"></span>',
+            iconSize: [18, 18],
+            iconAnchor: [9, 9],
+          }),
+        }).addTo(map).bindPopup('Vous êtes ici');
+        /* Magasins — pin violet */
+        for (const p of places ?? []) {
+          L.marker([p.lat, p.lng], {
+            icon: L.divIcon({
+              className: '',
+              html: '<span style="display:flex;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#6B46C1;border:2px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.35);align-items:center;justify-content:center"><b style="transform:rotate(45deg);color:#fff;font-size:12px">•</b></span>',
+              iconSize: [26, 26],
+              iconAnchor: [13, 26],
+            }),
+          }).addTo(map).bindPopup(`<b>${p.name.replace(/</g, '&lt;')}</b><br>${p.kind} · ${p.distM} m`);
+        }
+        mapRef.current = map;
+        setTimeout(() => {
+          if (!disposed) map.invalidateSize();
+        }, 200);
+      } catch {
+        /* Carte indisponible (réseau tuiles) — la liste des magasins reste utilisable */
+      }
+    })();
+    return () => {
+      disposed = true;
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+    };
+  }, [screen, userPos, places]);
+
+  /* Restaure les géofencings déjà déclenchés (1 fois par magasin/session) */
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('shop-geofence-fired');
+      if (raw) geofenceFiredRef.current = new Set(JSON.parse(raw) as string[]);
+    } catch {
+      /* pas de session storage — on repart à zéro */
+    }
+  }, []);
+
+  /* Géofencing : à ~5 min du magasin (≈400 m à pied) → notification
+     système + annonce Amina, une seule fois par magasin et par session. */
+  useEffect(() => {
+    if (screen !== 'itinerary') return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    const WALK_5MIN_M = 400;
+    const fire = (p: PlaceT) => {
+      if (geofenceFiredRef.current.has(p.id)) return;
+      geofenceFiredRef.current.add(p.id);
+      try {
+        sessionStorage.setItem('shop-geofence-fired', JSON.stringify([...geofenceFiredRef.current]));
+      } catch {
+        /* session storage indisponible */
+      }
+      const msg = `Vous êtes à environ 5 minutes de ${p.name}`;
+      speakFr(msg);
+      toast.success(`📍 ${msg}`, { duration: 6000 });
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification('SmartShop — Maellis', { body: msg });
+        } catch {
+          /* notification refusée par l'OS */
+        }
+      }
+    };
+    const check = (lat: number, lng: number) => {
+      for (const p of places ?? []) {
+        const d = haversineM(lat, lng, p.lat, p.lng);
+        if (d <= WALK_5MIN_M) fire(p);
+      }
+    };
+    if (userPos) check(userPos.lat, userPos.lng);
+    const id = navigator.geolocation.watchPosition(
+      (pos) => check(pos.coords.latitude, pos.coords.longitude),
+      () => {
+        /* surveillance silencieuse — les erreurs ponctuelles n'interrompent pas le suivi */
+      },
+      { enableHighAccuracy: false, maximumAge: 15_000 },
+    );
+    watchIdRef.current = id;
+    return () => {
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
+  }, [screen, userPos, places]);
+
+  /* Permission Notification demandée à la 1re ouverture de l'itinéraire (géofencing) */
+  useEffect(() => {
+    if (screen !== 'itinerary') return;
+    if (typeof Notification === 'undefined') return;
+    if (Notification.permission === 'default') {
+      void Notification.requestPermission().catch(() => undefined);
+    }
+  }, [screen]);
+
+  /* Ajout d'une promo à la liste (crée « Mes courses » si aucune liste) */
+  const addPromoToList = async (promo: PromoT) => {
+    let list: ShopListT | null = activeList;
+    if (!list) {
+      list = (await createList('Mes courses')) ?? null;
+    }
+    if (!list) return;
+    try {
+      await shopApi('add-item', {
+        listId: list.id,
+        name: promo.title,
+        category: promo.category,
+        quantity: 1,
+        unit: 'pièce',
+        priceCents: promo.newPriceCents,
+      });
+      playLoudPop();
+      toast.success(`« ${promo.title} » ajouté à la liste à ${fmt(promo.newPriceCents)}`);
+      void refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Ajout impossible');
+    }
+  };
 
   /* Fiche produit vide (retour arrière) → reprendre le scanner.
      Écran clôture sans liste active → accueil, SAUF pendant une
@@ -1026,8 +1369,8 @@ export function MobileShopV2({
 
   const addAllFavorites = async () => {
     if (!data?.favorites.length) return;
-    let list = activeList;
-    if (!list) list = await createList('Mes courses');
+    let list: ShopListT | null = activeList;
+    if (!list) list = (await createList('Mes courses')) ?? null;
     if (!list) return;
     try {
       const res = await shopApi<{ added: number }>('add-favorites-to-list', { listId: list.id });
@@ -1100,7 +1443,18 @@ export function MobileShopV2({
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F0]" style={{ color: INK }}>
+    <div
+      data-theme={dark ? 'dark' : 'light'}
+      className="min-h-screen bg-[#F5F5F0]"
+      style={{
+        color: 'var(--shop-text)',
+        background: dark ? '#0a0a0f' : '#F5F5F0',
+        ['--shop-text' as string]: dark ? '#F3F4F6' : INK,
+        ['--shop-muted' as string]: dark ? '#9CA3AF' : MUTED,
+        transition: 'background-color .4s cubic-bezier(.4,0,.2,1), color .4s cubic-bezier(.4,0,.2,1)',
+      } as CSSProperties}
+    >
+      <style>{SHOP_THEME_CSS}</style>
       <div className="relative mx-auto flex min-h-screen w-full max-w-[480px] flex-col">
         <AnimatePresence mode="wait">
           <motion.main
@@ -1115,24 +1469,70 @@ export function MobileShopV2({
             {screen === 'list' && renderList()}
             {screen === 'scanner' && renderScanner()}
             {screen === 'product' && renderProduct()}
+            {screen === 'itinerary' && renderItinerary()}
+            {screen === 'promos' && renderPromos()}
             {screen === 'history' && renderHistory()}
             {screen === 'favorites' && renderFavorites()}
             {screen === 'close' && renderClose()}
           </motion.main>
         </AnimatePresence>
 
-        {/* Navigation basse — 4 onglets (spec : Liste · Scanner · Historique · Favoris, actif teal) */}
-        {screen !== 'scanner' && screen !== 'product' && (
+        {/* Navigation basse — 4 onglets + bouton central flottant Scanner (spec v33) :
+            Accueil · Liste · [SCANNER] · Promos · Favoris — actif teal */}
+        {NAV_SCREENS.includes(screen) && (
           <nav
-            className="sticky bottom-0 z-30 mt-auto border-t border-black/5 bg-white/95 backdrop-blur"
-            style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            className="sticky bottom-0 z-30 mt-auto border-t backdrop-blur"
+            style={{
+              paddingBottom: 'env(safe-area-inset-bottom)',
+              background: dark ? 'rgba(26,26,36,.96)' : 'rgba(255,255,255,.96)',
+              borderColor: dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.05)',
+              transition: 'background-color .4s cubic-bezier(.4,0,.2,1)',
+            }}
             aria-label="Navigation principale"
           >
-            <div className="mx-auto grid w-full max-w-[480px] grid-cols-4 px-2 py-2">
-              <NavBtn icon={<ListChecksIcon />} label="Liste" active={screen === 'list' || screen === 'close'} onClick={() => setScreen('list')} badge={uncheckedCount || undefined} />
-              <NavBtn icon={<ScanLine className="h-5 w-5" />} label="Scanner" active={screen === 'scanner'} onClick={() => setScreen('scanner')} />
-              <NavBtn icon={<History className="h-5 w-5" />} label="Historique" active={screen === 'history'} onClick={() => setScreen('history')} />
-              <NavBtn icon={<Star className="h-5 w-5" />} label="Favoris" active={screen === 'favorites'} onClick={() => setScreen('favorites')} />
+            <div className="mx-auto grid w-full max-w-[480px] grid-cols-5 px-2 pb-2 pt-1">
+              <NavBtn
+                icon={<HomeIcon className="h-5 w-5" />}
+                label="Accueil"
+                active={screen === 'home'}
+                onClick={() => setScreen('home')}
+              />
+              <NavBtn
+                icon={<ListChecksIcon />}
+                label="Liste"
+                active={screen === 'list' || screen === 'close'}
+                onClick={() => setScreen('list')}
+                badge={uncheckedCount || undefined}
+              />
+              {/* Bouton central flottant proéminent — Scanner rapide */}
+              <div className="relative flex justify-center">
+                <button
+                  onClick={() => setScreen('scanner')}
+                  className="absolute -top-6 flex h-14 w-14 items-center justify-center rounded-full text-white transition-transform active:scale-95"
+                  style={{
+                    background: 'linear-gradient(135deg, #6B46C1, #8B5CF6)',
+                    boxShadow: '0 10px 26px rgba(107,70,193,.55)',
+                    border: `3px solid ${dark ? '#0a0a0f' : '#F5F5F0'}`,
+                  }}
+                  aria-label="Scanner rapide"
+                >
+                  <ScanLine className="h-6 w-6" />
+                </button>
+                <span className="absolute bottom-0 text-[10px] font-semibold" style={{ color: 'var(--shop-muted)' }}>Scanner</span>
+              </div>
+              <NavBtn
+                icon={<Tag className="h-5 w-5" />}
+                label="Promos"
+                active={screen === 'promos'}
+                onClick={() => setScreen('promos')}
+                badge={(data?.promos.length ?? 0) > 0 ? data?.promos.length : undefined}
+              />
+              <NavBtn
+                icon={<Star className="h-5 w-5" />}
+                label="Favoris"
+                active={screen === 'favorites'}
+                onClick={() => setScreen('favorites')}
+              />
             </div>
           </nav>
         )}
@@ -1162,7 +1562,7 @@ export function MobileShopV2({
       <Modal open={frigoOpen} onClose={() => setFrigoOpen(false)} title="Frigo — aperçu">
         <div className="max-h-80 space-y-2 overflow-y-auto">
           {data?.fridge.length === 0 && (
-            <p className="py-6 text-center text-sm" style={{ color: MUTED }}>
+            <p className="py-6 text-center text-sm" style={{ color: 'var(--shop-muted)' }}>
               Frigo vide — il se remplira automatiquement à la clôture des courses.
             </p>
           )}
@@ -1170,7 +1570,7 @@ export function MobileShopV2({
             <div key={f.id} className="flex items-center justify-between rounded-xl bg-[#F9FAFB] px-3 py-2.5">
               <div>
                 <p className="text-sm font-semibold">{f.name}</p>
-                <p className="text-xs" style={{ color: MUTED }}>
+                <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
                   {f.quantity} {f.unit} · {f.location === 'congelateur' ? 'Congélateur' : f.location === 'placard' ? 'Placard' : 'Frigo'}
                 </p>
               </div>
@@ -1182,7 +1582,7 @@ export function MobileShopV2({
 
       {/* Création produit inconnu */}
       <Modal open={Boolean(unknownBarcode)} onClose={() => setUnknownBarcode(null)} title="Produit inconnu">
-        <p className="mb-3 text-xs" style={{ color: MUTED }}>
+        <p className="mb-3 text-xs" style={{ color: 'var(--shop-muted)' }}>
           Code <span className="font-mono font-bold">{unknownBarcode}</span> — créez la fiche une fois,
           elle sera reconnue automatiquement au prochain scan.
         </p>
@@ -1210,7 +1610,7 @@ export function MobileShopV2({
 
       {/* Changement de prix (fiche produit) */}
       <Modal open={priceModalOpen} onClose={() => setPriceModalOpen(false)} title="Prix constaté en caisse">
-        <p className="mb-3 text-xs" style={{ color: MUTED }}>
+        <p className="mb-3 text-xs" style={{ color: 'var(--shop-muted)' }}>
           Le prix est comparé à votre historique — une hausse de plus de 10 % déclenche une alerte Amina.
         </p>
         <input
@@ -1230,7 +1630,7 @@ export function MobileShopV2({
       {/* Panneau d'alertes (cloche) — alertes réelles */}
       <Modal open={alertsOpen} onClose={() => setAlertsOpen(false)} title="Notifications">
         {alertCount === 0 && (
-          <p className="py-6 text-center text-sm" style={{ color: MUTED }}>
+          <p className="py-6 text-center text-sm" style={{ color: 'var(--shop-muted)' }}>
             Aucune alerte — tout va bien à la maison.
           </p>
         )}
@@ -1241,7 +1641,7 @@ export function MobileShopV2({
               className="flex w-full items-center gap-3 rounded-xl bg-[#F3F0FF] p-3 text-left transition-transform active:scale-[0.99]"
             >
               <ShoppingCart className="h-4 w-4 shrink-0" style={{ color: PURPLE }} />
-              <span className="text-xs" style={{ color: INK }}>
+              <span className="text-xs" style={{ color: 'var(--shop-text)' }}>
                 <b>{activeList.name}</b> : {uncheckedCount} article(s) à acheter
               </span>
             </button>
@@ -1255,7 +1655,7 @@ export function MobileShopV2({
                 className="flex w-full items-center gap-3 rounded-xl bg-[#FFF3EF] p-3 text-left transition-transform active:scale-[0.99]"
               >
                 <Refrigerator className="h-4 w-4 shrink-0" style={{ color: CORAL }} />
-                <span className="text-xs" style={{ color: INK }}>
+                <span className="text-xs" style={{ color: 'var(--shop-text)' }}>
                   <b>{f.name}</b> — {daysUntil(f.expirationDate) < 0 ? 'périmé' : `J-${daysUntil(f.expirationDate)}`} · {f.location === 'congelateur' ? 'Congélateur' : f.location === 'placard' ? 'Placard' : 'Frigo'}
                 </span>
               </button>
@@ -1351,136 +1751,179 @@ export function MobileShopV2({
     );
   }
 
-  /* ── ACCUEIL ── */
+  /* ── ACCUEIL — header gradient violet + grille 2×3 + Frigo/Stats horizontales (spec v33) ── */
   function renderHome() {
+    const homeCards: Array<{ img: string; label: string; badge?: number; pulse?: boolean; onClick: () => void }> = [
+      {
+        img: '/smartshop/courses.png',
+        label: 'Liste de courses',
+        badge: activeList ? activeList.items.filter((i) => !i.isChecked).length : undefined,
+        onClick: () => setScreen('list'),
+      },
+      { img: '/smartshop/scanner.png', label: 'Scanner', pulse: true, onClick: () => setScreen('scanner') },
+      { img: '/smartshop/itinerary.png', label: 'Itinéraire', onClick: () => setScreen('itinerary') },
+      {
+        img: '/smartshop/promos.png',
+        label: 'Promos',
+        badge: (data?.promos.length ?? 0) > 0 ? data?.promos.length : undefined,
+        onClick: () => setScreen('promos'),
+      },
+      { img: '/smartshop/historique.png', label: 'Historique', onClick: () => setScreen('history') },
+      { img: '/smartshop/favoris.png', label: 'Favoris', onClick: () => setScreen('favorites') },
+    ];
     return (
-      <div className="px-4 pb-6 pt-6">
-        {/* Header — titre SmartShop + cloche + avatar (spec) */}
-        <header className="mb-5 flex items-center justify-between">
-          <button onClick={() => setScreen('home')} className="text-left" aria-label="Accueil SmartShop">
-            <h1 className="text-[28px] font-extrabold leading-none tracking-tight">SmartShop</h1>
-            <p className="mt-1 text-[11px] font-semibold" style={{ color: MUTED }}>by Maellis</p>
-          </button>
-          <div className="flex items-center gap-2.5">
-            {rtStatus !== 'online' && <span className="h-2 w-2 rounded-full bg-[#F59E0B]" title="Sync en attente" />}
-            <button
-              onClick={() => setAlertsOpen(true)}
-              className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white"
-              style={{ boxShadow: CARD_SHADOW }}
-              aria-label={`Notifications (${alertCount})`}
-            >
-              <Bell className="h-5 w-5" style={{ color: INK }} />
-              {alertCount > 0 && (
-                <span
-                  className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-extrabold text-white"
-                  style={{ background: '#EF4444' }}
-                >
-                  {alertCount}
-                </span>
-              )}
-            </button>
-            <div className="flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3" style={{ boxShadow: CARD_SHADOW }}>
-              <div
-                className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-extrabold text-white"
-                style={{ background: `linear-gradient(135deg, ${PURPLE}, #8B5CF6)` }}
-                aria-hidden="true"
-              >
-                {(data?.me ?? 'M').charAt(0).toUpperCase()}
-              </div>
-              <span className="max-w-[92px] truncate text-sm font-bold">{data?.me ?? 'Maellis'}</span>
+      <div className="pb-6">
+        {/* Header gradient violet (light) / violet nuit (dark) — spec v33 */}
+        <header
+          className="rounded-b-[28px] px-4 pb-6 pt-6"
+          style={{
+            background: dark
+              ? 'linear-gradient(135deg, #2E1065 0%, #4C1D95 55%, #6B46C1 100%)'
+              : 'linear-gradient(135deg, #6B46C1 0%, #8B5CF6 60%, #A78BFA 100%)',
+          }}
+        >
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">
+                {greeting} {data?.me ?? ''}
+              </p>
+              <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-tight text-white">SmartShop</h1>
+              <p className="mt-1 text-[11px] font-semibold text-white/75">by Maellis</p>
             </div>
+            <div className="flex items-center gap-2.5">
+              {rtStatus !== 'online' && <span className="h-2 w-2 rounded-full bg-[#F59E0B]" title="Sync en attente" />}
+              {/* Toggle Mode sombre / clair — sauvegardé en localStorage (spec) */}
+              <button
+                onClick={toggleTheme}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.16] backdrop-blur transition-colors hover:bg-white/25"
+                aria-label={dark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+                aria-pressed={dark}
+              >
+                {dark ? <Sun className="h-5 w-5 text-[#FDE68A]" /> : <Moon className="h-5 w-5 text-white" />}
+              </button>
+              <button
+                onClick={() => setAlertsOpen(true)}
+                className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white"
+                style={{ boxShadow: CARD_SHADOW }}
+                aria-label={`Notifications (${alertCount})`}
+              >
+                <Bell className="h-5 w-5" style={{ color: INK }} />
+                {alertCount > 0 && (
+                  <span
+                    className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-extrabold text-white"
+                    style={{ background: '#EF4444' }}
+                  >
+                    {alertCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+          {/* Avatar membre + avancement liste sur le gradient */}
+          <div className="mt-4 flex w-fit items-center gap-2 rounded-full bg-white/[0.14] py-1 pl-1 pr-3 backdrop-blur">
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-extrabold text-white"
+              style={{ background: `linear-gradient(135deg, ${TEAL}, #0d9488)` }}
+              aria-hidden="true"
+            >
+              {(data?.me ?? 'M').charAt(0).toUpperCase()}
+            </div>
+            <span className="max-w-[160px] truncate text-sm font-bold text-white">{data?.me ?? 'Maellis'}</span>
+            {activeList ? (
+              <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">
+                {activeList.items.filter((i) => !i.isChecked).length} à acheter
+              </span>
+            ) : null}
           </div>
         </header>
 
-        {/* Grille 2×2 photo — cards 180 px (spec) */}
-        <div className="grid grid-cols-2 gap-3">
-          <HomeCard img="/smartshop/courses.png" label="Liste de courses"
-            sub={activeList ? `${activeList.items.filter((i) => !i.isChecked).length} articles · ${fmt(estimatedTotal)}` : 'Aucune liste'}
-            icon={<ShoppingCart className="h-5 w-5" />}
-            badge={activeList ? activeList.items.filter((i) => !i.isChecked).length : undefined}
-            onClick={() => setScreen('list')} />
-          <HomeCard img="/smartshop/scanner.png" label="Scanner"
-            sub="Scannez vos produits"
-            icon={<ScanLine className="h-5 w-5" />}
-            pulse
-            onClick={() => setScreen('scanner')} />
-          <HomeCard img="/smartshop/historique.png" label="Historique"
-            sub={`${data?.stats.monthSessions ?? 0} course(s) ce mois`}
-            icon={<History className="h-5 w-5" />}
-            onClick={() => setScreen('history')} />
-          <HomeCard img="/smartshop/favoris.png" label="Favoris"
-            sub={`${data?.favorites.length ?? 0} produit(s) récurrents`}
-            icon={<Star className="h-5 w-5" />}
-            onClick={() => setScreen('favorites')} />
+        {/* Grille 2 colonnes — 6 cards : image de fond + overlay + nom uniquement (spec v33) */}
+        <div className="grid grid-cols-2 gap-3 px-4 pt-4">
+          {homeCards.map((c) => (
+            <HomeCard key={c.label} img={c.img} label={c.label} badge={c.badge} pulse={c.pulse} onClick={c.onClick} />
+          ))}
         </div>
 
-        {/* Snapshot frigo */}
-        <button
-          onClick={() => setFrigoOpen(true)}
-          className="mt-4 flex w-full items-center justify-between rounded-[20px] bg-white px-4 py-4 text-left transition-transform active:scale-[0.99]"
-          style={{ boxShadow: CARD_SHADOW }}
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E6FAF6]">
-              <Refrigerator className="h-5 w-5" style={{ color: '#0d9488' }} />
+        {/* Section Frigo — card horizontale (spec v33) */}
+        <div className="mt-4 px-4">
+          <button
+            onClick={() => setFrigoOpen(true)}
+            className="flex w-full items-center justify-between rounded-[20px] bg-white px-4 py-4 text-left transition-transform active:scale-[0.99]"
+            style={{ boxShadow: CARD_SHADOW }}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E6FAF6]">
+                <Refrigerator className="h-5 w-5" style={{ color: '#0d9488' }} />
+              </div>
+              <div>
+                <p className="text-sm font-bold">Frigo</p>
+                <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
+                  {data?.fridgeStats.total ?? 0} produits ·{' '}
+                  <span style={{ color: (data?.fridgeStats.expiringSoon ?? 0) > 0 ? CORAL : '#10B981' }}>
+                    {data?.fridgeStats.expiringSoon ?? 0} expirent bientôt
+                  </span>
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-bold">Frigo</p>
-              <p className="text-xs" style={{ color: MUTED }}>
-                {data?.fridgeStats.total ?? 0} produits ·{' '}
-                <span style={{ color: (data?.fridgeStats.expiringSoon ?? 0) > 0 ? CORAL : '#10B981' }}>
-                  {data?.fridgeStats.expiringSoon ?? 0} expirent bientôt
-                </span>
-              </p>
-            </div>
-          </div>
-          <ChevronLeft className="h-4 w-4 rotate-180" style={{ color: MUTED }} />
-        </button>
+            <ChevronLeft className="h-4 w-4 rotate-180" style={{ color: 'var(--shop-muted)' }} />
+          </button>
+        </div>
 
-        {/* Stats du mois */}
-        <div className="mt-4 rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Wallet className="h-4 w-4" style={{ color: PURPLE }} />
-              <p className="text-xs font-bold uppercase tracking-wide" style={{ color: MUTED }}>Ce mois-ci</p>
+        {/* Section Stats — card horizontale (spec v33) */}
+        <div className="mt-3 px-4">
+          <div className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wallet className="h-4 w-4" style={{ color: PURPLE }} />
+                <p className="text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--shop-muted)' }}>Ce mois-ci</p>
+              </div>
+              <p className="text-lg font-extrabold tabular-nums">{fmt(data?.stats.monthTotalCents ?? 0)}</p>
             </div>
-            <p className="text-lg font-extrabold tabular-nums">{fmt(data?.stats.monthTotalCents ?? 0)}</p>
-          </div>
-          <div className="mt-2 flex gap-4 text-xs" style={{ color: MUTED }}>
-            <span>{data?.stats.monthSessions ?? 0} session(s)</span>
-            <span>Moy. {fmt(data?.stats.avgSessionCents ?? 0)}</span>
-            <span>Gaspillage évité : {fmt(data?.fridgeStats.wastePreventedCents ?? 0)}</span>
+            <div className="mt-2 flex gap-4 text-xs" style={{ color: 'var(--shop-muted)' }}>
+              <span>{data?.stats.monthSessions ?? 0} session(s)</span>
+              <span>Moy. {fmt(data?.stats.avgSessionCents ?? 0)}</span>
+              <span>Gaspillage évité : {fmt(data?.fridgeStats.wastePreventedCents ?? 0)}</span>
+            </div>
           </div>
         </div>
 
         {/* CTA nouvelle liste */}
         {!activeList && (
-          <button
-            onClick={() => setListModalOpen(true)}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-bold text-white transition-transform active:scale-[0.98]"
-            style={{ background: `linear-gradient(135deg, ${PURPLE}, #8B5CF6)` }}
-          >
-            <Plus className="h-5 w-5" /> Créer ma première liste
-          </button>
+          <div className="px-4">
+            <button
+              onClick={() => setListModalOpen(true)}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-bold text-white transition-transform active:scale-[0.98]"
+              style={{ background: `linear-gradient(135deg, ${PURPLE}, #8B5CF6)` }}
+            >
+              <Plus className="h-5 w-5" /> Créer ma première liste
+            </button>
+          </div>
         )}
 
-        <p className="mt-6 text-center text-[11px]" style={{ color: MUTED }}>
-          Maellis SmartShop v2 · scan, prix guidés, frigo automatique
+        <p className="mt-6 text-center text-[11px]" style={{ color: 'var(--shop-muted)' }}>
+          Maellis SmartShop v2 · scan, prix guidés, promos, itinéraire, frigo automatique
         </p>
       </div>
     );
   }
 
-  function HomeCard({ img, label, sub, icon, badge, pulse, onClick }: { img: string; label: string; sub: string; icon: ReactNode; badge?: number; pulse?: boolean; onClick: () => void }) {
+  function HomeCard({ img, label, badge, pulse, onClick }: { img: string; label: string; badge?: number; pulse?: boolean; onClick: () => void }) {
     return (
-      <button onClick={onClick} className="relative h-[180px] overflow-hidden rounded-[20px] text-left transition-transform active:scale-[0.98]" style={{ boxShadow: CARD_SHADOW }} aria-label={label}>
-        <img src={img} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(7,5,15,0.60) 0%, rgba(7,5,15,0.22) 48%, rgba(7,5,15,0.08) 100%)' }} />
+      <button onClick={onClick} className="relative h-[150px] overflow-hidden rounded-[20px] text-left transition-transform active:scale-[0.98]" style={{ boxShadow: CARD_SHADOW }} aria-label={label}>
+        <img src={img} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(7,5,15,0.72) 0%, rgba(7,5,15,0.28) 52%, rgba(7,5,15,0.10) 100%)' }} />
         {/* Icône dans cercle blanc 40 px + pulse optionnel (spec) */}
         <div className={`absolute left-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow ${pulse ? 'animate-pulse' : ''}`} aria-hidden="true">
-          <span style={{ color: PURPLE }}>{icon}</span>
+          <span style={{ color: PURPLE }}>
+            {label === 'Liste de courses' ? <ShoppingCart className="h-5 w-5" />
+              : label === 'Scanner' ? <ScanLine className="h-5 w-5" />
+              : label === 'Itinéraire' ? <Navigation className="h-5 w-5" />
+              : label === 'Promos' ? <Tag className="h-5 w-5" />
+              : label === 'Historique' ? <History className="h-5 w-5" />
+              : <Star className="h-5 w-5" />}
+          </span>
         </div>
-        {/* Badge articles restants — rouge si > 5 (spec) */}
+        {/* Badge compteur — rouge si > 5 (spec) */}
         {badge !== undefined && badge > 0 && (
           <span
             className="absolute right-3 top-3 flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-[11px] font-extrabold text-white"
@@ -1489,9 +1932,9 @@ export function MobileShopV2({
             {badge}
           </span>
         )}
+        {/* Nom de la section UNIQUEMENT — texte blanc bold, pas de sous-titre (spec v33) */}
         <div className="absolute bottom-3 left-3 right-3">
-          <p className="text-[18px] font-extrabold leading-tight text-white">{label}</p>
-          <p className="text-[13px] text-white/80">{sub}</p>
+          <p className="text-[17px] font-extrabold leading-tight text-white">{label}</p>
         </div>
       </button>
     );
@@ -1516,7 +1959,7 @@ export function MobileShopV2({
           <div className="flex items-center justify-between">
             <div className="flex min-w-0 items-center gap-2">
               <button onClick={() => setScreen('home')} className="shrink-0" aria-label="Retour à l'accueil">
-                <ChevronLeft className="h-5 w-5" style={{ color: INK }} />
+                <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-text)' }} />
               </button>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -1525,7 +1968,7 @@ export function MobileShopV2({
                     {done}/{total}
                   </span>
                 </div>
-                <p className="text-[11px]" style={{ color: MUTED }}>
+                <p className="text-[11px]" style={{ color: 'var(--shop-muted)' }}>
                   Courses maison · {activeList ? new Date(activeList.startedAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'numeric' }) : '—'}
                 </p>
               </div>
@@ -1536,10 +1979,10 @@ export function MobileShopV2({
               style={{ boxShadow: CARD_SHADOW }}
               aria-label="Options de la liste"
             >
-              <MoreVertical className="h-4.5 w-4.5" style={{ color: INK }} />
+              <MoreVertical className="h-4.5 w-4.5" style={{ color: 'var(--shop-text)' }} />
             </button>
           </div>
-          <p className="mt-2 text-[11px] font-semibold tabular-nums" style={{ color: MUTED }}>
+          <p className="mt-2 text-[11px] font-semibold tabular-nums" style={{ color: 'var(--shop-muted)' }}>
             {done}/{total} articles achetés · {pct}%
           </p>
           <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/5">
@@ -1549,7 +1992,7 @@ export function MobileShopV2({
           <button onClick={() => void toggleGuided()} className="mt-2.5 flex w-full items-center justify-between rounded-xl bg-white px-3 py-2.5" style={{ boxShadow: CARD_SHADOW }}>
             <span className="flex items-center gap-2 text-xs font-semibold">
               <MapPin className="h-3.5 w-3.5" style={{ color: PURPLE }} />
-              Mode guidé <span style={{ color: MUTED, fontWeight: 400 }}>— surligne le prochain article</span>
+              Mode guidé <span style={{ color: 'var(--shop-muted)', fontWeight: 400 }}>— surligne le prochain article</span>
             </span>
             <span className={`relative h-5 w-9 rounded-full transition-colors ${activeList?.guidedMode ? '' : 'bg-black/10'}`} style={activeList?.guidedMode ? { background: PURPLE } : undefined}>
               <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${activeList?.guidedMode ? 'left-[18px]' : 'left-0.5'}`} />
@@ -1563,7 +2006,7 @@ export function MobileShopV2({
               <ShoppingCart className="h-8 w-8" style={{ color: PURPLE }} />
             </div>
             <p className="text-sm font-bold">Votre liste est vide</p>
-            <p className="text-xs" style={{ color: MUTED }}>Ajoutez un produit manuellement ou scannez un code-barres en magasin.</p>
+            <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>Ajoutez un produit manuellement ou scannez un code-barres en magasin.</p>
             <div className="mt-2 flex gap-2">
               <button onClick={() => setAddOpen(true)} className="rounded-xl px-4 py-2.5 text-xs font-bold text-white" style={{ background: PURPLE }}>
                 Ajouter un produit
@@ -1610,11 +2053,11 @@ export function MobileShopV2({
                         </p>
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] tabular-nums" style={{ color: MUTED }}>
+                        <span className="text-[11px] tabular-nums" style={{ color: 'var(--shop-muted)' }}>
                           {item.quantity} × {fmt(item.priceCents)}
                         </span>
                         {(item.aisle || item.category) && (
-                          <span className="rounded-full bg-black/5 px-1.5 py-0.5 text-[9px] font-semibold" style={{ color: MUTED }}>
+                          <span className="rounded-full bg-black/5 px-1.5 py-0.5 text-[9px] font-semibold" style={{ color: 'var(--shop-muted)' }}>
                             Rayon {(item.aisle ?? item.category ?? '').charAt(0).toUpperCase()}{(item.aisle ?? item.category ?? '').slice(1)}
                           </span>
                         )}
@@ -1629,8 +2072,8 @@ export function MobileShopV2({
                     </span>
                     {!item.isChecked && (
                       <div className="flex shrink-0 flex-col">
-                        <button onClick={() => void moveItem(item, 'up')} className="p-0.5" aria-label="Monter"><ArrowUp className="h-3 w-3" style={{ color: MUTED }} /></button>
-                        <button onClick={() => void moveItem(item, 'down')} className="p-0.5" aria-label="Descendre"><ArrowDown className="h-3 w-3" style={{ color: MUTED }} /></button>
+                        <button onClick={() => void moveItem(item, 'up')} className="p-0.5" aria-label="Monter"><ArrowUp className="h-3 w-3" style={{ color: 'var(--shop-muted)' }} /></button>
+                        <button onClick={() => void moveItem(item, 'down')} className="p-0.5" aria-label="Descendre"><ArrowDown className="h-3 w-3" style={{ color: 'var(--shop-muted)' }} /></button>
                       </div>
                     )}
                     <button onClick={() => void deleteItem(item)} className="shrink-0 p-1" aria-label={`Supprimer ${item.productName}`}>
@@ -1643,7 +2086,7 @@ export function MobileShopV2({
 
             {/* Total estimé */}
             <li className="flex items-center justify-between rounded-[18px] bg-white px-4 py-3" style={{ boxShadow: CARD_SHADOW }}>
-              <span className="text-xs font-bold uppercase tracking-wide" style={{ color: MUTED }}>Total estimé</span>
+              <span className="text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--shop-muted)' }}>Total estimé</span>
               <span className="text-lg font-extrabold tabular-nums">{fmt(estimatedTotal)}</span>
             </li>
 
@@ -1662,7 +2105,7 @@ export function MobileShopV2({
 
         {/* Astuce mode guidé (spec) */}
         {activeList?.guidedMode && uncheckedCount > 1 && (
-          <p className="px-6 pt-2 text-center text-[11px]" style={{ color: MUTED }}>
+          <p className="px-6 pt-2 text-center text-[11px]" style={{ color: 'var(--shop-muted)' }}>
             💡 Astuce : suivez l'ordre pour ne rien oublier (vous pouvez passer un article)
           </p>
         )}
@@ -1672,7 +2115,7 @@ export function MobileShopV2({
           <div className="mx-4 mt-3 rounded-[18px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
             <div className="mb-2 flex items-center justify-between">
               <p className="text-sm font-bold">Ajouter un produit</p>
-              <button onClick={() => setAddOpen(false)} aria-label="Fermer"><X className="h-4 w-4" style={{ color: MUTED }} /></button>
+              <button onClick={() => setAddOpen(false)} aria-label="Fermer"><X className="h-4 w-4" style={{ color: 'var(--shop-muted)' }} /></button>
             </div>
             <input value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="Nom du produit"
               className="w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm outline-none focus:border-[#6B46C1]" />
@@ -1870,7 +2313,7 @@ export function MobileShopV2({
       <div className="pb-6">
         {/* En-tête — retour + partage + favori (spec) */}
         <div className="flex items-center justify-between px-4 pb-3 pt-5">
-          <button onClick={() => setScreen('scanner')} className="flex items-center gap-1 text-sm font-semibold" style={{ color: MUTED }}>
+          <button onClick={() => setScreen('scanner')} className="flex items-center gap-1 text-sm font-semibold" style={{ color: 'var(--shop-muted)' }}>
             <ChevronLeft className="h-5 w-5" /> Scanner
           </button>
           <div className="flex items-center gap-2">
@@ -1880,7 +2323,7 @@ export function MobileShopV2({
               style={{ boxShadow: CARD_SHADOW }}
               aria-label="Partager"
             >
-              <Share2 className="h-4 w-4" style={{ color: INK }} />
+              <Share2 className="h-4 w-4" style={{ color: 'var(--shop-text)' }} />
             </button>
             <button
               onClick={() => void toggleProductFavorite()}
@@ -1888,7 +2331,7 @@ export function MobileShopV2({
               style={{ boxShadow: CARD_SHADOW }}
               aria-label={product.isFavorite ? 'Déjà en favori' : 'Ajouter aux favoris'}
             >
-              <Star className="h-4 w-4" fill={product.isFavorite ? '#F59E0B' : 'none'} style={{ color: product.isFavorite ? '#F59E0B' : INK }} />
+              <Star className="h-4 w-4" fill={product.isFavorite ? '#F59E0B' : 'none'} style={{ color: product.isFavorite ? '#F59E0B' : 'var(--shop-text)' }} />
             </button>
           </div>
         </div>
@@ -1918,7 +2361,7 @@ export function MobileShopV2({
         <div className="px-4 pt-4">
           <h1 className="text-lg font-extrabold leading-snug tracking-tight">{p.name}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            {p.brand && <span className="text-xs font-semibold" style={{ color: MUTED }}>{p.brand}</span>}
+            {p.brand && <span className="text-xs font-semibold" style={{ color: 'var(--shop-muted)' }}>{p.brand}</span>}
             <CategoryChip cat={p.category} />
             {p.source === 'openfoodfacts' && (
               <span className="rounded-full bg-[#E6FAF6] px-2 py-0.5 text-[9px] font-bold" style={{ color: '#0d9488' }}>
@@ -1932,7 +2375,7 @@ export function MobileShopV2({
         <div className="mx-4 mt-4 rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
           <div className="flex items-end justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: MUTED }}>Prix connu</p>
+              <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: 'var(--shop-muted)' }}>Prix connu</p>
               <p className="text-[32px] font-extrabold leading-none tabular-nums" style={{ color: '#0d9488' }}>
                 {known ? `💰 ${fmt(known)}` : '—'}
               </p>
@@ -1944,7 +2387,7 @@ export function MobileShopV2({
           </div>
           {product.changePercent !== null && (
             <p className={`mt-2 text-xs font-bold ${product.changePercent > 0 ? 'text-[#DC2626]' : product.changePercent < 0 ? 'text-[#10B981]' : ''}`}
-              style={product.changePercent === 0 ? { color: MUTED } : undefined}>
+              style={product.changePercent === 0 ? { color: 'var(--shop-muted)' } : undefined}>
               {product.changePercent > 0 ? '↑' : product.changePercent < 0 ? '↓' : ''} {Math.abs(product.changePercent)} % vs passage précédent
             </p>
           )}
@@ -1956,7 +2399,7 @@ export function MobileShopV2({
                 <p className="text-xs font-extrabold" style={{ color: CORAL }}>
                   Hausse de {product.alert.changePercent} % détectée
                 </p>
-                <p className="mt-0.5 text-[11px]" style={{ color: MUTED }}>
+                <p className="mt-0.5 text-[11px]" style={{ color: 'var(--shop-muted)' }}>
                   {fmt(product.alert.oldPriceCents)} → {fmt(product.alert.newPriceCents)} · Amina vous prévient de suivre ce prix.
                 </p>
               </div>
@@ -1966,14 +2409,14 @@ export function MobileShopV2({
 
         {/* Historique de prix */}
         <div className="mx-4 mt-3 rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
-          <p className="mb-2 text-xs font-extrabold uppercase tracking-widest" style={{ color: MUTED }}>Historique des prix</p>
+          <p className="mb-2 text-xs font-extrabold uppercase tracking-widest" style={{ color: 'var(--shop-muted)' }}>Historique des prix</p>
           <Sparkline points={product.priceHistory} />
         </div>
 
         {/* Scores — 2 cards côte à côte (spec) */}
         <div className="mx-4 mt-3 grid grid-cols-2 gap-3">
           <div className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
-            <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: MUTED }}>NutriScore</p>
+            <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: 'var(--shop-muted)' }}>NutriScore</p>
             {p.nutriscore ? (
               <>
                 <div className="mt-2 flex items-center gap-2">
@@ -1985,11 +2428,11 @@ export function MobileShopV2({
                 </div>
               </>
             ) : (
-              <p className="mt-2 text-xs" style={{ color: MUTED }}>Non disponible</p>
+              <p className="mt-2 text-xs" style={{ color: 'var(--shop-muted)' }}>Non disponible</p>
             )}
           </div>
           <div className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
-            <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: MUTED }}>EcoScore</p>
+            <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: 'var(--shop-muted)' }}>EcoScore</p>
             {p.ecoscore ? (
               <>
                 <div className="mt-2 flex items-center gap-2">
@@ -2001,7 +2444,7 @@ export function MobileShopV2({
                 </div>
               </>
             ) : (
-              <p className="mt-2 text-xs" style={{ color: MUTED }}>Non disponible</p>
+              <p className="mt-2 text-xs" style={{ color: 'var(--shop-muted)' }}>Non disponible</p>
             )}
           </div>
         </div>
@@ -2011,8 +2454,8 @@ export function MobileShopV2({
           <div className="mx-4 mt-3 rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
             {p.ingredients && (
               <details>
-                <summary className="cursor-pointer text-xs font-bold" style={{ color: INK }}>📝 Ingrédients</summary>
-                <p className="mt-1 text-[11px] leading-relaxed" style={{ color: MUTED }}>{p.ingredients}</p>
+                <summary className="cursor-pointer text-xs font-bold" style={{ color: 'var(--shop-text)' }}>📝 Ingrédients</summary>
+                <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--shop-muted)' }}>{p.ingredients}</p>
               </details>
             )}
             {p.allergens && (
@@ -2034,7 +2477,7 @@ export function MobileShopV2({
         <div className="mx-4 mt-3 rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
           <p className="text-sm font-extrabold">📅 Date de péremption suggérée</p>
           <p className="mt-1 text-lg font-extrabold" style={{ color: PURPLE }}>{suggestedExpDate}</p>
-          <p className="mt-1 text-[11px]" style={{ color: MUTED }}>
+          <p className="mt-1 text-[11px]" style={{ color: 'var(--shop-muted)' }}>
             Pré-remplie selon la catégorie : <b>{expRule.label}</b> — ajustable à l'étape frigo de la clôture.
           </p>
         </div>
@@ -2095,10 +2538,10 @@ export function MobileShopV2({
     return (
       <div className="px-4 pb-6 pt-6">
         <div className="mb-4 flex items-center gap-2">
-          <button onClick={() => setScreen('home')} aria-label="Retour"><ChevronLeft className="h-5 w-5" style={{ color: MUTED }} /></button>
+          <button onClick={() => setScreen('home')} aria-label="Retour"><ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} /></button>
           <div>
             <h1 className="text-xl font-extrabold tracking-tight">Historique</h1>
-            <p className="text-xs" style={{ color: MUTED }}>
+            <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
               {data?.stats.monthSessions ?? 0} course(s) ce mois · {fmt(data?.stats.monthTotalCents ?? 0)} dépensés
             </p>
           </div>
@@ -2108,7 +2551,7 @@ export function MobileShopV2({
           <div className="flex flex-col items-center gap-3 py-14 text-center">
             <History className="h-10 w-10" style={{ color: '#D1D5DB' }} />
             <p className="text-sm font-bold">Aucune session clôturée</p>
-            <p className="text-xs" style={{ color: MUTED }}>Vos tickets apparaîtront ici après chaque courses terminées.</p>
+            <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>Vos tickets apparaîtront ici après chaque courses terminées.</p>
           </div>
         ) : (
           <div className="relative space-y-3 border-l-2 border-black/5 pl-4">
@@ -2134,7 +2577,7 @@ export function MobileShopV2({
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-extrabold">🧾 {fmtDateTime(s.closedAt)}</p>
-                      <p className="text-xs" style={{ color: MUTED }}>
+                      <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
                         {s.items.length} article(s){s.storeName ? ` · ${s.storeName}` : ''}
                       </p>
                     </div>
@@ -2147,12 +2590,12 @@ export function MobileShopV2({
                   )}
                   <div className="mt-2 flex flex-wrap gap-1">
                     {s.items.slice(0, 4).map((i, idx) => (
-                      <span key={idx} className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-semibold" style={{ color: MUTED }}>
+                      <span key={idx} className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-semibold" style={{ color: 'var(--shop-muted)' }}>
                         {i.name.length > 18 ? `${i.name.slice(0, 17)}…` : i.name}
                       </span>
                     ))}
                     {s.items.length > 4 && (
-                      <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-semibold" style={{ color: MUTED }}>
+                      <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-semibold" style={{ color: 'var(--shop-muted)' }}>
                         +{s.items.length - 4}
                       </span>
                     )}
@@ -2179,10 +2622,10 @@ export function MobileShopV2({
       <div className="px-4 pb-6 pt-6">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <button onClick={() => setScreen('home')} aria-label="Retour"><ChevronLeft className="h-5 w-5" style={{ color: MUTED }} /></button>
+            <button onClick={() => setScreen('home')} aria-label="Retour"><ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} /></button>
             <div>
               <h1 className="text-xl font-extrabold tracking-tight">Favoris</h1>
-              <p className="text-xs" style={{ color: MUTED }}>{data?.favorites.length ?? 0} produit(s) récurrents</p>
+              <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>{data?.favorites.length ?? 0} produit(s) récurrents</p>
             </div>
           </div>
           {data?.favorites.length ? (
@@ -2214,7 +2657,7 @@ export function MobileShopV2({
         {/* Liste */}
         <div className="mt-3 space-y-2">
           {!data?.favorites.length && (
-            <p className="py-8 text-center text-xs" style={{ color: MUTED }}>
+            <p className="py-8 text-center text-xs" style={{ color: 'var(--shop-muted)' }}>
               Vos achats récurrents (huile, riz, sucre…) gagneront un bouton 1-clic ici.
             </p>
           )}
@@ -2229,7 +2672,7 @@ export function MobileShopV2({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{f.name}</p>
-                  <p className="text-[11px]" style={{ color: MUTED }}>
+                  <p className="text-[11px]" style={{ color: 'var(--shop-muted)' }}>
                     {st.count > 0 ? (
                       <>
                         Acheté {st.count} fois{st.intervalDays ? ` · Tous les ${st.intervalDays} jours` : ''}
@@ -2269,6 +2712,211 @@ export function MobileShopV2({
     );
   }
 
+  /* ── PROMOS — cards visuelles des promotions du foyer (spec v33) ── */
+  function renderPromos() {
+    const promos = data?.promos ?? [];
+    return (
+      <div className="px-4 pb-6 pt-6">
+        <div className="mb-4 flex items-center gap-2">
+          <button onClick={() => setScreen('home')} aria-label="Retour">
+            <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} />
+          </button>
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight">Promos</h1>
+            <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
+              {promos.length > 0 ? `${promos.length} promotion(s) en cours` : 'Promotions saisies par l\u2019admin du foyer'}
+            </p>
+          </div>
+        </div>
+
+        {promos.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 py-14 text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-white" style={{ boxShadow: CARD_SHADOW }}>
+              <Tag className="h-8 w-8" style={{ color: PURPLE }} />
+            </div>
+            <p className="text-sm font-bold">Aucune promo en cours</p>
+            <p className="max-w-[260px] text-xs" style={{ color: 'var(--shop-muted)' }}>
+              L&apos;administrateur du foyer saisit les promotions du moment depuis l&apos;écran Admin (/shop-admin) — elles apparaissent ici en temps réel.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            {promos.map((p) => {
+              const pct = p.oldPriceCents > 0 ? Math.round(((p.oldPriceCents - p.newPriceCents) / p.oldPriceCents) * 100) : 0;
+              const expired = p.endsAt ? new Date(p.endsAt).getTime() < Date.now() : false;
+              return (
+                <div key={p.id} className="overflow-hidden rounded-[20px] bg-white" style={{ boxShadow: CARD_SHADOW }}>
+                  {/* Visuel : image saisie par l'admin, sinon émoji catégorie */}
+                  {p.imageUrl ? (
+                    <img src={p.imageUrl} alt="" className="h-24 w-full object-cover" loading="lazy" />
+                  ) : (
+                    <div className="flex h-24 w-full items-center justify-center text-4xl" style={{ background: `${CAT_COLORS[p.category] ?? '#6B7280'}1A` }} aria-hidden="true">
+                      {CAT_EMOJIS[p.category] ?? '🏷️'}
+                    </div>
+                  )}
+                  <div className="p-3">
+                    {pct > 0 && (
+                      <span className="mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white" style={{ background: pct >= 25 ? CORAL : PURPLE }}>
+                        -{pct} %
+                      </span>
+                    )}
+                    <p className="truncate text-sm font-extrabold">{p.title}</p>
+                    <p className="mt-0.5 flex items-center gap-1 truncate text-[11px]" style={{ color: 'var(--shop-muted)' }}>
+                      <Store className="h-3 w-3 shrink-0" /> {p.storeName}
+                    </p>
+                    <div className="mt-1.5 flex items-baseline gap-1.5">
+                      {p.oldPriceCents > 0 && (
+                        <span className="text-[11px] line-through" style={{ color: 'var(--shop-muted)' }}>{fmt(p.oldPriceCents)}</span>
+                      )}
+                      <span className="text-base font-extrabold tabular-nums" style={{ color: '#0d9488' }}>{fmt(p.newPriceCents)}</span>
+                    </div>
+                    {p.note && <p className="mt-1 line-clamp-2 text-[10px]" style={{ color: 'var(--shop-muted)' }}>{p.note}</p>}
+                    {p.endsAt && !expired && (
+                      <p className="mt-1 text-[10px] font-bold" style={{ color: CORAL }}>
+                        Jusqu&apos;au {new Date(p.endsAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                      </p>
+                    )}
+                    <button
+                      onClick={() => void addPromoToList(p)}
+                      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-[11px] font-extrabold text-white transition-transform active:scale-[0.98]"
+                      style={{ background: PURPLE }}
+                      aria-label={`Ajouter ${p.title} à la liste`}
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Ajouter à la liste
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <p className="mt-5 text-center text-[11px]" style={{ color: 'var(--shop-muted)' }}>
+          Amina vous signale les meilleures réductions à l&apos;ouverture de cet onglet.
+        </p>
+      </div>
+    );
+  }
+
+  /* ── ITINÉRAIRE — carte réelle + magasins OSM + géofencing (spec v33) ── */
+  function renderItinerary() {
+    const gmapsUrl = userPos
+      ? `https://www.google.com/maps/dir/?api=1&origin=${userPos.lat},${userPos.lng}&travelmode=driving`
+      : 'https://www.google.com/maps';
+    return (
+      <div className="px-4 pb-6 pt-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setScreen('home')} aria-label="Retour">
+              <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} />
+            </button>
+            <div>
+              <h1 className="text-xl font-extrabold tracking-tight">Itinéraire</h1>
+              <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
+                Supermarchés réels autour de vous · OpenStreetMap
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={locateMe}
+            className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-bold text-white"
+            style={{ background: PURPLE }}
+            aria-label="Actualiser ma position"
+          >
+            <Navigation className="h-3.5 w-3.5" /> Ma position
+          </button>
+        </div>
+
+        {/* État de géolocalisation */}
+        {geoStatus === 'locating' && (
+          <div className="flex items-center justify-center gap-2 rounded-2xl bg-white p-5 text-sm" style={{ boxShadow: CARD_SHADOW }}>
+            <Loader2 className="h-4 w-4 animate-spin" style={{ color: TEAL }} /> Localisation en cours…
+          </div>
+        )}
+        {geoStatus === 'denied' && (
+          <div className="flex items-start gap-2 rounded-2xl bg-[#FFF3EF] p-4">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: CORAL }} />
+            <p className="text-xs" style={{ color: 'var(--shop-text)' }}>
+              {placesError ?? 'Position indisponible'} —{' '}
+              <button onClick={locateMe} className="font-extrabold underline" style={{ color: PURPLE }}>
+                Réessayer
+              </button>
+            </p>
+          </div>
+        )}
+        {placesError && geoStatus === 'ready' && (
+          <div className="flex items-start gap-2 rounded-2xl bg-[#FFF3EF] p-4">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: CORAL }} />
+            <p className="text-xs" style={{ color: 'var(--shop-text)' }}>{placesError}</p>
+          </div>
+        )}
+
+        {/* Carte réelle (Leaflet + tuiles OpenStreetMap) */}
+        {userPos && (
+          <div className="overflow-hidden rounded-[20px] bg-white" style={{ boxShadow: CARD_SHADOW }}>
+            <div ref={mapDivRef} className="h-[240px] w-full" style={{ background: '#E5E7EB' }} aria-label="Carte des supermarchés proches" />
+            <a
+              href={gmapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 border-t border-black/5 py-3 text-xs font-extrabold"
+              style={{ color: PURPLE }}
+            >
+              <ExternalLink className="h-4 w-4" /> Ouvrir dans Google Maps
+            </a>
+          </div>
+        )}
+
+        {/* Géofencing — rappel du comportement */}
+        {userPos && (
+          <p className="mt-3 flex items-start gap-1.5 text-[11px]" style={{ color: 'var(--shop-muted)' }}>
+            <Bell className="mt-0.5 h-3 w-3 shrink-0" />
+            Amina vous prévient quand vous êtes à ~5 minutes d&apos;un magasin (notification une seule fois par magasin).
+          </p>
+        )}
+
+        {/* Liste des magasins triés par distance */}
+        <div className="mt-3 space-y-2">
+          {placesLoading && (
+            <div className="flex items-center justify-center gap-2 rounded-[18px] bg-white p-4 text-xs" style={{ boxShadow: CARD_SHADOW }}>
+              <Loader2 className="h-4 w-4 animate-spin" style={{ color: TEAL }} /> Recherche des magasins proches…
+            </div>
+          )}
+          {!placesLoading && places && places.length === 0 && (
+            <div className="flex flex-col items-center gap-2 rounded-[18px] bg-white p-6 text-center" style={{ boxShadow: CARD_SHADOW }}>
+              <MapPin className="h-7 w-7" style={{ color: '#D1D5DB' }} />
+              <p className="text-sm font-bold">Aucun supermarché trouvé dans un rayon de 2,5 km</p>
+              <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>Élargissez la recherche dans Google Maps ci-dessus.</p>
+            </div>
+          )}
+          {!placesLoading && (places ?? []).map((p) => (
+            <div key={p.id} className="flex items-center gap-3 rounded-[18px] bg-white px-3 py-3" style={{ boxShadow: CARD_SHADOW }}>
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F3F0FF]" aria-hidden="true">
+                <Store className="h-5 w-5" style={{ color: PURPLE }} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold">{p.name}</p>
+                <p className="truncate text-[11px]" style={{ color: 'var(--shop-muted)' }}>
+                  {p.kind} · {p.distM < 1000 ? `${p.distM} m` : `${(p.distM / 1000).toFixed(1)} km`}{p.address ? ` · ${p.address}` : ''}
+                </p>
+              </div>
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex shrink-0 items-center gap-1 rounded-xl bg-[#F3F0FF] px-2.5 py-2 text-[10px] font-extrabold"
+                style={{ color: PURPLE }}
+                aria-label={`Itinéraire vers ${p.name}`}
+              >
+                <Navigation className="h-3.5 w-3.5" /> Y aller
+              </a>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   /* ── CLÔTURE (confettis + frigo + ticket) ── */
   function renderClose() {
     /* Étape 2 : frigo rempli + ticket */
@@ -2286,7 +2934,7 @@ export function MobileShopV2({
               <Check className="h-10 w-10" style={{ color: '#10B981' }} strokeWidth={3} />
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight">🎉 Courses terminées !</h1>
-            <p className="text-sm" style={{ color: MUTED }}>
+            <p className="text-sm" style={{ color: 'var(--shop-muted)' }}>
               {closeResult.receipt.lines.length} article(s) · <span className="font-extrabold tabular-nums">{fmt(closeResult.receipt.totalCents)}</span>
             </p>
           </motion.div>
@@ -2294,7 +2942,7 @@ export function MobileShopV2({
           {/* Frigo rempli — emplacements ajustables */}
           <div className="mt-6 rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
             <p className="mb-1 text-sm font-extrabold">Frigo rempli automatiquement</p>
-            <p className="mb-3 text-[11px]" style={{ color: MUTED }}>
+            <p className="mb-3 text-[11px]" style={{ color: 'var(--shop-muted)' }}>
               Emplacement et date de péremption pré-remplis selon la catégorie — ajustez si besoin.
             </p>
             <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
@@ -2302,7 +2950,7 @@ export function MobileShopV2({
                 <div key={f.id} className="rounded-xl bg-[#F9FAFB] p-3">
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-bold">{f.name}</p>
-                    <span className="text-[10px] tabular-nums" style={{ color: MUTED }}>{f.quantity} {f.unit}</span>
+                    <span className="text-[10px] tabular-nums" style={{ color: 'var(--shop-muted)' }}>{f.quantity} {f.unit}</span>
                   </div>
                   <div className="mt-2 flex items-center gap-1.5">
                     {locations.map((loc) => (
@@ -2362,25 +3010,25 @@ export function MobileShopV2({
             }}
             aria-label="Retour"
           >
-            <ChevronLeft className="h-5 w-5" style={{ color: MUTED }} />
+            <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} />
           </button>
           <h1 className="text-xl font-extrabold tracking-tight">Clôturer la session</h1>
         </div>
 
         {checkedItems.length === 0 ? (
-          <p className="py-10 text-center text-sm" style={{ color: MUTED }}>
+          <p className="py-10 text-center text-sm" style={{ color: 'var(--shop-muted)' }}>
             Cochez au moins un article acheté pour clôturer.
           </p>
         ) : (
           <>
             <div className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
-              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide" style={{ color: MUTED }}>Magasin</label>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--shop-muted)' }}>Magasin</label>
               <input value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="Ex. Auchan Liberté 6"
                 className="w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm outline-none focus:border-[#6B46C1]" />
             </div>
 
             <div className="mt-3 rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wide" style={{ color: MUTED }}>Récapitulatif</p>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--shop-muted)' }}>Récapitulatif</p>
               <div className="space-y-1.5">
                 {checkedItems.map((i) => (
                   <div key={i.id} className="flex items-center justify-between text-sm">
@@ -2395,7 +3043,7 @@ export function MobileShopV2({
               </div>
             </div>
 
-            <p className="mt-3 px-1 text-[11px]" style={{ color: MUTED }}>
+            <p className="mt-3 px-1 text-[11px]" style={{ color: 'var(--shop-muted)' }}>
               À la clôture : le frigo est rempli automatiquement (emplacements + péremptions), le ticket est généré et le prix des produits scannés est mémorisé.
             </p>
 
@@ -2431,7 +3079,7 @@ function Modal({ open, onClose, title, children }: { open: boolean; onClose: () 
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-black/10" />
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-extrabold">{title}</h2>
-          <button onClick={onClose} aria-label="Fermer"><X className="h-5 w-5" style={{ color: MUTED }} /></button>
+          <button onClick={onClose} aria-label="Fermer"><X className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} /></button>
         </div>
         {children}
       </motion.div>
