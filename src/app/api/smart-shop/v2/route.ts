@@ -353,7 +353,7 @@ async function statsPayload(householdId: string) {
 
 async function fullState(householdId: string, userName: string, allPromos = false) {
   const now = new Date();
-  const [lists, sessions, fridge, favorites, stats, completedLists, promos] = await Promise.all([
+  const [lists, sessions, fridge, favorites, stats, completedLists, promos, supermarkets] = await Promise.all([
     prisma.shoppingList.findMany({
       where: { householdId, status: 'active' },
       orderBy: { startedAt: 'desc' },
@@ -392,6 +392,13 @@ async function fullState(householdId: string, userName: string, allPromos = fals
       orderBy: { createdAt: 'desc' },
       take: 50,
     }),
+    // Supermarchés du foyer saisis par l'admin (lat/lng — v35) :
+    // l'app affiche « supermarché Auchan · itinéraire » même sans
+    // géolocalisation navigateur. Mis en avant (isDefault) en premier.
+    prisma.shopSupermarket.findMany({
+      where: { householdId },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+    }),
   ]);
 
   return {
@@ -403,6 +410,7 @@ async function fullState(householdId: string, userName: string, allPromos = fals
     favorites,
     stats,
     promos,
+    supermarkets,
     me: userName,
   };
 }
@@ -1187,6 +1195,65 @@ export async function POST(request: NextRequest) {
         take: 50,
       });
       return NextResponse.json({ success: true, promos });
+    }
+
+    /* ═════════ SUPERMARCHÉS (lat/lng saisis par l'admin — v35) ═════════ */
+    if (action === 'save-supermarket') {
+      /* Réservé à la session dashboard — le membre via QR Personnel
+         ne configure pas les magasins du foyer. */
+      if (!viaSession) return fail(403, 'Réservé à l\u2019administrateur du foyer');
+      const name = String(body.name ?? '').trim().slice(0, 80);
+      const lat = Number(body.lat);
+      const lng = Number(body.lng);
+      if (!name) return fail(400, 'Nom du supermarché requis');
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90) return fail(400, 'Latitude invalide (entre -90 et 90)');
+      if (!Number.isFinite(lng) || lng < -180 || lng > 180) return fail(400, 'Longitude invalide (entre -180 et 180)');
+      const isDefault = body.isDefault === true;
+      /* isDefault = le magasin mis en avant — un seul à la fois */
+      if (isDefault) {
+        await prisma.shopSupermarket.updateMany({ where: { householdId }, data: { isDefault: false } });
+      } else {
+        const count = await prisma.shopSupermarket.count({ where: { householdId } });
+        if (count === 0) {
+          /* Premier magasin du foyer → mis en avant automatiquement */
+          body.isDefault = true;
+        }
+      }
+      const editId = typeof body.supermarketId === 'string' && body.supermarketId ? body.supermarketId : null;
+      const supermarket = editId
+        ? await prisma.shopSupermarket.update({
+            where: { id: (await prisma.shopSupermarket.findFirst({ where: { id: editId, householdId } }))?.id ?? editId },
+            data: {
+              name,
+              lat,
+              lng,
+              address: typeof body.address === 'string' && body.address.trim() ? body.address.trim().slice(0, 200) : null,
+              isDefault: body.isDefault === true,
+            },
+          }).catch(() => null)
+        : await prisma.shopSupermarket.create({
+            data: {
+              householdId,
+              name,
+              lat,
+              lng,
+              address: typeof body.address === 'string' && body.address.trim() ? body.address.trim().slice(0, 200) : null,
+              isDefault: body.isDefault === true,
+            },
+          });
+      if (!supermarket) return fail(404, 'Supermarché introuvable');
+      broadcast(householdId, { action, supermarketId: supermarket.id, byName: userName });
+      return NextResponse.json({ success: true, supermarket });
+    }
+
+    if (action === 'delete-supermarket') {
+      if (!viaSession) return fail(403, 'Réservé à l\u2019administrateur du foyer');
+      const smId = String(body.supermarketId ?? '');
+      const existing = await prisma.shopSupermarket.findFirst({ where: { id: smId, householdId } });
+      if (!existing) return fail(404, 'Supermarché introuvable');
+      await prisma.shopSupermarket.delete({ where: { id: existing.id } });
+      broadcast(householdId, { action, supermarketId: existing.id, byName: userName });
+      return NextResponse.json({ success: true });
     }
 
     return fail(400, `Action inconnue : ${action}`);

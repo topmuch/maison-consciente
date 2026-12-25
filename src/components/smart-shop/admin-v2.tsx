@@ -86,6 +86,10 @@ interface PromoT {
   note: string | null; active: boolean; startsAt: string | null;
   endsAt: string | null; createdByName: string;
 }
+interface SupermarketT {
+  id: string; name: string; lat: number; lng: number;
+  address: string | null; isDefault: boolean;
+}
 interface StateData {
   lists: ShopListT[];
   sessions: SessionT[];
@@ -94,6 +98,7 @@ interface StateData {
   fridgeStats: { total: number; expiringSoon: number; expired: number; consumedMonth: number; wastePreventedCents: number };
   favorites: FavoriteT[];
   promos: PromoT[];
+  supermarkets: SupermarketT[];
   stats: { monthTotalCents: number; monthSessions: number; byCategory: Record<string, number>; avgSessionCents: number };
   me: string;
 }
@@ -162,6 +167,18 @@ export function SmartShopAdminV2() {
   const [promoNewPrice, setPromoNewPrice] = useState('');
   const [promoNote, setPromoNote] = useState('');
   const [promoEndsAt, setPromoEndsAt] = useState('');
+
+  /* Supermarchés du foyer — saisie LATITUDE / LONGITUDE (v35) */
+  const [smFormOpen, setSmFormOpen] = useState(false);
+  const [smEditId, setSmEditId] = useState<string | null>(null);
+  const [smName, setSmName] = useState('');
+  const [smLat, setSmLat] = useState('');
+  const [smLng, setSmLng] = useState('');
+  const [smAddress, setSmAddress] = useState('');
+  const [smDefault, setSmDefault] = useState(false);
+  const [smSaving, setSmSaving] = useState(false);
+  const [smLocating, setSmLocating] = useState(false);
+  const [smDeleteTarget, setSmDeleteTarget] = useState<SupermarketT | null>(null);
   const [promoSaving, setPromoSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -418,6 +435,77 @@ export function SmartShopAdminV2() {
     toast.success('Export CSV téléchargé');
   };
 
+  /* ═══ SUPERMARCHÉS (lat/lng — v35) : saisie manuelle ou GPS ═══ */
+  const openSmForm = (s?: SupermarketT) => {
+    setSmEditId(s?.id ?? null);
+    setSmName(s?.name ?? '');
+    setSmLat(s ? String(s.lat) : '');
+    setSmLng(s ? String(s.lng) : '');
+    setSmAddress(s?.address ?? '');
+    setSmDefault(s?.isDefault ?? false);
+    setSmFormOpen(true);
+  };
+
+  /* « Utiliser ma position » — préremplit latitude/longitude via le
+     GPS du téléphone (précision ±20 m), l'admin peut corriger ensuite. */
+  const useMyPosition = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error('Géolocalisation indisponible sur cet appareil');
+      return;
+    }
+    setSmLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setSmLat(pos.coords.latitude.toFixed(6));
+        setSmLng(pos.coords.longitude.toFixed(6));
+        setSmLocating(false);
+        toast.success('Position capturée — vérifiez-la avant d\u2019enregistrer');
+      },
+      () => {
+        setSmLocating(false);
+        toast.error('Position impossible — saisissez latitude/longitude manuellement');
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
+  };
+
+  const submitSupermarket = async () => {
+    const lat = parseFloat(smLat.replace(',', '.'));
+    const lng = parseFloat(smLng.replace(',', '.'));
+    if (!smName.trim()) { toast.error('Nom du supermarché requis'); return; }
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) { toast.error('Latitude invalide (ex. 14.71670)'); return; }
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) { toast.error('Longitude invalide (ex. -17.46670)'); return; }
+    setSmSaving(true);
+    try {
+      await shopApi('save-supermarket', {
+        supermarketId: smEditId,
+        name: smName.trim(),
+        lat,
+        lng,
+        address: smAddress.trim(),
+        isDefault: smDefault,
+      });
+      toast.success(smEditId ? 'Supermarché mis à jour' : 'Supermarché ajouté — visible dans l\u2019app /shop');
+      setSmFormOpen(false);
+      void refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Enregistrement impossible');
+    } finally {
+      setSmSaving(false);
+    }
+  };
+
+  const deleteSupermarket = async (s: SupermarketT) => {
+    if (!window.confirm(`Retirer « ${s.name} » du foyer ? L'app n'affichera plus ce magasin.`)) return;
+    try {
+      await shopApi('delete-supermarket', { supermarketId: s.id });
+      toast.success('Supermarché retiré');
+      void refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Suppression impossible');
+    }
+  };
+
   /* ═══ RENDU ═══ */
   if (loading && !data) {
     return (
@@ -625,6 +713,42 @@ export function SmartShopAdminV2() {
             Supprimer
           </button>
         </div>
+      </DarkModal>
+
+      {/* Formulaire supermarché — NOM + LATITUDE + LONGITUDE (v35) */}
+      <DarkModal open={smFormOpen} onClose={() => setSmFormOpen(false)} title={smEditId ? 'Modifier le supermarché' : 'Nouveau supermarché'}>
+        <p className="mb-3 text-xs" style={{ color: MUTED_W }}>
+          Les coordonnées GPS alimentent l&apos;app /shop : « supermarché {smName || 'Auchan'} · itinéraire » —
+          bouton Google Maps pour toute la famille, même sans géolocalisation.
+        </p>
+        <input value={smName} onChange={(e) => setSmName(e.target.value)} placeholder="Nom (ex. Auchan Liberté 6) *" className={darkInput} />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <input value={smLat} onChange={(e) => setSmLat(e.target.value)} inputMode="decimal" placeholder="Latitude * (14.7167)" className={`${darkInput} tabular-nums`} aria-label="Latitude" />
+          <input value={smLng} onChange={(e) => setSmLng(e.target.value)} inputMode="decimal" placeholder="Longitude * (-17.4667)" className={`${darkInput} tabular-nums`} aria-label="Longitude" />
+        </div>
+        <button
+          onClick={useMyPosition}
+          disabled={smLocating}
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-bold transition-transform active:scale-95"
+          style={{ borderColor: 'rgba(34,227,192,0.4)', color: TEAL }}
+        >
+          {smLocating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
+          {smLocating ? 'Localisation en cours…' : 'Utiliser ma position actuelle (GPS)'}
+        </button>
+        <input value={smAddress} onChange={(e) => setSmAddress(e.target.value)} placeholder="Adresse (optionnelle — ex. Route de Ouakam, Dakar)" className={`${darkInput} mt-2`} />
+        <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-sm" style={{ color: MUTED_W }}>
+          <input type="checkbox" checked={smDefault} onChange={(e) => setSmDefault(e.target.checked)} className="h-4 w-4 accent-[#6B46C1]" />
+          Magasin mis en avant sur l&apos;accueil de l&apos;app
+        </label>
+        <button
+          onClick={() => void submitSupermarket()}
+          disabled={smSaving}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white disabled:opacity-50"
+          style={{ background: PURPLE }}
+        >
+          {smSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+          {smEditId ? 'Enregistrer les modifications' : 'Ajouter le supermarché'}
+        </button>
       </DarkModal>
 
       {/* Modifier produit frigo */}
@@ -1175,6 +1299,18 @@ export function SmartShopAdminV2() {
           <SupermarketNearCard />
         </div>
 
+        {/* Supermarchés du foyer — saisie LATITUDE / LONGITUDE par l'admin (v35) :
+            ces coordonnées alimentent l'app /shop (« supermarché Auchan ·
+            itinéraire ») même sans géolocalisation du téléphone. */}
+        <div className="mb-4">
+          <SupermarketsAdminCard
+            supermarkets={data?.supermarkets ?? []}
+            onAdd={() => openSmForm()}
+            onEdit={openSmForm}
+            onDelete={(s) => void deleteSupermarket(s)}
+          />
+        </div>
+
         <div className={`${CARD} p-5`}>
           <p className="mb-4 text-sm font-extrabold">Répartition par catégorie (ce mois)</p>
           {!byCat.length ? (
@@ -1433,6 +1569,104 @@ function SupermarketNearCard() {
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/* ═══ SUPERMARCHÉS DU FOYER (v35) — carte de gestion dashboard ═══
+   L'admin saisit nom + latitude + longitude (+ adresse) de chaque
+   supermarché de la famille (ex. « Auchan Liberté 6 »). Ces
+   coordonnées sont affichées dans la PWA /shop : la carte accueil
+   montre « supermarché Auchan · itinéraire » et l'écran Itinéraire
+   épingle ces magasins en priorité — SANS dépendre de la
+   géolocalisation du téléphone. */
+
+function SupermarketsAdminCard({
+  supermarkets,
+  onAdd,
+  onEdit,
+  onDelete,
+}: {
+  supermarkets: SupermarketT[];
+  onAdd: () => void;
+  onEdit: (s: SupermarketT) => void;
+  onDelete: (s: SupermarketT) => void;
+}) {
+  return (
+    <div className={`${CARD} p-5`}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'rgba(34,227,192,0.14)' }}>
+            <MapPin className="h-5 w-5" style={{ color: TEAL }} />
+          </div>
+          <div>
+            <p className="text-sm font-extrabold">Supermarchés du foyer (GPS)</p>
+            <p className="text-xs" style={{ color: MUTED_W }}>
+              Latitude / longitude saisies par l&apos;admin — affichées dans l&apos;app /shop avec itinéraire Google Maps.
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={onAdd}
+          className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white transition-transform active:scale-95"
+          style={{ background: PURPLE }}
+        >
+          <Plus className="h-4 w-4" /> Ajouter
+        </button>
+      </div>
+
+      {!supermarkets.length ? (
+        <p className="py-5 text-center text-xs" style={{ color: MUTED_W }}>
+          Aucun supermarché configuré — ajoutez-en un (ex. Auchan, Carrefour) pour que l&apos;app affiche son itinéraire.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {supermarkets.map((s) => (
+            <div key={s.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] p-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: s.isDefault ? 'rgba(34,227,192,0.15)' : 'rgba(255,255,255,0.06)' }}>
+                <Store className="h-4 w-4" style={{ color: s.isDefault ? TEAL : 'rgba(255,255,255,0.65)' }} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2 truncate text-sm font-bold">
+                  {s.name}
+                  {s.isDefault && (
+                    <span className="rounded-full px-2 py-0.5 text-[9px] font-extrabold" style={{ background: 'rgba(34,227,192,0.15)', color: TEAL }}>
+                      À L&apos;ACCUEIL
+                    </span>
+                  )}
+                </p>
+                <p className="truncate text-[10px] tabular-nums" style={{ color: MUTED_W }}>
+                  {s.lat.toFixed(5)}, {s.lng.toFixed(5)}{s.address ? ` · ${s.address}` : ''}
+                </p>
+              </div>
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&travelmode=driving`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg border border-white/15 p-2 transition-colors hover:bg-white/10"
+                aria-label={`Itinéraire vers ${s.name}`}
+                title="Tester l'itinéraire Google Maps"
+              >
+                <Navigation className="h-3.5 w-3.5" style={{ color: TEAL }} />
+              </a>
+              <button
+                onClick={() => onEdit(s)}
+                className="rounded-lg border border-white/15 p-2"
+                aria-label={`Modifier ${s.name}`}
+              >
+                <Pencil className="h-3.5 w-3.5" style={{ color: MUTED_W }} />
+              </button>
+              <button
+                onClick={() => onDelete(s)}
+                className="rounded-lg border border-[#ff6b4a]/30 p-2"
+                aria-label={`Supprimer ${s.name}`}
+              >
+                <Trash2 className="h-3.5 w-3.5" style={{ color: '#ff6b4a' }} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

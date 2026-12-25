@@ -211,6 +211,11 @@ interface PromoT {
   note: string | null; active: boolean; startsAt: string | null;
   endsAt: string | null; createdByName: string;
 }
+/* Supermarché du foyer saisi par l'admin (lat/lng — v35) */
+interface SupermarketT {
+  id: string; name: string; lat: number; lng: number;
+  address: string | null; isDefault: boolean;
+}
 interface StateData {
   lists: ShopListT[];
   sessions: SessionT[];
@@ -219,6 +224,7 @@ interface StateData {
   fridgeStats: { total: number; expiringSoon: number; expired: number; consumedMonth: number; wastePreventedCents: number };
   favorites: FavoriteT[];
   promos: PromoT[];
+  supermarkets: SupermarketT[];
   stats: { monthTotalCents: number; monthSessions: number; byCategory: Record<string, number>; avgSessionCents: number };
   me: string;
 }
@@ -295,6 +301,20 @@ const SHOP_THEME_CSS = `
 [data-theme='dark'] .text-\\[\\#6B7280\\] { color: #9CA3AF !important; }
 [data-theme='dark'] .text-\\[\\#1F2937\\] { color: #F3F4F6 !important; }
 [data-theme='dark'] .placeholder\\:text-white\\/35::placeholder { color: rgba(255,255,255,.35); }
+
+/* Animations v35 — mise en évidence */
+@keyframes shopPulse {
+  0%, 100% { opacity: 1; box-shadow: inset 0 0 0 3px rgba(255,122,89,.85); }
+  50% { opacity: .55; box-shadow: inset 0 0 0 6px rgba(255,122,89,.45); }
+}
+@keyframes shopRing {
+  0% { transform: scale(.72); opacity: .9; }
+  70% { transform: scale(1.45); opacity: 0; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-anim-pulse, .shop-anim-ring { animation: none !important; }
+}
 `;
 
 /* Scanner html5-qrcode — interface minimale typée */
@@ -710,7 +730,9 @@ export function MobileShopV2({
   }, [screen, data]);
 
   /* ── SUPERMARCHÉ PROCHE (v34) — géolocalisation réelle + supermarchés
-     OpenStreetMap autour de l'utilisateur, annonce Amina 1 fois/session ── */
+     OpenStreetMap autour de l'utilisateur, annonce Amina 1 fois/session.
+     v35 : les supermarchés saisis par l'admin (lat/lng) sont PRIORITAIRES —
+     ils s'affichent immédiatement, sans demander la géolocalisation. ── */
   const findNearestStore = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setNearestStatus('denied');
@@ -736,11 +758,32 @@ export function MobileShopV2({
     );
   }, []);
 
-  /* 1er affichage de l'accueil → localisation automatique */
+  /* Supermarché configuré par l'admin à afficher sur l'accueil :
+     le plus proche si la position est connue (distance haversine),
+     sinon le magasin mis en avant (isDefault) — zéro prompt GPS. */
+  const supermarkets = data?.supermarkets ?? [];
+  const configuredStore = useMemo(() => {
+    if (!supermarkets.length) return null;
+    if (userPos) {
+      let best = supermarkets[0];
+      let bestD = haversineM(userPos.lat, userPos.lng, best.lat, best.lng);
+      for (const s of supermarkets) {
+        const d = haversineM(userPos.lat, userPos.lng, s.lat, s.lng);
+        if (d < bestD) { bestD = d; best = s; }
+      }
+      return { store: best, distM: bestD as number | null };
+    }
+    return { store: supermarkets[0], distM: null as number | null };
+  }, [supermarkets, userPos]);
+
+  /* 1er affichage de l'accueil → localisation automatique UNIQUEMENT si
+     aucun supermarché n'a été configuré par l'admin (sinon l'accueil
+     affiche déjà « supermarché Auchan · itinéraire » sans prompt GPS) */
   useEffect(() => {
     if (screen !== 'home' || nearestStatus !== 'idle') return;
+    if (supermarkets.length > 0) return;
     findNearestStore();
-  }, [screen, nearestStatus, findNearestStore]);
+  }, [screen, nearestStatus, findNearestStore, supermarkets.length]);
 
   /* Amina : « Votre supermarché le plus proche est Auchan, à 1,2 km » */
   useEffect(() => {
@@ -751,6 +794,19 @@ export function MobileShopV2({
       : `${(nearest.distM / 1000).toFixed(1).replace('.', ',')} kilomètres`;
     speakFr(`Votre supermarché le plus proche est ${nearest.name}, à ${distTxt}.`);
   }, [screen, nearestStatus, nearest]);
+
+  /* Amina (v35) : magasin configuré par l'admin — « Votre supermarché
+     est Auchan Liberté 6 » + distance réelle si la position est connue. */
+  useEffect(() => {
+    if (screen !== 'home' || !configuredStore || nearestSpokenRef.current) return;
+    nearestSpokenRef.current = true;
+    const distTxt = configuredStore.distM !== null
+      ? configuredStore.distM < 1000
+        ? `, à ${configuredStore.distM} mètres`
+        : `, à ${(configuredStore.distM / 1000).toFixed(1).replace('.', ',')} kilomètres`
+      : '';
+    speakFr(`Votre supermarché est ${configuredStore.store.name}${distTxt}.`);
+  }, [screen, configuredStore]);
 
   /* ── ITINÉRAIRE — géolocalisation ── */
   const locateMe = useCallback(() => {
@@ -1651,16 +1707,18 @@ export function MobileShopV2({
           </motion.main>
         </AnimatePresence>
 
-        {/* Navigation basse MULTICOLORE (v34) : Accueil violet · Liste verte ·
-            [SCANNER corail] · Promos ambre · Frigo bleu — bouton central
-            flottant, actif = pastille remplie de la couleur du bouton */}
+        {/* Navigation basse MULTICOLORE MISE EN ÉVIDENCE (v35) : chaque
+            icône garde sa couleur même inactif, actif = pastille remplie
+            + halo + point coloré, Scanner = anneau pulsant — la barre
+            est surélevée avec une ombre marquée. */}
         {NAV_SCREENS.includes(screen) && (
           <nav
             className="sticky bottom-0 z-30 mt-auto border-t backdrop-blur"
             style={{
               paddingBottom: 'env(safe-area-inset-bottom)',
-              background: dark ? 'rgba(26,26,36,.96)' : 'rgba(255,255,255,.96)',
+              background: dark ? 'rgba(26,26,36,.96)' : 'rgba(255,255,255,.97)',
               borderColor: dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.05)',
+              boxShadow: '0 -6px 24px rgba(0,0,0,0.12)',
               transition: 'background-color .4s cubic-bezier(.4,0,.2,1)',
             }}
             aria-label="Navigation principale"
@@ -1681,21 +1739,31 @@ export function MobileShopV2({
                 onClick={() => setScreen('list')}
                 badge={uncheckedCount || undefined}
               />
-              {/* Bouton central flottant proéminent — Scanner rapide (corail) */}
+              {/* Bouton central flottant MIS EN ÉVIDENCE (v35) — Scanner
+                  corail : anneau pulsant permanent + halo renforcé */}
               <div className="relative flex justify-center">
+                {/* Anneau pulsant (v35) */}
+                <span
+                  className="pointer-events-none absolute -top-6 h-14 w-14 rounded-full"
+                  style={{
+                    background: 'radial-gradient(circle, rgba(255,122,89,.38) 0%, rgba(255,122,89,0) 70%)',
+                    animation: 'shopRing 2s ease-out infinite',
+                  }}
+                  aria-hidden="true"
+                />
                 <button
                   onClick={() => { void loadScannerModule(); setScreen('scanner'); }}
                   className="absolute -top-6 flex h-14 w-14 items-center justify-center rounded-full text-white transition-transform active:scale-95"
                   style={{
                     background: 'linear-gradient(135deg, #FF7A59 0%, #6B46C1 100%)',
-                    boxShadow: '0 10px 26px rgba(255,122,89,.5)',
+                    boxShadow: '0 0 0 4px rgba(255,122,89,.28), 0 12px 30px rgba(255,122,89,.55)',
                     border: `3px solid ${dark ? '#0a0a0f' : '#F5F5F0'}`,
                   }}
                   aria-label="Scanner rapide"
                 >
                   <ScanLine className="h-6 w-6" />
                 </button>
-                <span className="absolute bottom-0 text-[10px] font-semibold" style={{ color: 'var(--shop-muted)' }}>Scanner</span>
+                <span className="absolute bottom-0 text-[10px] font-extrabold" style={{ color: '#FF7A59' }}>Scanner</span>
               </div>
               <NavBtn
                 icon={<Tag className="h-5 w-5" />}
@@ -1891,17 +1959,36 @@ export function MobileShopV2({
 
   function NavBtn({ icon, label, active, onClick, badge, color }: { icon: ReactNode; label: string; active: boolean; onClick: () => void; badge?: number; color: string }) {
     return (
-      <button onClick={onClick} className="relative flex flex-col items-center gap-1 py-1 transition-transform active:scale-95" aria-current={active ? 'page' : undefined}>
-        {/* Pastille remplie de la couleur du bouton quand actif (v34 multicolore) */}
+      <button onClick={onClick} className="relative flex flex-col items-center gap-1 py-1.5 transition-transform active:scale-95" aria-current={active ? 'page' : undefined}>
+        {/* BOUTON MIS EN ÉVIDENCE (v35) : couleur du bouton TOUJOURS visible
+            (icône colorée même inactif), pastille remplie + halo lumineux
+            + anneau blanc quand actif — impossible à rater. */}
         <span
-          className="flex h-8 w-8 items-center justify-center rounded-full transition-all duration-300"
-          style={active ? { background: color, color: '#fff', boxShadow: `0 4px 14px ${color}55` } : { color: '#9CA3AF' }}
+          className="flex h-9 w-9 items-center justify-center rounded-full transition-all duration-300"
+          style={active
+            ? {
+                background: color,
+                color: '#fff',
+                boxShadow: `0 0 0 2.5px ${color}33, 0 6px 18px ${color}66`,
+                transform: 'scale(1.08)',
+              }
+            : {
+                color,
+                background: `${color}1a`,
+                boxShadow: `0 2px 8px ${color}22`,
+              }}
         >
           {icon}
         </span>
-        <span className="text-[10px] font-bold" style={{ color: active ? color : '#9CA3AF' }}>{label}</span>
+        <span className="text-[10px] font-extrabold" style={{ color: active ? color : `${color}b3` }}>{label}</span>
+        {/* Point coloré sous l'onglet actif — repérage instantané (v35) */}
+        <span
+          className="absolute bottom-0 h-1 w-1 rounded-full transition-opacity duration-300"
+          style={{ background: color, opacity: active ? 1 : 0, boxShadow: `0 0 6px ${color}` }}
+          aria-hidden="true"
+        />
         {badge ? (
-          <span className="absolute -top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold text-white" style={{ background: CORAL }}>
+          <span className="absolute -top-0.5 right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[9px] font-bold text-white" style={{ background: CORAL, boxShadow: '0 2px 8px rgba(255,122,89,.5)' }}>
             {badge}
           </span>
         ) : null}
@@ -2010,9 +2097,93 @@ export function MobileShopV2({
           ))}
         </div>
 
-        {/* Supermarché proche — géolocalisation réelle + itinéraire (v34) :
-            « Auchan · Supermarché · 1,2 km — [Itinéraire] » */}
+        {/* ═══ FRIGO MIS EN ÉVIDENCE (v35) — grande card gradient bleu,
+            rubriques avec compteurs, halo pulsant si produits à consommer
+            vite : premier bloc après la grille de cards ═══ */}
         <div className="mt-4 px-4">
+          <button
+            onClick={() => setScreen('frigo')}
+            className="relative w-full overflow-hidden rounded-[24px] p-5 text-left transition-transform active:scale-[0.98]"
+            style={{
+              background: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 55%, #3B82F6 100%)',
+              boxShadow: (data?.fridgeStats.expiringSoon ?? 0) > 0
+                ? '0 0 0 3px rgba(255,122,89,.75), 0 14px 34px rgba(37,99,235,.45)'
+                : '0 10px 28px rgba(37,99,235,.32)',
+            }}
+            aria-label={`Ouvrir le frigo — ${data?.fridgeStats.total ?? 0} produits`}
+          >
+            {/* Halo pulsant quand des produits expirent bientôt (v35) */}
+            {(data?.fridgeStats.expiringSoon ?? 0) > 0 && (
+              <span
+                className="pointer-events-none absolute inset-0 rounded-[24px]"
+                style={{ animation: 'shopPulse 2.2s ease-in-out infinite', boxShadow: 'inset 0 0 0 3px rgba(255,122,89,.85)' }}
+                aria-hidden="true"
+              />
+            )}
+            <div className="relative flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 backdrop-blur">
+                  <Refrigerator className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-white">Mon frigo</p>
+                  <p className="text-xs font-semibold text-white/85">
+                    {data?.fridgeStats.total ?? 0} produit{(data?.fridgeStats.total ?? 0) > 1 ? 's' : ''} à la maison
+                  </p>
+                </div>
+              </div>
+              {(data?.fridgeStats.expiringSoon ?? 0) > 0 ? (
+                <span
+                  className="flex shrink-0 items-center gap-1 rounded-full bg-[#FF7A59] px-3 py-1.5 text-[11px] font-extrabold text-white"
+                  style={{ boxShadow: '0 4px 14px rgba(255,122,89,.55)' }}
+                >
+                  <AlertTriangle className="h-3.5 w-3.5" /> {data?.fridgeStats.expiringSoon} à consommer vite
+                </span>
+              ) : (
+                <span className="shrink-0 rounded-full bg-white/20 px-3 py-1.5 text-[11px] font-extrabold text-white backdrop-blur">
+                  Tout va bien ✓
+                </span>
+              )}
+            </div>
+            {/* Rubriques — aperçu réel du contenu du frigo (v35) */}
+            {(() => {
+              const rubCounts = new Map<string, { emoji: string; color: string; n: number }>();
+              for (const f of data?.fridge ?? []) {
+                const r = RUBRIQUES.find((x) => x.key === frigoRubrique(f));
+                if (!r) continue;
+                const cur = rubCounts.get(r.key) ?? { emoji: r.emoji, color: r.color, n: 0 };
+                cur.n += f.quantity > 0 ? f.quantity : 1;
+                rubCounts.set(r.key, cur);
+              }
+              const top = [...rubCounts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 4);
+              if (!top.length) return null;
+              return (
+                <div className="relative mt-4 flex flex-wrap gap-2">
+                  {top.map(([key, v]) => (
+                    <span
+                      key={key}
+                      className="flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur"
+                    >
+                      <span aria-hidden="true">{v.emoji}</span>
+                      {RUBRIQUES.find((x) => x.key === key)?.label.replace(' & boissons', '').replace('Fruits & légumes', 'Fruits/lég.')}
+                      <span className="rounded-full bg-white/30 px-1.5 text-[10px] tabular-nums">{v.n}</span>
+                    </span>
+                  ))}
+                </div>
+              );
+            })()}
+            <p className="relative mt-4 flex items-center gap-1.5 text-[11px] font-bold text-white/90">
+              Voir tout le frigo par rubrique
+              <ChevronLeft className="h-3.5 w-3.5 rotate-180" />
+            </p>
+          </button>
+        </div>
+
+        {/* Supermarché — PRIORITÉ aux magasins saisis par l'admin (v35) :
+            « Votre supermarché : Auchan Liberté 6 — [Itinéraire] » affiché
+            immédiatement, distance réelle si la position est connue ;
+            sinon repli géolocalisation + OpenStreetMap (v34). */}
+        <div className="mt-3 px-4">
           <div className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
@@ -2020,8 +2191,16 @@ export function MobileShopV2({
                   <Store className="h-5 w-5" style={{ color: NAV_COLORS.promos }} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-bold">Supermarché proche</p>
-                  {nearestStatus === 'ready' && nearest ? (
+                  <p className="text-sm font-bold">{configuredStore ? 'Votre supermarché' : 'Supermarché proche'}</p>
+                  {configuredStore ? (
+                    <p className="truncate text-xs" style={MUTED_STYLE}>
+                      {configuredStore.store.name}
+                      {configuredStore.distM !== null
+                        ? ` · ${configuredStore.distM < 1000 ? `${configuredStore.distM} m` : `${(configuredStore.distM / 1000).toFixed(1).replace('.', ',')} km`}`
+                        : ''}
+                      {configuredStore.store.address ? ` · ${configuredStore.store.address}` : ''}
+                    </p>
+                  ) : nearestStatus === 'ready' && nearest ? (
                     <p className="truncate text-xs" style={MUTED_STYLE}>
                       {nearest.name} · {nearest.kind} ·{' '}
                       {nearest.distM < 1000 ? `${nearest.distM} m` : `${(nearest.distM / 1000).toFixed(1).replace('.', ',')} km`}
@@ -2033,7 +2212,17 @@ export function MobileShopV2({
                   )}
                 </div>
               </div>
-              {nearestStatus === 'ready' && nearest ? (
+              {configuredStore ? (
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${configuredStore.store.lat},${configuredStore.store.lng}&travelmode=driving`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-extrabold text-white transition-transform active:scale-95"
+                  style={{ background: `linear-gradient(135deg, ${PURPLE}, ${NAV_COLORS.promos})` }}
+                >
+                  <Navigation className="h-3.5 w-3.5" /> Itinéraire
+                </a>
+              ) : nearestStatus === 'ready' && nearest ? (
                 <a
                   href={`https://www.google.com/maps/dir/?api=1&destination=${nearest.lat},${nearest.lng}&travelmode=driving`}
                   target="_blank"
@@ -2055,7 +2244,7 @@ export function MobileShopV2({
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: MUTED }} />
               )}
             </div>
-            {nearestStatus === 'ready' && nearest && (
+            {(configuredStore || (nearestStatus === 'ready' && nearest)) && (
               <button
                 onClick={() => setScreen('itinerary')}
                 className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F3F0FF] py-2.5 text-xs font-bold"
@@ -2064,37 +2253,18 @@ export function MobileShopV2({
                 <MapPin className="h-3.5 w-3.5" /> Voir tous les magasins sur la carte
               </button>
             )}
-            {nearestStatus === 'denied' && (
+            {!configuredStore && nearestStatus === 'denied' && (
               <p className="mt-2 text-[11px]" style={MUTED_STYLE}>
                 Autorisez la géolocalisation pour voir votre supermarché (Auchan, Carrefour…) et son itinéraire.
               </p>
             )}
+            {!configuredStore && supermarkets.length === 0 && nearestStatus === 'denied' && (
+              <p className="mt-2 text-[11px]" style={MUTED_STYLE}>
+                Astuce : l&apos;administrateur peut enregistrer votre supermarché (nom + GPS) depuis le dashboard —
+                il s&apos;affichera ici avec son itinéraire sans géolocalisation.
+              </p>
+            )}
           </div>
-        </div>
-
-        {/* Section Frigo — card horizontale vers l'onglet Frigo (spec v33 + v34) */}
-        <div className="mt-3 px-4">
-          <button
-            onClick={() => setScreen('frigo')}
-            className="flex w-full items-center justify-between rounded-[20px] bg-white px-4 py-4 text-left transition-transform active:scale-[0.99]"
-            style={{ boxShadow: CARD_SHADOW }}
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E6FAF6]">
-                <Refrigerator className="h-5 w-5" style={{ color: '#0d9488' }} />
-              </div>
-              <div>
-                <p className="text-sm font-bold">Frigo</p>
-                <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
-                  {data?.fridgeStats.total ?? 0} produits ·{' '}
-                  <span style={{ color: (data?.fridgeStats.expiringSoon ?? 0) > 0 ? CORAL : '#10B981' }}>
-                    {data?.fridgeStats.expiringSoon ?? 0} expirent bientôt
-                  </span>
-                </p>
-              </div>
-            </div>
-            <ChevronLeft className="h-4 w-4 rotate-180" style={{ color: 'var(--shop-muted)' }} />
-          </button>
         </div>
 
         {/* Section Stats — card horizontale (spec v33) */}
@@ -3213,6 +3383,59 @@ export function MobileShopV2({
 
         {/* Liste des magasins triés par distance */}
         <div className="mt-3 space-y-2">
+          {/* Supermarchés du foyer saisis par l'admin (lat/lng — v35) :
+              épingle en priorité avec badge « Votre magasin », triés par
+              distance réelle si la position est connue. */}
+          {(() => {
+            const stores = [...supermarkets].sort((a, b) => {
+              /* Sans position : l'ordre serveur (isDefault d'abord) est conservé ;
+                 avec position : tri par distance réelle haversine. */
+              if (!userPos) return 0;
+              return haversineM(userPos.lat, userPos.lng, a.lat, a.lng) - haversineM(userPos.lat, userPos.lng, b.lat, b.lng);
+            });
+            if (!stores.length) return null;
+            return (
+              <>
+                <p className="flex items-center gap-1.5 px-1 pt-1 text-[11px] font-extrabold uppercase tracking-wide" style={{ color: PURPLE }}>
+                  <Store className="h-3.5 w-3.5" /> Vos supermarchés
+                </p>
+                {stores.map((s) => {
+                  const dM = userPos ? haversineM(userPos.lat, userPos.lng, s.lat, s.lng) : null;
+                  return (
+                    <div key={s.id} className="flex items-center gap-3 rounded-[18px] bg-white px-3 py-3 ring-1 ring-[#6B46C1]/25" style={{ boxShadow: CARD_SHADOW }}>
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={{ background: 'rgba(34,227,192,0.14)' }} aria-hidden="true">
+                        <Store className="h-5 w-5" style={{ color: '#0d9488' }} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 truncate text-sm font-bold">
+                          {s.name}
+                          <span className="shrink-0 rounded-full bg-[#E6FAF6] px-2 py-0.5 text-[9px] font-extrabold" style={{ color: '#0d9488' }}>
+                            VOTRE MAGASIN
+                          </span>
+                        </p>
+                        <p className="truncate text-[11px]" style={{ color: 'var(--shop-muted)' }}>
+                          {s.address ? `${s.address} · ` : ''}
+                          {dM !== null
+                            ? `${dM < 1000 ? `${dM} m` : `${(dM / 1000).toFixed(1)} km`}`
+                            : 'Itinéraire Google Maps'}
+                        </p>
+                      </div>
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&travelmode=driving`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex shrink-0 items-center gap-1 rounded-xl bg-[#F3F0FF] px-2.5 py-2 text-[10px] font-extrabold"
+                        style={{ color: PURPLE }}
+                        aria-label={`Itinéraire vers ${s.name}`}
+                      >
+                        <Navigation className="h-3.5 w-3.5" /> Y aller
+                      </a>
+                    </div>
+                  );
+                })}
+              </>
+            );
+          })()}
           {placesLoading && (
             <div className="flex items-center justify-center gap-2 rounded-[18px] bg-white p-4 text-xs" style={{ boxShadow: CARD_SHADOW }}>
               <Loader2 className="h-4 w-4 animate-spin" style={{ color: TEAL }} /> Recherche des magasins proches…

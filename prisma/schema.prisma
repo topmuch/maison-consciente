@@ -145,6 +145,8 @@ model Household {
   shoppingFavorites  ShoppingFavorite[]
   /** SMART SHOP : promos saisies par l'admin (onglet Promos de /shop) */
   shopPromos         ShopPromo[]
+  /** SMART SHOP : supermarchés du foyer saisis par l'admin (lat/lng) */
+  shopSupermarkets   ShopSupermarket[]
   /**
    * ═══ DIVERTISSEMENT — PLAYLISTS & MÉDIAS ═══
    */
@@ -1150,6 +1152,29 @@ model ShopPromo {
 
   @@index([householdId, active])
   @@index([householdId, endsAt])
+}
+
+/**
+ * ═══ SMART SHOP — Supermarchés du foyer (coordonnées GPS) ═══
+ * Saisi par l'admin dans le dashboard (nom + LATITUDE + LONGITUDE +
+ * adresse) — ex. « Auchan Liberté 6 · 14.7167, -17.4667 ». L'app
+ * /shop affiche « supermarché Auchan · itinéraire » même sans
+ * géolocalisation navigateur, et l'écran Itinéraire épingle ces
+ * magasins en priorité. isDefault = magasin mis en avant sur l'accueil.
+ */
+model ShopSupermarket {
+  id          String    @id @default(uuid())
+  householdId String
+  name        String // « Auchan Liberté 6 »
+  lat         Float // Latitude GPS (ex. 14.71670)
+  lng         Float // Longitude GPS (ex. -17.46670)
+  address     String? // Adresse optionnelle affichée sous le nom
+  isDefault   Boolean   @default(false) // Mis en avant dans l'app
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
 }
 
 /**

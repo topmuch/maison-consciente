@@ -24,7 +24,7 @@
      temps réel : API ciblées passées en network-first)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v19";
+const CACHE_VERSION = "maellis-v20";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;
