@@ -26,6 +26,7 @@ import {
   ShoppingCart, ListChecks, Receipt, Refrigerator, Snowflake, Package,
   LogOut, Plus, Pencil, Trash2, Check, RotateCcw, Download, Loader2, X,
   MapPin, Wallet, TrendingUp, AlertTriangle, FileDown, Sparkles, Settings, Tag,
+  Store, Navigation, LocateFixed,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useShopRealtime } from '@/hooks/use-shop-realtime';
@@ -812,6 +813,11 @@ export function SmartShopAdminV2() {
             })}
           </div>
         )}
+
+        {/* Supermarché proche — géolocalisation du magasin + itinéraire (v34) */}
+        <div className="mt-6">
+          <SupermarketNearCard />
+        </div>
       </div>
     );
   }
@@ -1164,6 +1170,11 @@ export function SmartShopAdminV2() {
           <StatCard label="Gaspillage évité" value={fmt(data?.fridgeStats.wastePreventedCents ?? 0)} icon={<Sparkles className="h-4 w-4" />} />
         </div>
 
+        {/* Supermarché proche — géolocalisation du magasin + itinéraire (v34) */}
+        <div className="mb-4">
+          <SupermarketNearCard />
+        </div>
+
         <div className={`${CARD} p-5`}>
           <p className="mb-4 text-sm font-extrabold">Répartition par catégorie (ce mois)</p>
           {!byCat.length ? (
@@ -1318,6 +1329,110 @@ function DarkModal({ open, onClose, title, children, wide }: { open: boolean; on
         </div>
         {children}
       </motion.div>
+    </div>
+  );
+}
+
+/* ═══ SUPERMARCHÉ PROCHE (v34) — intégration dans le dashboard ═══
+   Géolocalisation navigateur → supermarchés réels OpenStreetMap
+   via le proxy /api/shop/places (cache serveur 10 min) → affiche
+   le magasin le plus proche « Auchan · Supermarché · 1,2 km » avec
+   bouton Itinéraire Google Maps. Sans autorisation géo → bouton
+   Réessayer + aide. Aucune donnée inventée : sans réponse OSM,
+   la carte reste en état « indisponible » honnête. */
+
+interface NearPlaceT {
+  id: string; name: string; lat: number; lng: number;
+  distM: number; kind: string; address: string;
+}
+
+function SupermarketNearCard() {
+  const [status, setStatus] = useState<'idle' | 'locating' | 'denied' | 'ready'>('idle');
+  const [place, setPlace] = useState<NearPlaceT | null>(null);
+
+  const locate = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setStatus('denied');
+      return;
+    }
+    setStatus('locating');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        fetch(`/api/shop/places?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&radius=3000`)
+          .then(async (r) => (await r.json().catch(() => null)) as { success?: boolean; places?: NearPlaceT[] } | null)
+          .then((j) => {
+            if (j?.success && Array.isArray(j.places) && j.places.length > 0) {
+              setPlace(j.places[0]);
+              setStatus('ready');
+            } else {
+              setStatus('denied');
+            }
+          })
+          .catch(() => setStatus('denied'));
+      },
+      () => setStatus('denied'),
+      { enableHighAccuracy: false, timeout: 12_000, maximumAge: 120_000 },
+    );
+  }, []);
+
+  /* Localisation automatique au montage de la carte (différée :
+     pas de setState synchrone dans l'effet) */
+  useEffect(() => {
+    const t = setTimeout(locate, 0);
+    return () => clearTimeout(t);
+  }, [locate]);
+
+  const distTxt = place
+    ? place.distM < 1000
+      ? `${place.distM} m`
+      : `${(place.distM / 1000).toFixed(1).replace('.', ',')} km`
+    : '';
+
+  return (
+    <div className={`${CARD} p-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'rgba(245,158,11,0.15)' }}>
+            <Store className="h-5 w-5" style={{ color: '#F59E0B' }} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold">Supermarché proche</p>
+            {status === 'ready' && place ? (
+              <p className="truncate text-xs" style={{ color: MUTED_W }}>
+                {place.name} · {place.kind} · {distTxt}
+                {place.address ? ` · ${place.address}` : ''}
+              </p>
+            ) : status === 'locating' ? (
+              <p className="flex items-center gap-1.5 text-xs" style={{ color: MUTED_W }}>
+                <Loader2 className="h-3 w-3 animate-spin" /> Localisation en cours…
+              </p>
+            ) : (
+              <p className="text-xs" style={{ color: MUTED_W }}>Position indisponible — autorisez la géolocalisation.</p>
+            )}
+          </div>
+        </div>
+        {status === 'ready' && place ? (
+          <a
+            href={`https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}&travelmode=driving`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold text-white transition-transform active:scale-95"
+            style={{ background: `linear-gradient(135deg, ${PURPLE}, #F59E0B)` }}
+          >
+            <Navigation className="h-3.5 w-3.5" /> Itinéraire
+          </a>
+        ) : status === 'locating' ? (
+          <span className="rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold" style={{ color: MUTED_W }}>…</span>
+        ) : (
+          <button
+            onClick={locate}
+            className="flex items-center gap-1.5 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold transition-transform active:scale-95"
+            style={{ color: 'rgba(255,255,255,0.85)' }}
+          >
+            <LocateFixed className="h-3.5 w-3.5" /> Réessayer
+          </button>
+        )}
+      </div>
     </div>
   );
 }

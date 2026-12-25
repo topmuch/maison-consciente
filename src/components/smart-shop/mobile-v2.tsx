@@ -3,9 +3,11 @@
 /* ═══════════════════════════════════════════════════════════════
    SMARTSHOP V2 — MOBILE (PWA « QR Personnel », montée sur /shop)
 
-   10 écrans : Splash → Accueil (grille photo 2×3 + Frigo/Stats) →
-   Liste guidée → Scanner EAN → Fiche produit (historique de prix +
-   NutriScore) → Promos → Itinéraire (carte + géofencing) →
+   11 écrans : Splash (l'utilisateur appuie pour entrer) → Accueil
+   (grille photo 2×3 + Supermarché proche + Frigo/Stats) → Liste
+   guidée → Scanner EAN (ouverture caméra accélérée, fond image
+   supermarché) → Fiche produit (historique de prix + NutriScore) →
+   Promos → Itinéraire (carte + géofencing) → Frigo par rubrique →
    Historique (tickets) → Favoris → Clôture (confettis + frigo).
 
    Design system (spec v33) : Light = fond #F5F5F0 / cartes blanches /
@@ -13,10 +15,15 @@
    header gradient violet nuit — bascule dans le header, sauvegardée
    en localStorage, transitions 0.4 s cubic-bezier. Sora, violet
    #6B46C1, teal #22E3C0, coral #FF7A59, texte #1F2937.
-   Navigation basse : 4 onglets + bouton central flottant Scanner.
+   Navigation basse MULTICOLORE (v34) : Accueil violet · Liste verte ·
+   [Scanner corail] · Promos ambre · Frigo bleu — bouton central
+   flottant Scanner.
    Scan réussi → DING-DONG FORT (gains 0.9) + vibration + flash.
    Amina : événements vocaux réels (frigo_expiring, shopping_suggestion,
-   inflation prix, géofencing magasin).
+   inflation prix, géofencing magasin, supermarché le plus proche).
+
+   Images : cards WebP compressées (~40-90 Ko vs 2 Mo PNG) préchargées
+   LCP — chargement quasi instantané même en 3G.
 
    Synchro temps réel SSE (useShopRealtime) avec l'admin et les
    QR Salon/Personnel — mêmes listes, mêmes événements.
@@ -30,7 +37,7 @@ import {
   AlertTriangle, Camera, Keyboard, Image as ImageIcon, Download,
   MessageCircle, RefreshCw, ArrowUp, ArrowDown, Sparkles, Loader2,
   CalendarDays, Wallet, Bell, Share2, MoreVertical, Sun, Moon, Tag,
-  Navigation, ExternalLink, Store,
+  Navigation, ExternalLink, Store, LocateFixed,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import 'leaflet/dist/leaflet.css';
@@ -71,6 +78,45 @@ const CAT_EMOJIS: Record<string, string> = {
   légumes: '🥬', viande: '🍗', 'produits laitiers': '🥛', boulangerie: '🍞',
   boissons: '🥤', 'surgelés': '🧊', alimentaire: '🥫', 'hygiène': '🧴', entretien: '🧽', autre: '🛒',
 };
+
+/* ── Rubriques du frigo (spec v34 : Jus · Eau · Viande · Poulets ·
+   Fruits & légumes…) — mots-clés du nom d'abord, puis catégorie. ── */
+type RubriqueKey =
+  | 'jus' | 'eau' | 'poulets' | 'viande' | 'poissons' | 'legumes'
+  | 'laitiers' | 'boulangerie' | 'surgeles' | 'epicerie' | 'maison' | 'autres';
+
+const RUBRIQUES: Array<{ key: RubriqueKey; label: string; emoji: string; color: string }> = [
+  { key: 'jus', label: 'Jus & boissons', emoji: '🧃', color: '#0d9488' },
+  { key: 'eau', label: 'Eau', emoji: '💧', color: '#0EA5E9' },
+  { key: 'poulets', label: 'Poulets', emoji: '🍗', color: '#F59E0B' },
+  { key: 'viande', label: 'Viande', emoji: '🥩', color: '#EF4444' },
+  { key: 'poissons', label: 'Poissons', emoji: '🐟', color: '#3B82F6' },
+  { key: 'legumes', label: 'Fruits & légumes', emoji: '🥬', color: '#10B981' },
+  { key: 'laitiers', label: 'Produits laitiers', emoji: '🥛', color: '#6B46C1' },
+  { key: 'boulangerie', label: 'Boulangerie', emoji: '🍞', color: '#D97706' },
+  { key: 'surgeles', label: 'Surgelés', emoji: '🧊', color: '#06B6D4' },
+  { key: 'epicerie', label: 'Épicerie', emoji: '🥫', color: '#A16207' },
+  { key: 'maison', label: 'Hygiène & entretien', emoji: '🧴', color: '#EC4899' },
+  { key: 'autres', label: 'Autres', emoji: '📦', color: '#6B7280' },
+];
+
+function frigoRubrique(item: { name: string; category: string }): RubriqueKey {
+  const n = (item.name ?? '').toLowerCase();
+  const c = (item.category ?? '').toLowerCase();
+  if (/\beau\b|eau minérale|eau min|water|cristaline|évian|evian|volvic/.test(n)) return 'eau';
+  if (/jus|soda|nectar|sirop|limonade|coca|boisson|bissap|gingembre/.test(n)) return 'jus';
+  if (/poulet|poussin|chicken/.test(n)) return 'poulets';
+  if (c === 'viande' || /viande|bœuf|boeuf|mouton|agneau|porc|dinde|steak|merguez|kebab|brochette/.test(n)) return 'viande';
+  if (/poisson|thon|sardine|maquereau|crevette|saumon|tilapia|capitaine/.test(n)) return 'poissons';
+  if (c === 'légumes' || /légume|fruit|tomate|oignon|salade|carotte|avocat|citron|pomme de terre|banane|mangue|pomme$/.test(n)) return 'legumes';
+  if (c === 'produits laitiers' || /\blait\b|yaourt|yoghurt|fromage|beurre|crème/.test(n)) return 'laitiers';
+  if (c === 'boulangerie' || /\bpain\b|baguette|viennoiserie|croissant|gâteau|biscuit|pâtisserie/.test(n)) return 'boulangerie';
+  if (c === 'surgelés' || /surgel|congel|frites|glace à l/.test(n)) return 'surgeles';
+  if (c === 'hygiène' || c === 'entretien' || /savon|shampooing|shampoing|dentifrice|lessive|javel|nettoyant|papier hyg|serviette/.test(n)) return 'maison';
+  if (c === 'boissons') return 'jus';
+  if (c === 'alimentaire' || /\briz\b|\brice\b|huile|sucre|farine|pâtes|café|thé\b|conserve|haricot|lentil|céréale|chocolat/.test(n)) return 'epicerie';
+  return 'autres';
+}
 
 /* Règles de péremption par catégorie (auto-remplissage frigo) */
 const EXPIRATION_RULES: Record<string, { days: number; label: string }> = {
@@ -192,11 +238,30 @@ interface ScanResult {
   alert: { oldPriceCents: number; newPriceCents: number; changePercent: number } | null;
 }
 
-type Screen = 'splash' | 'home' | 'list' | 'scanner' | 'product' | 'itinerary' | 'promos' | 'history' | 'favorites' | 'close';
+type Screen = 'splash' | 'home' | 'list' | 'scanner' | 'product' | 'itinerary' | 'promos' | 'history' | 'favorites' | 'frigo' | 'close';
 
 /* Écrans où la barre de navigation basse est affichée (hors flux
-   plein écran scanner / fiche produit / clôture). */
-const NAV_SCREENS: Screen[] = ['home', 'list', 'promos', 'favorites', 'itinerary', 'history'];
+   plein écran scanner / fiche produit / clôture). Favoris reste
+   accessible depuis la card Accueil — la barre reste visible. */
+const NAV_SCREENS: Screen[] = ['home', 'list', 'promos', 'favorites', 'frigo', 'itinerary', 'history'];
+
+/* Couleurs par bouton de la navigation basse (spec v34 — multicolore) */
+const NAV_COLORS: Record<string, string> = {
+  home: '#6B46C1',
+  list: '#10B981',
+  promos: '#F59E0B',
+  frigo: '#3B82F6',
+  favorites: '#EC4899',
+};
+
+/* Module scanner PRÉCHARGÉ — l'import (~300 Ko) se fait dès l'entrée
+   dans l'app, pendant que l'utilisateur est sur l'accueil. Quand il
+   tape « Scanner », la caméra démarre quasi instantanément (v34). */
+let scannerModulePromise: Promise<typeof import('html5-qrcode')> | null = null;
+function loadScannerModule(): Promise<typeof import('html5-qrcode')> {
+  if (!scannerModulePromise) scannerModulePromise = import('html5-qrcode');
+  return scannerModulePromise;
+}
 
 /* ─────────────────────────────────────────────────────────
    THÈME LIGHT / DARK (spec v33) — bascule header, sauvegarde
@@ -235,7 +300,7 @@ const SHOP_THEME_CSS = `
 /* Scanner html5-qrcode — interface minimale typée */
 interface ScannerLike {
   start(
-    camera: { facingMode: string } | string,
+    camera: { facingMode: string | { ideal: string } } | string,
     config: { fps: number; qrbox: { width: number; height: number } },
     onSuccess: (text: string) => void,
     onError: (err: string) => void,
@@ -467,8 +532,13 @@ export function MobileShopV2({
   const [newListName, setNewListName] = useState('');
   const [creatingList, setCreatingList] = useState(false);
 
-  /* Frigo aperçu */
-  const [frigoOpen, setFrigoOpen] = useState(false);
+  /* Frigo — filtre emplacement de l'onglet Frigo (v34) */
+  const [frigoLoc, setFrigoLoc] = useState<'tous' | 'frigo' | 'placard' | 'congelateur'>('tous');
+
+  /* Supermarché proche — géolocalisation réelle + OSM (v34) */
+  const [nearest, setNearest] = useState<PlaceT | null>(null);
+  const [nearestStatus, setNearestStatus] = useState<'idle' | 'locating' | 'denied' | 'ready'>('idle');
+  const nearestSpokenRef = useRef(false);
 
   /* Panneau d'alertes (cloche) + menu liste (⋮) */
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -550,16 +620,31 @@ export function MobileShopV2({
     scope: MEMBER_TOKEN ? { memberToken: MEMBER_TOKEN } : undefined,
   });
 
-  /* Splash 2 s (spec) + unlock audio au 1er geste */
+  /* Splash : reste affiché jusqu'à ce que l'utilisateur appuie pour
+     entrer (v34) + unlock audio au 1er geste */
   useEffect(() => {
-    const t = setTimeout(() => setScreen((s) => (s === 'splash' ? 'home' : s)), 2000);
     const unlock = () => unlockDingDong();
     window.addEventListener('pointerdown', unlock, { once: true });
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('pointerdown', unlock);
-    };
+    return () => window.removeEventListener('pointerdown', unlock);
   }, []);
+
+  /* Entrée dans l'app après le tap du splash — précharge le module
+     scanner pendant la navigation (v34) */
+  const enterShop = useCallback(() => {
+    setScreen((s) => (s === 'splash' ? 'home' : s));
+    void loadScannerModule();
+  }, []);
+
+  /* Précharge le module scanner en arrière-plan dès l'entrée dans l'app
+     (~300 Ko pendant que l'utilisateur regarde l'accueil) — quand il
+     tape « Scanner », la caméra démarre quasi instantanément (v34) */
+  const scannerPrefetchedRef = useRef(false);
+  useEffect(() => {
+    if (screen === 'splash' || scannerPrefetchedRef.current) return;
+    scannerPrefetchedRef.current = true;
+    const t = setTimeout(() => void loadScannerModule(), 500);
+    return () => clearTimeout(t);
+  }, [screen]);
 
   const activeList = useMemo(
     () => data?.lists.find((l) => l.id === activeListId) ?? data?.lists[0] ?? null,
@@ -623,6 +708,49 @@ export function MobileShopV2({
         : `${promos.length} promotion${promos.length > 1 ? 's' : ''} en cours dans vos magasins.`,
     );
   }, [screen, data]);
+
+  /* ── SUPERMARCHÉ PROCHE (v34) — géolocalisation réelle + supermarchés
+     OpenStreetMap autour de l'utilisateur, annonce Amina 1 fois/session ── */
+  const findNearestStore = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setNearestStatus('denied');
+      return;
+    }
+    setNearestStatus('locating');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        fetch(`/api/shop/places?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&radius=3000`)
+          .then(async (r) => (await r.json().catch(() => null)) as { success?: boolean; places?: PlaceT[] } | null)
+          .then((j) => {
+            if (j?.success && Array.isArray(j.places) && j.places.length > 0) {
+              setNearest(j.places[0]);
+              setNearestStatus('ready');
+            } else {
+              setNearestStatus('denied');
+            }
+          })
+          .catch(() => setNearestStatus('denied'));
+      },
+      () => setNearestStatus('denied'),
+      { enableHighAccuracy: false, timeout: 12_000, maximumAge: 120_000 },
+    );
+  }, []);
+
+  /* 1er affichage de l'accueil → localisation automatique */
+  useEffect(() => {
+    if (screen !== 'home' || nearestStatus !== 'idle') return;
+    findNearestStore();
+  }, [screen, nearestStatus, findNearestStore]);
+
+  /* Amina : « Votre supermarché le plus proche est Auchan, à 1,2 km » */
+  useEffect(() => {
+    if (screen !== 'home' || nearestStatus !== 'ready' || !nearest || nearestSpokenRef.current) return;
+    nearestSpokenRef.current = true;
+    const distTxt = nearest.distM < 1000
+      ? `${nearest.distM} mètres`
+      : `${(nearest.distM / 1000).toFixed(1).replace('.', ',')} kilomètres`;
+    speakFr(`Votre supermarché le plus proche est ${nearest.name}, à ${distTxt}.`);
+  }, [screen, nearestStatus, nearest]);
 
   /* ── ITINÉRAIRE — géolocalisation ── */
   const locateMe = useCallback(() => {
@@ -884,7 +1012,9 @@ export function MobileShopV2({
 
   handleCodeRef.current = (code: string) => void handleCode(code);
 
-  /* ── Caméra html5-qrcode (import dynamique) — uniquement en mode SCANNER ── */
+  /* ── Caméra html5-qrcode — module DÉJÀ PRÉCHARGÉ → démarrage accéléré.
+     facingMode ideal (pas de blocage sur certains appareils) + 1 seul
+     retry rapide si la caméra tarde à se libérer (v34). ── */
   useEffect(() => {
     if (screen !== 'scanner' || scanMode !== 'scan') return;
     let disposed = false;
@@ -893,18 +1023,37 @@ export function MobileShopV2({
     setTorchOn(false);
     (async () => {
       try {
-        const mod = await import('html5-qrcode');
+        const mod = await loadScannerModule(); /* instantané : déjà en cache */
         if (disposed || !document.getElementById('shop-scan-region')) return;
-        inst = new mod.Html5Qrcode('shop-scan-region', { verbose: false }) as unknown as ScannerLike;
-        scannerRef.current = inst;
-        await inst.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 250, height: 150 } },
-          (text: string) => handleCodeRef.current(text),
-          () => {
-            /* erreurs de décodage par frame — silencieux */
-          },
-        );
+        const attempt = async (): Promise<void> => {
+          if (inst) {
+            try {
+              await inst.stop();
+              inst.clear();
+            } catch {
+              /* instance déjà arrêtée */
+            }
+          }
+          inst = new mod.Html5Qrcode('shop-scan-region', { verbose: false }) as unknown as ScannerLike;
+          scannerRef.current = inst;
+          await inst.start(
+            { facingMode: { ideal: 'environment' } },
+            { fps: 12, qrbox: { width: 250, height: 150 } },
+            (text: string) => handleCodeRef.current(text),
+            () => {
+              /* erreurs de décodage par frame — silencieux */
+            },
+          );
+        };
+        try {
+          await attempt();
+        } catch {
+          /* caméra parfois lente à se libérer → 1 seul retry rapide */
+          if (disposed) return;
+          await new Promise((r) => setTimeout(r, 450));
+          if (disposed || !document.getElementById('shop-scan-region')) return;
+          await attempt();
+        }
         if (!disposed) setCamStatus('running');
       } catch {
         if (!disposed) setCamStatus('denied');
@@ -1385,10 +1534,26 @@ export function MobileShopV2({
 
   /* ═══════════════════════════ RENDU ═══════════════════════════ */
 
-  /* Splash visuel partagé : écran d'accueil 2 s + état de chargement initial */
+  /* Splash (v34) : reste affiché tant que l'utilisateur n'a pas appuyé —
+     il tape n'importe où pour entrer dans le menu. Réutilisé comme écran
+     de chargement initial (données pas encore arrivées → non interactif). */
+  const splashInteractive = !loading && screen === 'splash';
   const splashVisual = (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#07050f]">
-      <img src="/smartshop/splash.png" alt="" className="absolute inset-0 h-full w-full object-cover" />
+    <div
+      role="button"
+      tabIndex={splashInteractive ? 0 : -1}
+      aria-label={splashInteractive ? 'Appuyez pour entrer dans SmartShop' : undefined}
+      onClick={splashInteractive ? enterShop : undefined}
+      onKeyDown={(e) => { if (splashInteractive && (e.key === 'Enter' || e.key === ' ')) enterShop(); }}
+      className="relative flex min-h-screen w-full select-none flex-col items-center justify-center overflow-hidden bg-[#07050f]"
+      style={{ cursor: splashInteractive ? 'pointer' : 'default' }}
+    >
+      <img
+        src="/smartshop/splash.webp"
+        alt=""
+        fetchPriority="high"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
       <div
         className="absolute inset-0"
         style={{ background: 'linear-gradient(to bottom, rgba(107,70,193,0.55) 0%, rgba(7,5,15,0.45) 50%, rgba(7,5,15,0.88) 100%)' }}
@@ -1410,17 +1575,25 @@ export function MobileShopV2({
           <p className="mt-1 text-sm font-semibold text-white/75">by Maellis</p>
         </div>
       </motion.div>
-      {/* Loader bas — barre de progression teal */}
+
+      {/* Bas : chargement OU pulsation « Appuyez pour entrer » (v34) */}
       <div className="absolute bottom-0 left-0 right-0 z-10 px-10 pb-10">
-        <div className="h-1 w-full overflow-hidden rounded-full bg-white/15">
+        {loading ? (
+          <div className="flex flex-col items-center gap-2">
+            <Loader2 className="h-5 w-5 animate-spin" style={{ color: TEAL }} />
+            <p className="text-xs font-semibold text-white/70">Préparation de vos courses…</p>
+          </div>
+        ) : splashInteractive ? (
           <motion.div
-            className="h-full rounded-full"
-            style={{ background: TEAL }}
-            initial={{ width: '0%' }}
-            animate={{ width: '100%' }}
-            transition={{ duration: 1.8, ease: 'linear' }}
-          />
-        </div>
+            className="mx-auto flex w-fit items-center gap-2 rounded-full px-6 py-3"
+            style={{ background: 'rgba(255,255,255,0.14)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.25)' }}
+            animate={{ scale: [1, 1.05, 1], opacity: [0.85, 1, 0.85] }}
+            transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <ScanLine className="h-4 w-4" style={{ color: TEAL }} />
+            <span className="text-sm font-extrabold text-white">Appuyez pour entrer</span>
+          </motion.div>
+        ) : null}
       </div>
     </div>
   );
@@ -1437,7 +1610,7 @@ export function MobileShopV2({
   })();
   void greeting;
 
-  /* ── SPLASH 2 s (spec) — réutilise le visuel partagé ── */
+  /* ── SPLASH — reste jusqu'au tap de l'utilisateur (v34) ── */
   if (screen === 'splash') {
     return splashVisual;
   }
@@ -1473,12 +1646,14 @@ export function MobileShopV2({
             {screen === 'promos' && renderPromos()}
             {screen === 'history' && renderHistory()}
             {screen === 'favorites' && renderFavorites()}
+            {screen === 'frigo' && renderFrigo()}
             {screen === 'close' && renderClose()}
           </motion.main>
         </AnimatePresence>
 
-        {/* Navigation basse — 4 onglets + bouton central flottant Scanner (spec v33) :
-            Accueil · Liste · [SCANNER] · Promos · Favoris — actif teal */}
+        {/* Navigation basse MULTICOLORE (v34) : Accueil violet · Liste verte ·
+            [SCANNER corail] · Promos ambre · Frigo bleu — bouton central
+            flottant, actif = pastille remplie de la couleur du bouton */}
         {NAV_SCREENS.includes(screen) && (
           <nav
             className="sticky bottom-0 z-30 mt-auto border-t backdrop-blur"
@@ -1494,24 +1669,26 @@ export function MobileShopV2({
               <NavBtn
                 icon={<HomeIcon className="h-5 w-5" />}
                 label="Accueil"
+                color={NAV_COLORS.home}
                 active={screen === 'home'}
                 onClick={() => setScreen('home')}
               />
               <NavBtn
                 icon={<ListChecksIcon />}
                 label="Liste"
+                color={NAV_COLORS.list}
                 active={screen === 'list' || screen === 'close'}
                 onClick={() => setScreen('list')}
                 badge={uncheckedCount || undefined}
               />
-              {/* Bouton central flottant proéminent — Scanner rapide */}
+              {/* Bouton central flottant proéminent — Scanner rapide (corail) */}
               <div className="relative flex justify-center">
                 <button
-                  onClick={() => setScreen('scanner')}
+                  onClick={() => { void loadScannerModule(); setScreen('scanner'); }}
                   className="absolute -top-6 flex h-14 w-14 items-center justify-center rounded-full text-white transition-transform active:scale-95"
                   style={{
-                    background: 'linear-gradient(135deg, #6B46C1, #8B5CF6)',
-                    boxShadow: '0 10px 26px rgba(107,70,193,.55)',
+                    background: 'linear-gradient(135deg, #FF7A59 0%, #6B46C1 100%)',
+                    boxShadow: '0 10px 26px rgba(255,122,89,.5)',
                     border: `3px solid ${dark ? '#0a0a0f' : '#F5F5F0'}`,
                   }}
                   aria-label="Scanner rapide"
@@ -1523,15 +1700,18 @@ export function MobileShopV2({
               <NavBtn
                 icon={<Tag className="h-5 w-5" />}
                 label="Promos"
+                color={NAV_COLORS.promos}
                 active={screen === 'promos'}
                 onClick={() => setScreen('promos')}
                 badge={(data?.promos.length ?? 0) > 0 ? data?.promos.length : undefined}
               />
               <NavBtn
-                icon={<Star className="h-5 w-5" />}
-                label="Favoris"
-                active={screen === 'favorites'}
-                onClick={() => setScreen('favorites')}
+                icon={<Refrigerator className="h-5 w-5" />}
+                label="Frigo"
+                color={NAV_COLORS.frigo}
+                active={screen === 'frigo'}
+                onClick={() => setScreen('frigo')}
+                badge={(data?.fridgeStats.expiringSoon ?? 0) > 0 ? data?.fridgeStats.expiringSoon : undefined}
               />
             </div>
           </nav>
@@ -1558,27 +1738,7 @@ export function MobileShopV2({
         </button>
       </Modal>
 
-      {/* Aperçu frigo */}
-      <Modal open={frigoOpen} onClose={() => setFrigoOpen(false)} title="Frigo — aperçu">
-        <div className="max-h-80 space-y-2 overflow-y-auto">
-          {data?.fridge.length === 0 && (
-            <p className="py-6 text-center text-sm" style={{ color: 'var(--shop-muted)' }}>
-              Frigo vide — il se remplira automatiquement à la clôture des courses.
-            </p>
-          )}
-          {data?.fridge.map((f) => (
-            <div key={f.id} className="flex items-center justify-between rounded-xl bg-[#F9FAFB] px-3 py-2.5">
-              <div>
-                <p className="text-sm font-semibold">{f.name}</p>
-                <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
-                  {f.quantity} {f.unit} · {f.location === 'congelateur' ? 'Congélateur' : f.location === 'placard' ? 'Placard' : 'Frigo'}
-                </p>
-              </div>
-              <ExpBadge date={f.expirationDate} />
-            </div>
-          ))}
-        </div>
-      </Modal>
+      {/* Aperçu frigo supprimé (v34) — l'onglet Frigo complet est dans la barre de navigation */}
 
       {/* Création produit inconnu */}
       <Modal open={Boolean(unknownBarcode)} onClose={() => setUnknownBarcode(null)} title="Produit inconnu">
@@ -1651,7 +1811,7 @@ export function MobileShopV2({
             .map((f) => (
               <button
                 key={f.id}
-                onClick={() => { setAlertsOpen(false); setFrigoOpen(true); }}
+                onClick={() => { setAlertsOpen(false); setScreen('frigo'); }}
                 className="flex w-full items-center gap-3 rounded-xl bg-[#FFF3EF] p-3 text-left transition-transform active:scale-[0.99]"
               >
                 <Refrigerator className="h-4 w-4 shrink-0" style={{ color: CORAL }} />
@@ -1679,10 +1839,10 @@ export function MobileShopV2({
             <MapPin className="h-4 w-4" style={{ color: PURPLE }} /> Mode guidé {activeList?.guidedMode ? 'ON' : 'OFF'}
           </button>
           <button
-            onClick={() => { setListMenuOpen(false); setFrigoOpen(true); }}
+            onClick={() => { setListMenuOpen(false); setScreen('frigo'); }}
             className="flex w-full items-center gap-3 rounded-xl bg-[#F9FAFB] p-3 text-left text-sm font-semibold"
           >
-            <Refrigerator className="h-4 w-4" style={{ color: PURPLE }} /> Aperçu frigo
+            <Refrigerator className="h-4 w-4" style={{ color: PURPLE }} /> Ouvrir le frigo
           </button>
         </div>
       </Modal>
@@ -1729,11 +1889,17 @@ export function MobileShopV2({
 
   /* ═══════════════════════ ÉCRANS ═══════════════════════ */
 
-  function NavBtn({ icon, label, active, onClick, badge }: { icon: ReactNode; label: string; active: boolean; onClick: () => void; badge?: number }) {
+  function NavBtn({ icon, label, active, onClick, badge, color }: { icon: ReactNode; label: string; active: boolean; onClick: () => void; badge?: number; color: string }) {
     return (
-      <button onClick={onClick} className="relative flex flex-col items-center gap-0.5 py-1 transition-transform active:scale-95" aria-current={active ? 'page' : undefined}>
-        <span style={{ color: active ? TEAL : '#9CA3AF' }}>{icon}</span>
-        <span className="text-[10px] font-semibold" style={{ color: active ? TEAL : '#9CA3AF' }}>{label}</span>
+      <button onClick={onClick} className="relative flex flex-col items-center gap-1 py-1 transition-transform active:scale-95" aria-current={active ? 'page' : undefined}>
+        {/* Pastille remplie de la couleur du bouton quand actif (v34 multicolore) */}
+        <span
+          className="flex h-8 w-8 items-center justify-center rounded-full transition-all duration-300"
+          style={active ? { background: color, color: '#fff', boxShadow: `0 4px 14px ${color}55` } : { color: '#9CA3AF' }}
+        >
+          {icon}
+        </span>
+        <span className="text-[10px] font-bold" style={{ color: active ? color : '#9CA3AF' }}>{label}</span>
         {badge ? (
           <span className="absolute -top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold text-white" style={{ background: CORAL }}>
             {badge}
@@ -1755,21 +1921,21 @@ export function MobileShopV2({
   function renderHome() {
     const homeCards: Array<{ img: string; label: string; badge?: number; pulse?: boolean; onClick: () => void }> = [
       {
-        img: '/smartshop/courses.png',
+        img: '/smartshop/courses.webp',
         label: 'Liste de courses',
         badge: activeList ? activeList.items.filter((i) => !i.isChecked).length : undefined,
         onClick: () => setScreen('list'),
       },
-      { img: '/smartshop/scanner.png', label: 'Scanner', pulse: true, onClick: () => setScreen('scanner') },
-      { img: '/smartshop/itinerary.png', label: 'Itinéraire', onClick: () => setScreen('itinerary') },
+      { img: '/smartshop/scanner.webp', label: 'Scanner', pulse: true, onClick: () => { void loadScannerModule(); setScreen('scanner'); } },
+      { img: '/smartshop/itinerary.webp', label: 'Itinéraire', onClick: () => setScreen('itinerary') },
       {
-        img: '/smartshop/promos.png',
+        img: '/smartshop/promos.webp',
         label: 'Promos',
         badge: (data?.promos.length ?? 0) > 0 ? data?.promos.length : undefined,
         onClick: () => setScreen('promos'),
       },
-      { img: '/smartshop/historique.png', label: 'Historique', onClick: () => setScreen('history') },
-      { img: '/smartshop/favoris.png', label: 'Favoris', onClick: () => setScreen('favorites') },
+      { img: '/smartshop/historique.webp', label: 'Historique', onClick: () => setScreen('history') },
+      { img: '/smartshop/favoris.webp', label: 'Favoris', onClick: () => setScreen('favorites') },
     ];
     return (
       <div className="pb-6">
@@ -1844,10 +2010,72 @@ export function MobileShopV2({
           ))}
         </div>
 
-        {/* Section Frigo — card horizontale (spec v33) */}
+        {/* Supermarché proche — géolocalisation réelle + itinéraire (v34) :
+            « Auchan · Supermarché · 1,2 km — [Itinéraire] » */}
         <div className="mt-4 px-4">
+          <div className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'rgba(245,158,11,0.12)' }}>
+                  <Store className="h-5 w-5" style={{ color: NAV_COLORS.promos }} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">Supermarché proche</p>
+                  {nearestStatus === 'ready' && nearest ? (
+                    <p className="truncate text-xs" style={MUTED_STYLE}>
+                      {nearest.name} · {nearest.kind} ·{' '}
+                      {nearest.distM < 1000 ? `${nearest.distM} m` : `${(nearest.distM / 1000).toFixed(1).replace('.', ',')} km`}
+                    </p>
+                  ) : nearestStatus === 'denied' ? (
+                    <p className="text-xs" style={MUTED_STYLE}>Position indisponible</p>
+                  ) : (
+                    <p className="text-xs" style={MUTED_STYLE}>Localisation en cours…</p>
+                  )}
+                </div>
+              </div>
+              {nearestStatus === 'ready' && nearest ? (
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${nearest.lat},${nearest.lng}&travelmode=driving`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-extrabold text-white transition-transform active:scale-95"
+                  style={{ background: `linear-gradient(135deg, ${PURPLE}, ${NAV_COLORS.promos})` }}
+                >
+                  <Navigation className="h-3.5 w-3.5" /> Itinéraire
+                </a>
+              ) : nearestStatus === 'denied' ? (
+                <button
+                  onClick={findNearestStore}
+                  className="flex shrink-0 items-center gap-1 rounded-xl bg-black/5 px-3 py-2 text-xs font-bold"
+                  style={{ color: 'var(--shop-text)' }}
+                >
+                  <LocateFixed className="h-3.5 w-3.5" /> Réessayer
+                </button>
+              ) : (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: MUTED }} />
+              )}
+            </div>
+            {nearestStatus === 'ready' && nearest && (
+              <button
+                onClick={() => setScreen('itinerary')}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F3F0FF] py-2.5 text-xs font-bold"
+                style={{ color: PURPLE }}
+              >
+                <MapPin className="h-3.5 w-3.5" /> Voir tous les magasins sur la carte
+              </button>
+            )}
+            {nearestStatus === 'denied' && (
+              <p className="mt-2 text-[11px]" style={MUTED_STYLE}>
+                Autorisez la géolocalisation pour voir votre supermarché (Auchan, Carrefour…) et son itinéraire.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Section Frigo — card horizontale vers l'onglet Frigo (spec v33 + v34) */}
+        <div className="mt-3 px-4">
           <button
-            onClick={() => setFrigoOpen(true)}
+            onClick={() => setScreen('frigo')}
             className="flex w-full items-center justify-between rounded-[20px] bg-white px-4 py-4 text-left transition-transform active:scale-[0.99]"
             style={{ boxShadow: CARD_SHADOW }}
           >
@@ -1937,6 +2165,109 @@ export function MobileShopV2({
           <p className="text-[17px] font-extrabold leading-tight text-white">{label}</p>
         </div>
       </button>
+    );
+  }
+
+  /* ── FRIGO — tous les produits groupés par rubrique (v34) :
+     Jus · Eau · Viande · Poulets · Fruits & légumes… ── */
+  function renderFrigo() {
+    const items = data?.fridge ?? [];
+    const filtered = frigoLoc === 'tous' ? items : items.filter((f) => f.location === frigoLoc);
+    const groups = RUBRIQUES.map((r) => ({
+      ...r,
+      items: filtered.filter((f) => frigoRubrique(f) === r.key),
+    })).filter((g) => g.items.length > 0);
+    const locLabel = (loc: string) => (loc === 'congelateur' ? 'Congélateur' : loc === 'placard' ? 'Placard' : 'Frigo');
+
+    return (
+      <div className="pb-6">
+        {/* En-tête collant : retour + titre + compteurs + filtre emplacement */}
+        <div className="sticky top-0 z-20 border-b border-black/5 bg-[#F5F5F0]/95 px-4 pb-3 pt-5 backdrop-blur">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setScreen('home')} className="shrink-0" aria-label="Retour à l'accueil">
+              <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-text)' }} />
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1 className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
+                <Refrigerator className="h-5 w-5" style={{ color: NAV_COLORS.frigo }} /> Frigo
+              </h1>
+              <p className="text-[11px]" style={MUTED_STYLE}>
+                {items.length} produit{items.length > 1 ? 's' : ''} ·{' '}
+                <span style={{ color: (data?.fridgeStats.expiringSoon ?? 0) > 0 ? CORAL : '#10B981' }}>
+                  {data?.fridgeStats.expiringSoon ?? 0} expirent bientôt
+                </span>
+                {(data?.fridgeStats.expired ?? 0) > 0 ? (
+                  <> · <span style={{ color: '#DC2626' }}>{data?.fridgeStats.expired} périmé(s)</span></>
+                ) : null}
+              </p>
+            </div>
+          </div>
+          {/* Filtre emplacement : Tous · Frigo · Placard · Congélateur */}
+          <div className="mt-3 flex gap-2">
+            {(['tous', 'frigo', 'placard', 'congelateur'] as const).map((loc) => (
+              <button
+                key={loc}
+                onClick={() => setFrigoLoc(loc)}
+                className="flex-1 rounded-xl py-2 text-[11px] font-bold transition-colors"
+                style={frigoLoc === loc
+                  ? { background: NAV_COLORS.frigo, color: '#fff' }
+                  : { background: 'rgba(0,0,0,0.05)', color: 'var(--shop-text)' }}
+                aria-pressed={frigoLoc === loc}
+              >
+                {loc === 'tous' ? 'Tous' : locLabel(loc)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {items.length === 0 ? (
+          <div className="flex flex-col items-center gap-4 px-6 py-14 text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-white" style={{ boxShadow: CARD_SHADOW }}>
+              <Refrigerator className="h-8 w-8" style={{ color: NAV_COLORS.frigo }} />
+            </div>
+            <p className="text-sm font-bold">Frigo vide</p>
+            <p className="text-xs" style={MUTED_STYLE}>
+              Les produits arrivent automatiquement à la clôture des courses (laitiers +7 j, viande +3 j…) — ou ajoutez-les depuis le QR Maison.
+            </p>
+          </div>
+        ) : groups.length === 0 ? (
+          <p className="py-10 text-center text-sm" style={MUTED_STYLE}>Aucun produit dans cet emplacement.</p>
+        ) : (
+          <div className="space-y-4 px-4 pt-4">
+            {groups.map((g) => (
+              <div key={g.key} className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
+                {/* Titre rubrique : emoji + nom coloré + compteur */}
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="flex items-center gap-2 text-sm font-extrabold">
+                    <span className="text-base" aria-hidden="true">{g.emoji}</span>
+                    <span style={{ color: g.color }}>{g.label}</span>
+                  </p>
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: `${g.color}1A`, color: g.color }}>
+                    {g.items.length}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {g.items.map((f) => (
+                    <div key={f.id} className="flex items-center justify-between gap-2 rounded-xl bg-[#F9FAFB] px-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{f.name}</p>
+                        <p className="text-xs" style={MUTED_STYLE}>
+                          {f.quantity} {f.unit} · {locLabel(f.location)}
+                        </p>
+                      </div>
+                      <ExpBadge date={f.expirationDate} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <p className="mt-6 px-6 text-center text-[11px]" style={MUTED_STYLE}>
+          Rouge = périmé · Corail = ≤ 3 jours · Orange = ≤ 7 jours · Vert = au-delà — rempli automatiquement à la clôture des courses
+        </p>
+      </div>
     );
   }
 
@@ -2170,7 +2501,11 @@ export function MobileShopV2({
   /* ── SCANNER ── */
   function renderScanner() {
     return (
-      <div className="relative flex min-h-screen flex-col bg-[#07050f]">
+      <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#07050f]">
+        {/* Fond image supermarché — le même visuel que le splash (v34) */}
+        <img src="/smartshop/splash.webp" alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25" />
+        <div className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(7,5,15,0.9) 0%, rgba(7,5,15,0.5) 45%, rgba(7,5,15,0.95) 100%)' }} />
+        <div className="relative z-[1] flex flex-1 flex-col">
         {/* En-tête sombre */}
         <div className="flex items-center justify-between px-4 pb-2 pt-5">
           <button onClick={() => setScreen('list')} className="flex items-center gap-1 text-sm font-semibold text-white/80">
@@ -2299,6 +2634,7 @@ export function MobileShopV2({
             </button>
           </div>
           <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { void onPhotoPicked(e.target.files?.[0]); e.target.value = ''; }} />
+        </div>
         </div>
       </div>
     );

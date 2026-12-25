@@ -50,6 +50,11 @@ export default async function ShopPage({
 
   return (
     <div className={sora.className}>
+      {/* Preload images LCP — splash + 2 premières cards WebP (~40-90 Ko)
+          : chargement quasi instantané même en 3G (v34) */}
+      <link rel="preload" as="image" href="/smartshop/splash.webp" fetchPriority="high" />
+      <link rel="preload" as="image" href="/smartshop/courses.webp" />
+      <link rel="preload" as="image" href="/smartshop/scanner.webp" />
       <MobileShopV2 initialEan={ean} initialToken={token} />
     </div>
   );
