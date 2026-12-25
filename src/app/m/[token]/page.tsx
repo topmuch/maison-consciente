@@ -1,17 +1,21 @@
 'use client';
 
 /* ═══════════════════════════════════════════════════════════════
-   QR PERSONNEL — page d'identification du membre
+   QR PERSONNEL — page d'identification du membre (v36)
 
    Scannée depuis le QR personnel (onglet Famille du dashboard),
    cette page publique /m/<token> :
    1. affiche le prénom du membre (le token EST l'autorisation) ;
-   2. laisse choisir la pièce où il/elle se trouve ;
+   2. laisse choisir la pièce où il/elle se trouve — GRILLES DE
+      CARDS AVEC IMAGES RÉELLES, design harmonisé SmartShop
+      (header gradient violet, cards image + overlay, Sora,
+      violet #6B46C1 / teal #22E3C0 / corail #FF7A59) ;
    3. enregistre le scan via POST /api/family/scan (source qr_personnel)
       → présence mise à jour partout (portails, hub, dashboard) ;
    4. propose d'ouvrir le portail de la pièce choisie ;
-   5. donne accès au module SmartShop (liste de courses + stock
-      maison) — même carte publique que sur les portails QR.
+   5. donne accès au module SmartShop via la PWA /shop?token=…
+      (l'onglet Frigo N'EST PLUS affiché ici — le frigo vit
+      exclusivement dans la PWA SmartShop).
 
    MODE HORS-LIGNE RENFORCÉ : chaque chargement réussi de
    scan-zones est sauvegardé en IndexedDB (« dernier état connu »).
@@ -23,14 +27,54 @@
 import { useCallback, useEffect, use, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { CheckCircle2, ChevronRight, DoorOpen, Loader2, MapPin, Mic, QrCode, RefreshCw, ShieldCheck, ShoppingCart, WifiOff, XCircle } from 'lucide-react';
+import { Sora } from 'next/font/google';
+import {
+  Bath,
+  Bed,
+  BedDouble,
+  CheckCircle2,
+  ChevronRight,
+  DoorOpen,
+  Home,
+  Lamp,
+  Loader2,
+  MapPin,
+  Mic,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
+  Shirt,
+  ShoppingCart,
+  Sofa,
+  Sun,
+  TreePine,
+  Utensils,
+  UtensilsCrossed,
+  Warehouse,
+  WashingMachine,
+  WifiOff,
+  XCircle,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { CompletedListData } from '@/components/scan/portal-widgets';
 import { VoiceMessagesInbox } from '@/components/scan/voice-messages-inbox';
-import { FrigoMiniCard } from '@/components/frigo/frigo-mini-card';
 import { AdminPanel } from '@/components/scan/admin-panel';
 import { MemberAvatar } from '@/components/scan/family-widgets';
 import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components/scan/portal-widgets';
 import { appOffline, dateFR, scanZonesKey, startScanQueueListener } from '@/lib/app-offline';
+
+const sora = Sora({
+  subsets: ['latin'],
+  weight: ['400', '600', '700', '800'],
+  display: 'swap',
+});
+
+/* Design tokens SmartShop (harmonisation v36) */
+const PURPLE = '#6B46C1';
+const TEAL = '#22E3C0';
+const CORAL = '#FF7A59';
+const INK = '#1F2937';
+const CARD_SHADOW = '0 4px 20px rgba(0,0,0,0.06)';
 
 interface SmartShopData {
   zoneSlug: string | null;
@@ -42,27 +86,38 @@ interface SmartShopData {
   history: PurchaseHistoryItem[];
 }
 
-interface FrigoMiniItem {
-  id: string;
-  name: string;
-  category: string;
-  quantity: number;
-  unit: string;
-  location: string;
-  expirationDate: string;
-  daysLeft: number;
-}
-
 interface ScanZonesResponse {
   success: boolean;
   member?: { name: string; avatarColor: string; avatarUrl?: string; hasPhoto?: boolean; isAdmin?: boolean };
   zones?: Array<{ qrCode: string; name: string }>;
   smartShop?: SmartShopData | null;
-  frigo?: FrigoMiniItem[];
   error?: string;
 }
 
 type Phase = 'loading' | 'choose' | 'scanning' | 'done' | 'error';
+
+/* ── Images réelles des pièces (v36) : chaque zone du foyer est
+      affichée avec une PHOTO (comme les cards SmartShop) au lieu
+      d'une simple icône porte. Les images sont locales (~25-120 Ko
+      WebP) — chargement rapide même en 3G. ── */
+function zoneVisual(name: string): { img: string; icon: LucideIcon } {
+  /* sans accents ni casse pour un appariement robuste */
+  const n = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/(enfant|bebe|ado|junior)/.test(n) && /(chambre|room|lit)/.test(n)) return { img: '/zones/kidsroom.webp', icon: BedDouble };
+  if (n.includes('chambre')) return { img: '/zones/bedroom.webp', icon: Bed };
+  if (n.includes('cuisine')) return { img: '/zones/kitchen.webp', icon: Utensils };
+  if (/(a manger|manger|repas|dining)/.test(n)) return { img: '/zones/dining.webp', icon: UtensilsCrossed };
+  if (/(salon|sejour|living|tv)/.test(n)) return { img: '/zones/salon.webp', icon: Sofa };
+  if (/(bain|douche|wc|toilette|toilett)/.test(n)) return { img: '/zones/bathroom.webp', icon: Bath };
+  if (/(entree|couloir|hall|vestibule|porche|accueil)/.test(n)) return { img: '/zones/entree.webp', icon: DoorOpen };
+  if (/(bureau|travail|etude|office|coworking)/.test(n)) return { img: '/zones/bureau.webp', icon: Lamp };
+  if (/(buanderie|lessive|lingerie|machine)/.test(n)) return { img: '/zones/buanderie.webp', icon: WashingMachine };
+  if (/(terrasse|balcon|patio|pergola|veranda|piscine)/.test(n)) return { img: '/zones/terrasse.webp', icon: Sun };
+  if (/(garage|parking|abri)/.test(n)) return { img: '/zones/garage.webp', icon: Warehouse };
+  if (/(jardin|exterieur|cour|pelouse|potager|barbecue)/.test(n)) return { img: '/zones/jardin.webp', icon: TreePine };
+  if (/(dressing|placard|penderie|rangement|cellier|cave|grenier)/.test(n)) return { img: '/zones/default.webp', icon: Shirt };
+  return { img: '/zones/default.webp', icon: Home };
+}
 
 /* ── Bandeau hors-ligne discret (données du dernier état connu) ── */
 function OfflineBanner({ savedAt, onRetry }: { savedAt: number | null; onRetry: () => void }) {
@@ -101,7 +156,6 @@ export function MemberScanClient({ token }: { token: string }) {
   const [zones, setZones] = useState<Array<{ qrCode: string; name: string }>>([]);
   const [selectedZone, setSelectedZone] = useState<{ qrCode: string; name: string } | null>(null);
   const [smartShop, setSmartShop] = useState<SmartShopData | null>(null);
-  const [frigo, setFrigo] = useState<FrigoMiniItem[]>([]);
   const [error, setError] = useState<string>('');
   const [scannedCount, setScannedCount] = useState(0);
   // Mode hors-ligne : date du dernier état connu (bandeau ambré)
@@ -120,7 +174,6 @@ export function MemberScanClient({ token }: { token: string }) {
     setMember(payload.member);
     setZones(payload.zones);
     setSmartShop(payload.smartShop ?? null);
-    setFrigo(payload.frigo ?? []);
     return true;
   }, []);
 
@@ -236,7 +289,6 @@ export function MemberScanClient({ token }: { token: string }) {
         if (json.member) setMember(json.member);
         if (json.zones?.length) setZones(json.zones);
         setSmartShop(json.smartShop ?? null);
-        setFrigo(json.frigo ?? []);
         // Le réseau est revenu : le payload frais remplace le dernier état connu
         setOfflineSince(null);
         void appOffline.savePayload<ScanZonesResponse>(scanZonesKey(token), {
@@ -268,7 +320,7 @@ export function MemberScanClient({ token }: { token: string }) {
   if (phase === 'loading') {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[#22e3c0]" aria-label="Chargement" />
+        <Loader2 className="h-8 w-8 animate-spin" style={{ color: TEAL }} aria-label="Chargement" />
       </div>
     );
   }
@@ -281,7 +333,7 @@ export function MemberScanClient({ token }: { token: string }) {
           {failedOffline ? (
             <WifiOff className="mx-auto mb-3 h-10 w-10 text-amber-300" aria-hidden />
           ) : (
-            <XCircle className="mx-auto mb-3 h-10 w-10 text-[#ff7a59]" aria-hidden />
+            <XCircle className="mx-auto mb-3 h-10 w-10" style={{ color: CORAL }} aria-hidden />
           )}
           <h1 className="mb-2 text-lg font-bold text-white">
             {failedOffline ? 'Vous êtes hors ligne' : 'QR non reconnu'}
@@ -297,7 +349,8 @@ export function MemberScanClient({ token }: { token: string }) {
               setPhase('loading');
               window.location.reload();
             }}
-            className="h-11 w-full rounded-xl bg-[#22e3c0]/15 text-sm font-semibold text-[#22e3c0] transition-colors hover:bg-[#22e3c0]/25"
+            className="h-11 w-full rounded-xl text-sm font-semibold transition-colors hover:opacity-90"
+            style={{ background: 'rgba(34,227,192,0.15)', color: TEAL }}
           >
             Réessayer
           </button>
@@ -309,151 +362,186 @@ export function MemberScanClient({ token }: { token: string }) {
   /* ── Identification réussie ── */
   if (phase === 'done' && member && selectedZone) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-6">
+      <div className="flex min-h-screen flex-col items-center justify-center p-6">
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-sm rounded-3xl border border-[#22e3c0]/25 bg-[#22e3c0]/[0.06] p-6 text-center backdrop-blur-xl"
+          className="w-full max-w-sm overflow-hidden rounded-[28px] border border-white/[0.08] bg-white/[0.04] backdrop-blur-xl"
+          style={{ boxShadow: '0 10px 34px rgba(0,0,0,0.35)' }}
         >
-          {offlineSince !== null && (
-            <OfflineBanner savedAt={offlineSince} onRetry={retryLoad} />
-          )}
-          <CheckCircle2 className="mx-auto mb-3 h-12 w-12 text-[#22e3c0]" />
-          {member && (
-            <div className="mx-auto mb-3 flex justify-center">
-              <MemberAvatar
-                name={member.name}
-                avatarColor={member.avatarColor}
-                avatarUrl={member.hasPhoto ? member.avatarUrl : null}
-                className="h-14 w-14 text-xl"
-              />
-            </div>
-          )}
-          <h1 className="mb-1 text-xl font-bold text-white">Bienvenue {member.name} !</h1>
-          <p className="mb-5 text-sm text-white/65">
-            Tu es identifié(e) — <span className="font-semibold text-white/85">{selectedZone.name}</span>
-            {scannedCount > 1 ? ` (${scannedCount} scans enregistrés)` : ''}
-          </p>
-          {scanQueued && (
-            <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/[0.08] px-3 py-2.5">
-              <p className="text-[11px] leading-relaxed text-amber-100/90">
-                Ton identification est enregistrée sur cet appareil — elle sera
-                synchronisée automatiquement dès le retour du réseau.
-              </p>
-            </div>
-          )}
-          <Link
-            href={`/scan/${selectedZone.qrCode}`}
-            className="mb-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#22e3c0]/15 text-sm font-semibold text-[#22e3c0] transition-colors hover:bg-[#22e3c0]/25"
+          {/* En-tête gradient violet — même langage que SmartShop */}
+          <div
+            className="px-5 pb-5 pt-6 text-center"
+            style={{ background: 'linear-gradient(135deg, #6B46C1 0%, #8B5CF6 60%, #A78BFA 100%)' }}
           >
-            <DoorOpen className="h-4 w-4" />
-            Ouvrir le portail {selectedZone.name}
-          </Link>
-          {/* SMARTSHOP — PWA /shop : le token du membre EST l'autorisation → /shop?token=… */}
-          <Link
-            href={`/shop?token=${encodeURIComponent(token)}`}
-            className="mb-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#6B46C1]/20 text-sm font-bold text-[#c4b5fd] transition-colors hover:bg-[#6B46C1]/30"
-          >
-            <ShoppingCart className="h-4 w-4" />
-            Ouvrir SmartShop — Courses & Frigo
-          </Link>
-          <button
-            onClick={() => setPhase('choose')}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
-          >
-            <MapPin className="h-4 w-4" />
-            Changer de pièce
-          </button>
-          {/* MODE ADMIN — gestion du système par téléphone (propriétaire uniquement) */}
-          {member?.isAdmin && (
-            <button
-              onClick={() => setAdminOpen(true)}
-              className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/10 text-sm font-bold text-[#d4a853] transition-colors hover:bg-[#d4a853]/20"
+            <div
+              className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-white/20 backdrop-blur"
+              aria-hidden="true"
             >
-              <ShieldCheck className="h-4 w-4" />
-              Mode Admin — Gérer la maison
-            </button>
-          )}
-          {/* V33 : l'onglet SmartShop embarqué est remplacé par le lien
-              « Ouvrir SmartShop » ci-dessus → PWA /shop?token=… */}
-          {/* FRIGO INTELLIGENT — résumé compact : produits qui expirent bientôt */}
-          {frigo.length > 0 && (
-            <div className="mt-5 text-left">
-              <FrigoMiniCard
-                items={frigo}
-                accent="#8B5CF6"
-                showSeeAll
-                auth={{ memberToken: token }}
-              />
+              <CheckCircle2 className="h-8 w-8 text-white" />
             </div>
-          )}
-
-          {/* MODE ADMIN — panneau plein écran de gestion du système */}
-          {adminOpen && member?.isAdmin && (
-            <AdminPanel
-              token={token}
-              onClose={() => setAdminOpen(false)}
-              onDataChanged={() => void refreshSmartShop()}
-            />
-          )}
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">Identification réussie</p>
+            <h1 className="mt-1 text-[22px] font-extrabold leading-tight text-white">Bienvenue {member.name} !</h1>
+            {member && (
+              <div className="mt-3 flex w-fit items-center gap-2 rounded-full bg-white/[0.14] py-1 pl-1 pr-3 backdrop-blur mx-auto">
+                <MemberAvatar
+                  name={member.name}
+                  avatarColor={member.avatarColor}
+                  avatarUrl={member.hasPhoto ? member.avatarUrl : null}
+                  className="h-8 w-8 text-sm"
+                />
+                <span className="max-w-[160px] truncate text-sm font-bold text-white">
+                  {selectedZone.name}
+                  {scannedCount > 1 ? ` · ${scannedCount} scans` : ''}
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="p-5">
+            {offlineSince !== null && <OfflineBanner savedAt={offlineSince} onRetry={retryLoad} />}
+            {scanQueued && (
+              <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/[0.08] px-3 py-2.5">
+                <p className="text-[11px] leading-relaxed text-amber-100/90">
+                  Ton identification est enregistrée sur cet appareil — elle sera
+                  synchronisée automatiquement dès le retour du réseau.
+                </p>
+              </div>
+            )}
+            <Link
+              href={`/scan/${selectedZone.qrCode}`}
+              className="mb-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors hover:opacity-90"
+              style={{ background: 'rgba(34,227,192,0.15)', color: TEAL }}
+            >
+              <DoorOpen className="h-4 w-4" />
+              Ouvrir le portail {selectedZone.name}
+            </Link>
+            {/* SMARTSHOP — PWA /shop : le token du membre EST l'autorisation → /shop?token=… */}
+            <Link
+              href={`/shop?token=${encodeURIComponent(token)}`}
+              className="mb-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white transition-transform active:scale-[0.98]"
+              style={{ background: `linear-gradient(135deg, ${PURPLE}, #8B5CF6)`, boxShadow: '0 8px 20px rgba(107,70,193,0.4)' }}
+            >
+              <ShoppingCart className="h-4 w-4" />
+              Ouvrir SmartShop
+            </Link>
+            <button
+              onClick={() => setPhase('choose')}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
+            >
+              <MapPin className="h-4 w-4" />
+              Changer de pièce
+            </button>
+            {/* MODE ADMIN — gestion du système par téléphone (propriétaire uniquement) */}
+            {member?.isAdmin && (
+              <button
+                onClick={() => setAdminOpen(true)}
+                className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/10 text-sm font-bold text-[#d4a853] transition-colors hover:bg-[#d4a853]/20"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Mode Admin — Gérer la maison
+              </button>
+            )}
+            {/* MODE ADMIN — panneau plein écran de gestion du système */}
+            {adminOpen && member?.isAdmin && (
+              <AdminPanel
+                token={token}
+                onClose={() => setAdminOpen(false)}
+                onDataChanged={() => void refreshSmartShop()}
+              />
+            )}
+          </div>
         </motion.div>
       </div>
     );
   }
 
-  /* ── Choix de la pièce ── */
+  /* ── Choix de la pièce — grilles de cards IMAGES RÉELLES (design SmartShop) ── */
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center p-6">
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md"
+    <div className="min-h-screen pb-10">
+      {/* Header gradient violet — harmonisé SmartShop (v36) */}
+      <header
+        className="rounded-b-[28px] px-4 pb-6 pt-7"
+        style={{ background: 'linear-gradient(135deg, #6B46C1 0%, #8B5CF6 60%, #A78BFA 100%)' }}
       >
+        <div className="flex items-start justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">
+              Bonjour {member?.name ?? ''}
+            </p>
+            <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-tight text-white">
+              Où es-tu ?
+            </h1>
+            <p className="mt-1.5 text-[11px] font-semibold text-white/75">
+              Touche ta pièce — ta présence est enregistrée instantanément
+            </p>
+          </div>
+          <div
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white"
+            style={{ boxShadow: '0 4px 16px rgba(0,0,0,0.18)' }}
+            aria-hidden="true"
+          >
+            <QrCode className="h-5 w-5" style={{ color: INK }} />
+          </div>
+        </div>
+        {member && (
+          <div className="mt-4 flex w-fit items-center gap-2 rounded-full bg-white/[0.14] py-1 pl-1 pr-3 backdrop-blur">
+            <MemberAvatar
+              name={member.name}
+              avatarColor={member.avatarColor}
+              avatarUrl={member.hasPhoto ? member.avatarUrl : null}
+              className="h-9 w-9 text-sm"
+            />
+            <span className="max-w-[180px] truncate text-sm font-bold text-white">{member.name}</span>
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">QR Personnel</span>
+          </div>
+        )}
+      </header>
+
+      <div className="px-4 pt-5">
         <OfflineBanner savedAt={offlineSince} onRetry={retryLoad} />
 
-        <div className="mb-6 text-center">
-          {member && (
-            <div className="mx-auto mb-4 flex justify-center">
-              <MemberAvatar
-                name={member.name}
-                avatarColor={member.avatarColor}
-                avatarUrl={member.hasPhoto ? member.avatarUrl : null}
-                className="h-16 w-16 text-2xl"
-              />
-            </div>
-          )}
-          <h1 className="mb-1.5 flex items-center justify-center gap-2 text-xl font-bold text-white">
-            <QrCode className="h-5 w-5 text-[#22e3c0]" />
-            Bonjour {member?.name ?? ''} !
-          </h1>
-          <p className="text-sm text-white/55">Où es-tu dans la maison ?</p>
+        {/* Grille 2 colonnes — cards photo + overlay + nom (même style que
+            les cards SmartShop : image de fond, cercle icône blanc, texte
+            blanc extrabold en bas) */}
+        <div className="grid grid-cols-2 gap-3">
+          {zones.map((zone, i) => {
+            const v = zoneVisual(zone.name);
+            const isSelecting = phase === 'scanning' && selectedZone?.qrCode === zone.qrCode;
+            return (
+              <button
+                key={zone.qrCode}
+                onClick={() => void identify(zone)}
+                disabled={phase === 'scanning'}
+                className="relative h-[150px] overflow-hidden rounded-[20px] text-left transition-transform active:scale-[0.98] disabled:opacity-60"
+                style={{ boxShadow: '0 6px 22px rgba(0,0,0,0.3)' }}
+                aria-label={`Je suis dans : ${zone.name}`}
+              >
+                <img
+                  src={v.img}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover"
+                  loading={i < 4 ? 'eager' : 'lazy'}
+                />
+                <div
+                  className="absolute inset-0"
+                  style={{ background: 'linear-gradient(to top, rgba(7,5,15,0.78) 0%, rgba(7,5,15,0.30) 52%, rgba(7,5,15,0.12) 100%)' }}
+                />
+                {/* Icône dans cercle blanc 40 px — même gabarit que SmartShop */}
+                <div className="absolute left-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow" aria-hidden="true">
+                  <v.icon className="h-5 w-5" style={{ color: PURPLE }} />
+                </div>
+                <div className="absolute bottom-3 left-3 right-3">
+                  <p className="text-[17px] font-extrabold leading-tight text-white">{zone.name}</p>
+                </div>
+                {isSelecting && (
+                  <div className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(34,227,192,0.28)' }}>
+                    <Loader2 className="h-7 w-7 animate-spin text-white" />
+                  </div>
+                )}
+              </button>
+            );
+          })}
         </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          {zones.map((zone) => (
-            <button
-              key={zone.qrCode}
-              onClick={() => void identify(zone)}
-              disabled={phase === 'scanning'}
-              className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-2xl border p-3 text-center transition-all ${
-                phase === 'scanning' && selectedZone?.qrCode === zone.qrCode
-                  ? 'border-[#22e3c0]/50 bg-[#22e3c0]/10'
-                  : 'border-white/[0.08] bg-white/[0.04] hover:border-[#22e3c0]/30 hover:bg-white/[0.07]'
-              } disabled:opacity-50`}
-            >
-              {phase === 'scanning' && selectedZone?.qrCode === zone.qrCode ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#22e3c0]" />
-              ) : (
-                <DoorOpen className="h-4 w-4 text-[#22e3c0]" />
-              )}
-              <span className="text-sm font-semibold text-white/85">{zone.name}</span>
-            </button>
-          ))}
-        </div>
-
-        <p className="mt-6 text-center text-[11px] leading-relaxed text-white/35">
-          Ta présence est enregistrée instantanément — la famille sait où tu es.
-        </p>
 
         {/* MODE ADMIN — gestion du système par téléphone (propriétaire uniquement) */}
         {member?.isAdmin && (
@@ -466,55 +554,47 @@ export function MemberScanClient({ token }: { token: string }) {
           </button>
         )}
 
-          {/* SMARTSHOP — carte lien vers la PWA /shop (remplace l'onglet embarqué) :
-              le token du membre EST l'autorisation → /shop?token=… */}
-          <Link
-            href={`/shop?token=${encodeURIComponent(token)}`}
-            className="mt-7 flex items-center gap-3 rounded-2xl border border-[#6B46C1]/35 bg-[#6B46C1]/[0.12] p-4 text-left transition-colors hover:bg-[#6B46C1]/20"
+        {/* SMARTSHOP — carte lien vers la PWA /shop (le token du membre EST
+            l'autorisation). Card gradient violet, même style que l'app. */}
+        <Link
+          href={`/shop?token=${encodeURIComponent(token)}`}
+          className="mt-5 flex items-center gap-3 rounded-[20px] p-4 text-left transition-transform active:scale-[0.99]"
+          style={{ background: `linear-gradient(135deg, ${PURPLE}, #8B5CF6)`, boxShadow: '0 8px 24px rgba(107,70,193,0.4)' }}
+        >
+          <span
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur"
+            aria-hidden="true"
           >
-            <span
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
-              style={{ background: 'linear-gradient(135deg, #6B46C1, #8B5CF6)' }}
-              aria-hidden="true"
-            >
-              <ShoppingCart className="h-5 w-5 text-white" />
+            <ShoppingCart className="h-5 w-5 text-white" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-extrabold text-white">
+              SmartShop
+              {smartShop?.list ? (
+                <span className="ml-1.5 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">
+                  {smartShop.list.items.filter((i) => !i.isChecked).length} à acheter
+                </span>
+              ) : null}
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-extrabold text-white">
-                SmartShop — Courses & Frigo
-                {smartShop?.list ? (
-                  <span className="ml-1.5 rounded-full bg-[#22e3c0]/15 px-2 py-0.5 text-[10px] font-bold text-[#22e3c0]">
-                    {smartShop.list.items.filter((i) => !i.isChecked).length} à acheter
-                  </span>
-                ) : null}
-              </span>
-              <span className="mt-0.5 block text-xs leading-snug text-white/60">
-                Liste guidée, scanner de produits, promos, itinéraire et frigo automatique
-              </span>
+            <span className="mt-0.5 block text-xs leading-snug text-white/80">
+              Liste guidée, scanner de produits, promos, itinéraire et historique
             </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-white/50" />
-          </Link>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-white/70" />
+        </Link>
 
         {/* MESSAGES VOCAUX personnalisés — « Mes messages » + famille (v25.0) */}
         <div className="mt-5 text-left">
           <div className="mb-2 flex items-center gap-2">
-            <Mic className="h-4 w-4" style={{ color: '#22d3ee' }} />
+            <Mic className="h-4 w-4" style={{ color: TEAL }} />
             <h3 className="text-sm font-bold text-white">Messages vocaux</h3>
           </div>
           <VoiceMessagesInbox token={token} accent="#22d3ee" />
         </div>
 
-        {/* FRIGO INTELLIGENT — résumé compact : produits qui expirent bientôt */}
-        {frigo.length > 0 && (
-          <div className="mt-5 text-left">
-            <FrigoMiniCard
-              items={frigo}
-              accent="#8B5CF6"
-              showSeeAll
-              auth={{ memberToken: token }}
-            />
-          </div>
-        )}
+        <p className="mt-6 text-center text-[11px] leading-relaxed text-white/35">
+          Ta présence est enregistrée instantanément — la famille sait où tu es.
+        </p>
 
         {/* MODE ADMIN — panneau plein écran de gestion du système */}
         {adminOpen && member?.isAdmin && (
@@ -524,7 +604,7 @@ export function MemberScanClient({ token }: { token: string }) {
             onDataChanged={() => void refreshSmartShop()}
           />
         )}
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -537,7 +617,7 @@ export default function MemberScanPage({
   const { token } = use(params);
 
   return (
-    <main className="min-h-screen bg-[#07050f] text-white antialiased">
+    <main className={`${sora.className} min-h-screen bg-[#07050f] text-white antialiased`}>
       <MemberScanClient token={token} />
     </main>
   );

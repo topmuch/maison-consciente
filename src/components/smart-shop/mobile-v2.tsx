@@ -262,11 +262,17 @@ const NAV_COLORS: Record<string, string> = {
 
 /* Module scanner PRÉCHARGÉ — l'import (~300 Ko) se fait dès l'entrée
    dans l'app, pendant que l'utilisateur est sur l'accueil. Quand il
-   tape « Scanner », la caméra démarre quasi instantanément (v34). */
+   tape « Scanner », la caméra démarre quasi instantanément (v34).
+   v36 : si l'import échoue UNE fois (chunk perdu après une mise à
+   jour, réseau instable), la promesse en cache est réinitialisée —
+   sinon le scanner restait mort pour toute la session. */
 let scannerModulePromise: Promise<typeof import('html5-qrcode')> | null = null;
 function loadScannerModule(): Promise<typeof import('html5-qrcode')> {
   if (!scannerModulePromise) scannerModulePromise = import('html5-qrcode');
-  return scannerModulePromise;
+  return scannerModulePromise.catch((e: unknown) => {
+    scannerModulePromise = null; /* autorise un nouvel essai */
+    throw e;
+  });
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -317,10 +323,13 @@ const SHOP_THEME_CSS = `
 }
 `;
 
-/* Scanner html5-qrcode — interface minimale typée */
+/* Scanner html5-qrcode — interface minimale typée.
+   ⚠ html5-qrcode n'accepte que facingMode STRING ou { exact } —
+   l'objet { ideal } (v34) était REJETÉ avec « 'facingMode' should be
+   string or object with exact as key » → scanner mort (bug v36). */
 interface ScannerLike {
   start(
-    camera: { facingMode: string | { ideal: string } } | string,
+    camera: string | { facingMode: string | { exact: string } },
     config: { fps: number; qrbox: { width: number; height: number } },
     onSuccess: (text: string) => void,
     onError: (err: string) => void,
@@ -572,6 +581,11 @@ export function MobileShopV2({
 
   /* Scanner */
   const [camStatus, setCamStatus] = useState<'starting' | 'running' | 'denied'>('starting');
+  /* v36 — message d'erreur caméra explicite + clé de relance (bouton
+     « Réessayer ») + génération anti-scan fantôme */
+  const [camError, setCamError] = useState<string>('');
+  const [scanRetryKey, setScanRetryKey] = useState(0);
+  const camGenRef = useRef(0);
   const [manualCode, setManualCode] = useState('');
   const [flash, setFlash] = useState<'ok' | 'err' | null>(null);
   const [torchOn, setTorchOn] = useState(false);
@@ -1068,64 +1082,186 @@ export function MobileShopV2({
 
   handleCodeRef.current = (code: string) => void handleCode(code);
 
-  /* ── Caméra html5-qrcode — module DÉJÀ PRÉCHARGÉ → démarrage accéléré.
-     facingMode ideal (pas de blocage sur certains appareils) + 1 seul
-     retry rapide si la caméra tarde à se libérer (v34). ── */
+  /* ── Caméra html5-qrcode (v36 — ANTI-BLOCAGE DÉFINITIF).
+     CAUSE RACINE DU BUG « bloqué sur Ouverture de la caméra… » :
+     AnimatePresence mode="wait" retarde le MONTAGE de l'écran scanner
+     (~0,3 s d'animation de sortie de l'écran précédent), mais l'effet
+     caméra démarre dès le changement d'état `screen`. Le module étant
+     préchargé, il se résout instantanément → getElementById
+     ('shop-scan-region') renvoyait NULL → l'ancien code faisait un
+     `return` SILENCIEUX (2 occurrences) → aucun état d'erreur, aucun
+     retry → spinner infini. Deuxième cause : la promesse d'import /
+     start() pouvait rester suspendue (permission en attente, caméra
+     occupée) sans aucun plafond de temps.
+     CORRECTIONS v36 :
+     1. waitForRegion() — l'ouverture attend que l'écran scanner soit
+        RÉELLEMENT monté dans le DOM (polling 120 ms, plafond 5 s) ;
+     2. aucun retour silencieux : tout échec converge vers le message
+        d'erreur précis + bouton « Réessayer » ;
+     3. chaque étape est plafonnée : import 12 s, getCameras 6 s,
+        start() 8 s, stop() 2,5 s ;
+     4. 2 essais : facingMode ideal → deviceId explicite (étiquettes
+        « back / arrière / rear ») ;
+     5. libération FORCÉE des pistes MediaStream entre les essais (la
+        caméra n'est plus verrouillée par une instance zombie) ;
+     6. vérification que la vidéo JOUE réellement après start() ;
+     7. garde de génération contre les décodages d'une instance morte. ── */
   useEffect(() => {
     if (screen !== 'scanner' || scanMode !== 'scan') return;
     let disposed = false;
     let inst: ScannerLike | null = null;
+    const myGen = ++camGenRef.current;
     setCamStatus('starting');
+    setCamError('');
     setTorchOn(false);
+
+    /* Plafonne une promesse — sans cela, import/start/stop peuvent
+       rester suspendus indéfiniment (2e cause du blocage) */
+    const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('CAM_TIMEOUT')), ms);
+        p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+      });
+
+    /* 1. Attend que l'écran scanner soit monté dans le DOM. Avec
+       AnimatePresence mode="wait", le `<motion.main key={screen}>`
+       nouveau n'apparaît qu'après l'animation de sortie (0,28 s) de
+       l'écran précédent — démarrer la caméra avant = instance sur un
+       élément inexistant = écran mort. */
+    const waitForRegion = async (): Promise<void> => {
+      const deadline = Date.now() + 5000;
+      while (!disposed) {
+        if (document.getElementById('shop-scan-region')) return;
+        if (Date.now() > deadline) throw new Error('SCAN_REGION_TIMEOUT');
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      throw new Error('disposed');
+    };
+
+    /* 5. Libération FORCÉE : stop() de html5-qrcode peut échouer ou
+       rester suspendu — on arrête aussi les pistes du MediaStream
+       directement et on purge le conteneur. */
+    const destroy = async (): Promise<void> => {
+      const s = inst;
+      inst = null;
+      if (s) {
+        try { await withTimeout(s.stop(), 2500); } catch { /* déjà arrêté ou suspendu */ }
+        try { s.clear(); } catch { /* élément déjà nettoyé */ }
+      }
+      const region = document.getElementById('shop-scan-region');
+      const video = region?.querySelector('video') as HTMLVideoElement | null;
+      try {
+        (video?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+      } catch { /* pas de flux */ }
+      if (region) region.innerHTML = ''; /* retire toute vidéo zombie */
+    };
+
+    /* Messages d'erreur compréhensibles selon la vraie cause */
+    const labelFor = (e: unknown): string => {
+      const msg = e instanceof Error ? `${e.name ?? ''} ${e.message}` : String(e ?? '');
+      if (/CAM_TIMEOUT/.test(msg)) return "La caméra met trop de temps à s'ouvrir — fermez les autres applications et réessayez";
+      if (/SCAN_REGION_TIMEOUT/.test(msg)) return "Le scanner n'a pas pu s'initialiser sur cet écran — réessayez";
+      if (/NotAllowedError|Permission/i.test(msg)) return 'Autorisation caméra refusée — autorisez la caméra pour ce site puis réessayez';
+      if (/NotFoundError|DevicesNotFound|no camera/i.test(msg)) return 'Aucune caméra détectée sur cet appareil';
+      if (/NotReadableError|TrackStart|InUse|busy|CouldNotStartVideo/i.test(msg)) return 'Caméra utilisée par une autre application — fermez-la puis réessayez';
+      if (/SecurityError|insecure|HTTPS/i.test(msg)) return 'La caméra nécessite une connexion sécurisée (HTTPS)';
+      return 'Caméra indisponible — utilisez la saisie manuelle ou une photo';
+    };
+
+    const startOnce = async (camera: string | { facingMode: string | { exact: string } }): Promise<void> => {
+      const mod = await withTimeout(loadScannerModule(), 12000);
+      if (disposed) throw new Error('disposed');
+      await waitForRegion();
+      await destroy();
+      inst = new mod.Html5Qrcode('shop-scan-region', { verbose: false }) as unknown as ScannerLike;
+      scannerRef.current = inst;
+      await withTimeout(
+        inst.start(
+          camera,
+          { fps: 12, qrbox: { width: 250, height: 150 } },
+          (text: string) => {
+            /* garde de génération : ignore les décodages d'une instance zombie */
+            if (camGenRef.current === myGen && !disposed) handleCodeRef.current(text);
+          },
+          () => { /* erreurs de décodage par frame — silencieux */ },
+        ),
+        8000,
+      );
+      /* la promesse a répondu — vérifie que la vidéo JOUE réellement
+         (sinon l'utilisateur voyait un cadre noir « démarré ») */
+      const video = document.querySelector('#shop-scan-region video') as HTMLVideoElement | null;
+      if (video && video.paused) {
+        try { await video.play().catch(() => undefined); } catch { /* autoplay refusé */ }
+      }
+    };
+
     (async () => {
       try {
-        const mod = await loadScannerModule(); /* instantané : déjà en cache */
-        if (disposed || !document.getElementById('shop-scan-region')) return;
-        const attempt = async (): Promise<void> => {
-          if (inst) {
-            try {
-              await inst.stop();
-              inst.clear();
-            } catch {
-              /* instance déjà arrêtée */
-            }
-          }
-          inst = new mod.Html5Qrcode('shop-scan-region', { verbose: false }) as unknown as ScannerLike;
-          scannerRef.current = inst;
-          await inst.start(
-            { facingMode: { ideal: 'environment' } },
-            { fps: 12, qrbox: { width: 250, height: 150 } },
-            (text: string) => handleCodeRef.current(text),
-            () => {
-              /* erreurs de décodage par frame — silencieux */
-            },
-          );
-        };
         try {
-          await attempt();
-        } catch {
-          /* caméra parfois lente à se libérer → 1 seul retry rapide */
+          /* facingMode STRING = contrainte souple (ideal) selon la spec
+             getUserMedia — la forme { ideal: … } était rejetée par
+             html5-qrcode (bug introduit v34) */
+          await startOnce({ facingMode: 'environment' });
+        } catch (firstErr) {
           if (disposed) return;
-          await new Promise((r) => setTimeout(r, 450));
-          if (disposed || !document.getElementById('shop-scan-region')) return;
-          await attempt();
+          /* 4. 2e essai : caméra EXPLICITE via getCameras() (deviceId) —
+             certains appareils ne résolvent pas le facingMode */
+          let target: string | { facingMode: string | { exact: string } } = { facingMode: { exact: 'environment' } };
+          try {
+            const mod = await withTimeout(loadScannerModule(), 12000);
+            const cams = await withTimeout(
+              (mod.Html5Qrcode.getCameras() as Promise<Array<{ id: string; label: string }>>),
+              6000,
+            );
+            const back = cams.find((c) => /back|arriere|arrière|rear|environment|camera 2/i.test(c.label));
+            if (back) target = back.id;
+          } catch { /* énumération impossible → facingMode strict */ }
+          if (disposed) return;
+          await new Promise((r) => setTimeout(r, 350)); /* laisse la caméra se libérer */
+          if (disposed) return;
+          await startOnce(target);
+          void firstErr;
         }
-        if (!disposed) setCamStatus('running');
-      } catch {
-        if (!disposed) setCamStatus('denied');
+        if (!disposed && camGenRef.current === myGen) setCamStatus('running');
+      } catch (e) {
+        /* 2. AUCUN retour silencieux : tout échec → message + Réessayer.
+           Garde de génération : un essai périmé (déjà relancé via
+           Réessayer) ne doit pas écraser l'état du nouvel essai. */
+        if (disposed || camGenRef.current !== myGen) return;
+        await destroy();
+        setCamError(labelFor(e));
+        setCamStatus('denied');
       }
     })();
+
     return () => {
       disposed = true;
       const s = scannerRef.current;
       scannerRef.current = null;
       if (s) {
-        s.stop()
-          .then(() => s.clear())
-          .catch(() => {});
+        /* ⚠ html5-qrcode stop() lève SYNCHRONIQUEMENT (« Cannot stop,
+           scanner is not running ») quand start() n'a jamais abouti —
+           sans try/catch, l'erreur remonte au cleanup React → error
+           boundary → écran « Oups, un accroc » (crash au clic sur
+           Réessayer après un échec caméra). */
+        try {
+          s.stop()
+            .then(() => s.clear())
+            .catch(() => { try { s.clear(); } catch { /* déjà nettoyé */ } });
+        } catch {
+          try { s.clear(); } catch { /* déjà nettoyé */ }
+        }
       }
+      /* libération forcée au démontage — la caméra doit être libre
+         immédiatement pour l'appareil photo natif ou une réouverture */
+      const region = document.getElementById('shop-scan-region');
+      const video = region?.querySelector('video') as HTMLVideoElement | null;
+      try {
+        (video?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+      } catch { /* pas de flux */ }
+      if (region) region.innerHTML = '';
     };
-  }, [screen, scanMode]);
+  }, [screen, scanMode, scanRetryKey]);
 
   const toggleTorch = async () => {
     const s = scannerRef.current;
@@ -2718,9 +2854,17 @@ export function MobileShopV2({
                 ) : (
                   <>
                     <Camera className="h-8 w-8 text-white/40" />
-                    <p className="text-xs text-white/60">
-                      Caméra indisponible ici — tapez le code sous le code-barres, ou importez une photo.
+                    {/* v36 — cause précise + bouton Réessayer : plus d'écran mort */}
+                    <p className="text-xs leading-relaxed text-white/60">
+                      {camError || 'Caméra indisponible ici — tapez le code sous le code-barres, ou importez une photo.'}
                     </p>
+                    <button
+                      onClick={() => setScanRetryKey((k) => k + 1)}
+                      className="rounded-full px-5 py-2 text-[11px] font-extrabold transition-transform active:scale-95"
+                      style={{ background: TEAL, color: '#053734', boxShadow: '0 4px 14px rgba(34,227,192,0.4)' }}
+                    >
+                      Réessayer
+                    </button>
                   </>
                 )}
               </div>
