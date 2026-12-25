@@ -192,6 +192,16 @@ interface ScannerLike {
   scanFile(file: File, showImage?: boolean): Promise<string>;
 }
 
+/* Token QR Personnel : quand la PWA est ouverte depuis le portail
+   /m/<token> via /shop?token=…, le token du membre EST
+   l'autorisation (même modèle que /api/smart-shop/portal) —
+   aucun compte dashboard requis pour un membre de la famille. */
+let MEMBER_TOKEN: string | null = null;
+
+function setMemberToken(token: string | null | undefined) {
+  MEMBER_TOKEN = typeof token === 'string' && token.trim() ? token.trim() : null;
+}
+
 async function shopApi<T = Record<string, unknown>>(
   action: string,
   payload: Record<string, unknown> = {},
@@ -200,7 +210,11 @@ async function shopApi<T = Record<string, unknown>>(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ action, ...payload }),
+    body: JSON.stringify({
+      action,
+      ...payload,
+      ...(MEMBER_TOKEN ? { memberToken: MEMBER_TOKEN } : {}),
+    }),
   });
   if (res.status === 401) {
     window.location.href = '/connexion?next=' + encodeURIComponent('/shop');
@@ -304,7 +318,16 @@ function CategoryChip({ cat }: { cat: string | null }) {
    COMPOSANT PRINCIPAL
    ───────────────────────────────────────────────────────── */
 
-export function MobileShopV2({ initialEan }: { initialEan: string | null }) {
+export function MobileShopV2({
+  initialEan,
+  initialToken = null,
+}: {
+  initialEan: string | null;
+  initialToken?: string | null;
+}) {
+  /* Token membre du QR Personnel — installé avant tout effet pour
+     que le 1er get-state parte déjà autorisé par ?token=… */
+  setMemberToken(initialToken);
   /* État global */
   const [screen, setScreen] = useState<Screen>('splash');
   const [data, setData] = useState<StateData | null>(null);
@@ -406,6 +429,7 @@ export function MobileShopV2({ initialEan }: { initialEan: string | null }) {
     onEvent: () => void refresh(),
     onReconnect: () => void refresh(),
     enabled: !authError,
+    scope: MEMBER_TOKEN ? { memberToken: MEMBER_TOKEN } : undefined,
   });
 
   /* Splash 2 s (spec) + unlock audio au 1er geste */

@@ -44,10 +44,13 @@ export default async function ShopPage({
   const sp = await searchParams;
   const raw = typeof sp.ean === 'string' ? sp.ean.replace(/\s+/g, '') : '';
   const ean = /^[0-9]{6,14}$/.test(raw) ? raw : null;
+  /* Token QR Personnel — /shop?token=… ouvert depuis le portail
+     /m/<token> : autorise un membre de la famille sans session. */
+  const token = typeof sp.token === 'string' && sp.token.trim() ? sp.token.trim() : null;
 
   return (
     <div className={sora.className}>
-      <MobileShopV2 initialEan={ean} />
+      <MobileShopV2 initialEan={ean} initialToken={token} />
     </div>
   );
 }

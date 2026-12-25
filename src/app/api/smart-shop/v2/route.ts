@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { getAuthUser } from '@/lib/server-auth';
+import { getOptionalAuthUser } from '@/lib/server-auth';
+import { resolveMemberByToken } from '@/lib/qr-owner';
 import { broadcastEvent } from '@/lib/sse';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -390,6 +391,7 @@ async function fullState(householdId: string, userName: string) {
 
 interface Body {
   action?: string;
+  memberToken?: string;
   [key: string]: unknown;
 }
 
@@ -397,17 +399,33 @@ export async function POST(request: NextRequest) {
   let householdId = '';
   let userName = 'Un membre';
   try {
-    const auth = await getAuthUser();
-    householdId = auth.householdId ?? '';
-    userName = auth.user?.name ?? 'Un membre';
-    if (!householdId) return fail(401, 'Non autorisé');
-
     const limit = rateLimit(`shop-v2:${clientIp(request)}`, 120, 60_000);
     if (limit.limited) return fail(429, 'Trop de requêtes — réessayez dans une minute');
 
     const body = (await request.json().catch(() => null)) as Body | null;
     const action = body?.action;
     if (!action || typeof action !== 'string') return fail(400, 'Action manquante');
+
+    /* 1) Session du foyer — dashboard QR Cuisine ou PWA connectée. */
+    const auth = await getOptionalAuthUser();
+    householdId = auth?.householdId ?? '';
+    userName = auth?.user?.name ?? 'Un membre';
+
+    /* 2) Sans session : QR Personnel — le token du membre EST
+       l'autorisation (même modèle que /api/smart-shop/portal).
+       Utilisé par la PWA /shop?token=… ouverte depuis le portail
+       /m/<token> par un membre de la famille. */
+    if (!householdId) {
+      const token = typeof body?.memberToken === 'string' ? body.memberToken.trim() : '';
+      if (token) {
+        const member = await resolveMemberByToken(token);
+        if (member && member.isActive) {
+          householdId = member.householdId;
+          userName = member.name;
+        }
+      }
+      if (!householdId) return fail(401, 'Non autorisé');
+    }
 
     /* ═════════ ÉTAT ═════════ */
     if (action === 'get-state') {

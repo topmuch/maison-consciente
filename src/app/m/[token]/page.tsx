@@ -23,7 +23,7 @@
 import { useCallback, useEffect, use, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { CheckCircle2, DoorOpen, Loader2, MapPin, Mic, QrCode, RefreshCw, ShieldCheck, WifiOff, XCircle } from 'lucide-react';
+import { CheckCircle2, DoorOpen, Loader2, MapPin, Mic, QrCode, RefreshCw, ShieldCheck, ShoppingCart, WifiOff, XCircle } from 'lucide-react';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
 import type { CompletedListData } from '@/components/scan/portal-widgets';
 import { VoiceMessagesInbox } from '@/components/scan/voice-messages-inbox';
@@ -349,6 +349,15 @@ export function MemberScanClient({ token }: { token: string }) {
           >
             <DoorOpen className="h-4 w-4" />
             Ouvrir le portail {selectedZone.name}
+          </Link>
+          {/* SMARTSHOP — application courses complète (PWA) : le token
+              du membre EST l'autorisation → /shop?token=… */}
+          <Link
+            href={`/shop?token=${encodeURIComponent(token)}`}
+            className="mb-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#6B46C1]/20 text-sm font-bold text-[#c4b5fd] transition-colors hover:bg-[#6B46C1]/30"
+          >
+            <ShoppingCart className="h-4 w-4" />
+            Ouvrir SmartShop — Courses & Frigo
           </Link>
           <button
             onClick={() => setPhase('choose')}
