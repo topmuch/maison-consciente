@@ -25,7 +25,7 @@ import { motion } from 'framer-motion';
 import {
   ShoppingCart, ListChecks, Receipt, Refrigerator, Snowflake, Package,
   LogOut, Plus, Pencil, Trash2, Check, RotateCcw, Download, Loader2, X,
-  MapPin, Wallet, TrendingUp, AlertTriangle, FileDown, Sparkles,
+  MapPin, Wallet, TrendingUp, AlertTriangle, FileDown, Sparkles, Settings,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useShopRealtime } from '@/hooks/use-shop-realtime';
@@ -114,7 +114,7 @@ async function shopApi<T = Record<string, unknown>>(
    ───────────────────────────────────────────────────────── */
 
 export function SmartShopAdminV2() {
-  const [tab, setTab] = useState<'todo' | 'done' | 'fridge'>('todo');
+  const [tab, setTab] = useState<'todo' | 'done' | 'fridge' | 'stats'>('todo');
   const [data, setData] = useState<StateData | null>(null);
   const [loading, setLoading] = useState(true);
   const [rtOnline, setRtOnline] = useState(false);
@@ -140,6 +140,9 @@ export function SmartShopAdminV2() {
 
   const [ticketModal, setTicketModal] = useState<(TicketData & { sessionId: string }) | null>(null);
   const [period, setPeriod] = useState<'week' | 'month' | 'all'>('month');
+  const [storeFilter, setStoreFilter] = useState('');
+  const [minAmt, setMinAmt] = useState('');
+  const [maxAmt, setMaxAmt] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -318,11 +321,24 @@ export function SmartShopAdminV2() {
   /* ── Historique / CSV ── */
   const filteredSessions = useMemo(() => {
     if (!data) return [];
-    if (period === 'all') return data.sessions;
-    const limit = period === 'week' ? 7 : 31;
-    const min = Date.now() - limit * 86400000;
-    return data.sessions.filter((s) => s.closedAt && new Date(s.closedAt).getTime() >= min);
-  }, [data, period]);
+    let out = data.sessions;
+    if (period !== 'all') {
+      const limit = period === 'week' ? 7 : 31;
+      const min = Date.now() - limit * 86400000;
+      out = out.filter((s) => s.closedAt && new Date(s.closedAt).getTime() >= min);
+    }
+    if (storeFilter) out = out.filter((s) => s.storeName === storeFilter);
+    const minC = minAmt ? Math.round(parseFloat(minAmt.replace(',', '.')) * 100) : null;
+    const maxC = maxAmt ? Math.round(parseFloat(maxAmt.replace(',', '.')) * 100) : null;
+    if (minC !== null) out = out.filter((s) => s.totalCents >= minC);
+    if (maxC !== null) out = out.filter((s) => s.totalCents <= maxC);
+    return out;
+  }, [data, period, storeFilter, minAmt, maxAmt]);
+
+  const availableStores = useMemo(
+    () => [...new Set((data?.sessions ?? []).map((s) => s.storeName).filter(Boolean))] as string[],
+    [data],
+  );
 
   const sessionTotal = filteredSessions.reduce((s, x) => s + x.totalCents, 0);
 
@@ -397,29 +413,35 @@ export function SmartShopAdminV2() {
   const detailList = data?.lists.find((l) => l.id === detailId) ?? null;
 
   return (
-    <div className="overflow-hidden rounded-[28px] border border-white/10 bg-[#07050f] text-white shadow-2xl">
-      <div className="flex min-h-[760px]">
-        {/* ═══ SIDEBAR ═══ */}
+    <div className="w-full bg-[#07050f] text-white">
+      <div className="flex min-h-screen">
+        {/* ═══ SIDEBAR — 260 px, logo Maellis, 5 entrées, avatar + déconnexion (spec) ═══ */}
         <aside className="hidden w-[260px] shrink-0 flex-col border-r border-white/10 bg-white/[0.03] md:flex">
-          {/* Logo */}
+          {/* Logo Maellis */}
           <div className="flex items-center gap-3 px-5 pb-6 pt-6">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl"
               style={{ background: `linear-gradient(135deg, ${PURPLE}, #8B5CF6)` }}>
               <ShoppingCart className="h-5 w-5 text-white" />
             </div>
             <div>
-              <p className="text-sm font-extrabold tracking-tight">SmartShop</p>
+              <p className="text-sm font-extrabold tracking-tight">Maellis</p>
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: MUTED_W }}>
-                Admin · v2
+                SmartShop Admin
               </p>
             </div>
           </div>
 
-          {/* Navigation */}
-          <nav className="flex flex-col gap-1 px-3" aria-label="Onglets SmartShop">
-            <SideBtn active={tab === 'todo'} onClick={() => setTab('todo')} icon={<ListChecks className="h-4 w-4" />} label="Courses à faire" badge={data?.lists.length ?? 0} />
-            <SideBtn active={tab === 'done'} onClick={() => setTab('done')} icon={<Receipt className="h-4 w-4" />} label="Courses faites" badge={data?.sessions.length ?? 0} />
+          {/* Navigation — SmartShop · Frigo · Stats · Historique · Paramètres (spec) */}
+          <nav className="flex flex-col gap-1 px-3" aria-label="Navigation SmartShop">
+            <SideBtn active={tab === 'todo'} onClick={() => setTab('todo')} icon={<ShoppingCart className="h-4 w-4" />} label="SmartShop" badge={data?.lists.length ?? 0} />
             <SideBtn active={tab === 'fridge'} onClick={() => setTab('fridge')} icon={<Refrigerator className="h-4 w-4" />} label="Frigo" badge={data?.fridgeStats.expiringSoon ?? 0} danger={(data?.fridgeStats.expiringSoon ?? 0) > 0} />
+            <SideBtn active={tab === 'stats'} onClick={() => setTab('stats')} icon={<TrendingUp className="h-4 w-4" />} label="Stats" />
+            <SideBtn active={tab === 'done'} onClick={() => setTab('done')} icon={<Receipt className="h-4 w-4" />} label="Historique" badge={data?.sessions.length ?? 0} />
+            <a href="/dashboard/settings"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors hover:bg-white/[0.06]"
+              style={{ color: MUTED_W }}>
+              <Settings className="h-4 w-4" /> Paramètres
+            </a>
           </nav>
 
           {/* Stat temps réel + mini-stats */}
@@ -461,10 +483,11 @@ export function SmartShopAdminV2() {
         {/* ═══ CONTENU ═══ */}
         <main className="min-w-0 flex-1">
           {/* Onglets mobiles */}
-          <div className="flex gap-2 border-b border-white/10 px-4 py-3 md:hidden">
+          <div className="flex gap-2 overflow-x-auto border-b border-white/10 px-4 py-3 md:hidden">
             <MobileTab active={tab === 'todo'} onClick={() => setTab('todo')} label="À faire" />
             <MobileTab active={tab === 'done'} onClick={() => setTab('done')} label="Faites" />
             <MobileTab active={tab === 'fridge'} onClick={() => setTab('fridge')} label="Frigo" />
+            <MobileTab active={tab === 'stats'} onClick={() => setTab('stats')} label="Stats" />
             <button onClick={() => void logout()} className="ml-auto rounded-xl border border-[#ff6b4a]/30 px-3 text-xs font-bold text-[#ff6b4a]" aria-label="Déconnexion">
               <LogOut className="h-4 w-4" />
             </button>
@@ -474,6 +497,7 @@ export function SmartShopAdminV2() {
             {tab === 'todo' && renderTodo()}
             {tab === 'done' && renderDone()}
             {tab === 'fridge' && renderFridge()}
+            {tab === 'stats' && renderStats()}
           </motion.div>
         </main>
       </div>
@@ -793,12 +817,52 @@ export function SmartShopAdminV2() {
           </div>
         </div>
 
-        {/* Stats période */}
+        {/* Stats période + filtres (période · magasin · montant min/max — spec) */}
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatCard label="Sessions" value={String(filteredSessions.length)} icon={<Receipt className="h-4 w-4" />} />
           <StatCard label="Total période" value={fmt(sessionTotal)} icon={<Wallet className="h-4 w-4" />} />
           <StatCard label="Moyenne" value={fmt(filteredSessions.length ? Math.round(sessionTotal / filteredSessions.length) : 0)} icon={<TrendingUp className="h-4 w-4" />} />
           <StatCard label="Articles achetés" value={String(filteredSessions.reduce((s, x) => s + x.items.length, 0))} icon={<ListChecks className="h-4 w-4" />} />
+        </div>
+
+        <div className={`${CARD} mb-4 flex flex-wrap items-end gap-2 p-4`}>
+          <div>
+            <label className="mb-1 block text-[10px] font-bold uppercase tracking-widest" style={{ color: MUTED_W }}>Période</label>
+            <select value={period} onChange={(e) => setPeriod(e.target.value as 'week' | 'month' | 'all')}
+              className="rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2.5 text-xs font-bold text-white outline-none [color-scheme:dark]">
+              <option value="week">Cette semaine</option>
+              <option value="month">Ce mois</option>
+              <option value="all">Tout l'historique</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] font-bold uppercase tracking-widest" style={{ color: MUTED_W }}>Magasin</label>
+            <select value={storeFilter} onChange={(e) => setStoreFilter(e.target.value)}
+              className="rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2.5 text-xs font-bold text-white outline-none [color-scheme:dark]">
+              <option value="">Tous les magasins</option>
+              {availableStores.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] font-bold uppercase tracking-widest" style={{ color: MUTED_W }}>Min (F)</label>
+            <input value={minAmt} onChange={(e) => setMinAmt(e.target.value)} inputMode="numeric" placeholder="0"
+              className="w-24 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2.5 text-xs font-bold tabular-nums text-white outline-none" />
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] font-bold uppercase tracking-widest" style={{ color: MUTED_W }}>Max (F)</label>
+            <input value={maxAmt} onChange={(e) => setMaxAmt(e.target.value)} inputMode="numeric" placeholder="∞"
+              className="w-24 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2.5 text-xs font-bold tabular-nums text-white outline-none" />
+          </div>
+          {(storeFilter || minAmt || maxAmt) && (
+            <button onClick={() => { setStoreFilter(''); setMinAmt(''); setMaxAmt(''); }}
+              className="rounded-xl border border-white/15 px-3 py-2.5 text-xs font-bold" style={{ color: MUTED_W }}>
+              Réinitialiser
+            </button>
+          )}
+          <button onClick={exportCsv} className="ml-auto flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold"
+            style={{ color: MUTED_W }}>
+            <Download className="h-4 w-4" /> Export CSV
+          </button>
         </div>
 
         {!filteredSessions.length ? (
@@ -856,6 +920,51 @@ export function SmartShopAdminV2() {
           {icon} {label}
         </div>
         <p className="mt-1.5 text-lg font-extrabold tabular-nums">{value}</p>
+      </div>
+    );
+  }
+
+  /* ═══ VUE STATS — données réelles du foyer ═══ */
+  function renderStats() {
+    const byCat = Object.entries(data?.stats.byCategory ?? {}).sort((a, b) => b[1] - a[1]);
+    const maxCat = byCat[0]?.[1] ?? 1;
+    return (
+      <div>
+        <div className="mb-5">
+          <h1 className="text-xl font-extrabold tracking-tight">Stats</h1>
+          <p className="text-xs" style={{ color: MUTED_W }}>Vue d'ensemble des courses du foyer.</p>
+        </div>
+
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard label="Total ce mois" value={fmt(data?.stats.monthTotalCents ?? 0)} icon={<Wallet className="h-4 w-4" />} />
+          <StatCard label="Sessions (mois)" value={String(data?.stats.monthSessions ?? 0)} icon={<Receipt className="h-4 w-4" />} />
+          <StatCard label="Panier moyen" value={fmt(data?.stats.avgSessionCents ?? 0)} icon={<TrendingUp className="h-4 w-4" />} />
+          <StatCard label="Gaspillage évité" value={fmt(data?.fridgeStats.wastePreventedCents ?? 0)} icon={<Sparkles className="h-4 w-4" />} />
+        </div>
+
+        <div className={`${CARD} p-5`}>
+          <p className="mb-4 text-sm font-extrabold">Répartition par catégorie (ce mois)</p>
+          {!byCat.length ? (
+            <p className="py-6 text-center text-xs" style={{ color: MUTED_W }}>Aucune dépense ce mois-ci — les sessions clôturées alimentent ce graphique.</p>
+          ) : (
+            <div className="space-y-3">
+              {byCat.map(([cat, cents]) => (
+                <div key={cat}>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <span className="font-semibold capitalize">{cat}</span>
+                    <span className="font-bold tabular-nums" style={{ color: MUTED_W }}>{fmt(cents)}</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{ width: `${Math.max(4, Math.round((cents / maxCat) * 100))}%`, background: `linear-gradient(90deg, ${PURPLE}, ${TEAL})` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     );
   }
