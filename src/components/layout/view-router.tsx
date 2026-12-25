@@ -118,8 +118,8 @@ const DisplaySettingsPanel = dynamic(
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
-const SmartShopView = dynamic(
-  () => import('@/components/smart-shop/smart-shop').then(m => ({ default: m.SmartShop })),
+const SmartShopAdminV2 = dynamic(
+  () => import('@/components/smart-shop/admin-v2').then(m => ({ default: m.SmartShopAdminV2 })),
   { ssr: false, loading: () => <ViewLoader /> },
 );
 
@@ -205,8 +205,8 @@ export function ViewRouter() {
       return <ZoneDetail />;
 
     case 'scan':
-      // Scanner fusionné dans Smart Shop (mode courses : scan → prix → caisse)
-      return <SmartShopView />;
+      // Scanner fusionné dans SmartShop v2 (admin refondu : sidebar + 3 onglets)
+      return <SmartShopAdminV2 />;
 
     case 'interactions':
       return <AnalyticsPanel />;
@@ -248,7 +248,7 @@ export function ViewRouter() {
       return <BillingPage />;
 
     case 'smart-shop':
-      return <SmartShopView />;
+      return <SmartShopAdminV2 />;
 
     case 'life-hub':
       return <LifeHubView />;

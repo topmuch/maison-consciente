@@ -916,6 +916,7 @@ model ShoppingList {
   spentCents  Int                @default(0) // Total des items cochés (achetés)
   storeName   String?
   status      String             @default("active") // "active" | "completed" | "archived"
+  guidedMode  Boolean            @default(true) // Mode courses guidé v2 (article suivant surligné)
   startedAt   DateTime           @default(now())
   completedAt DateTime?
   createdAt   DateTime           @default(now())
@@ -944,6 +945,9 @@ model ShoppingListItem {
   imageUrl      String?
   isChecked     Boolean       @default(false) // Coché = dans le panier / acheté
   checkedAt     DateTime? // Quand l'item a été coché
+  checkedBy     String? // Prénom de la personne qui a coché (v2)
+  aisle         String? // Rayon déduit (v2 : parcours guidé en magasin)
+  sortOrder     Int           @default(0) // Ordre de parcours (v2 : mode guidé)
   suggestedBy   String        @default("user") // "user" | "ai" | "recipe" | "voice" | "routine"
   linkedStoreId String? // Partenaire suggéré pour cet item
   notes         String? // Notes libres (ex: "marque X uniquement")
@@ -956,6 +960,7 @@ model ShoppingListItem {
 
   @@index([listId, checkedAt(sort: Desc)])
   @@index([listId, isChecked])
+  @@index([listId, sortOrder])
   @@index([householdId, barcode])
   @@index([productName])
 }
@@ -1014,6 +1019,11 @@ model ProductCatalog {
   category       String? // "alimentaire" | "boissons" | "hygiène" | "entretien" | "autre"
   lastPriceCents Int? // dernier prix saisi en caisse
   lastBoughtAt   DateTime?
+  nutriscore     String? // a-e (OpenFoodFacts, v2)
+  ecoscore       String? // a-e (OpenFoodFacts, v2)
+  ingredients    String? // liste d'ingrédients (v2)
+  allergens      String? // allergènes (v2)
+  source         String    @default("manual") // "manual" | "openfoodfacts" | "scan" (v2)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)

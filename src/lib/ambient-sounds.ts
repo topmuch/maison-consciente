@@ -473,9 +473,13 @@ export function playShopSfx(kind: ShopSfxType): void {
 
   switch (kind) {
     case 'ding':
-      playShopTone(ctx, 880, now, 0.15, 'sine', 0.25);
-      playShopTone(ctx, 1320, now + 0.07, 0.2, 'sine', 0.15);
-      vibrate(30);
+      // DING-DONG FORT (v2 — exigence « fort lors des scans ») :
+      // deux notes pleines + harmoniques, gains élevés, vibration marquée
+      playShopTone(ctx, 988, now, 0.3, 'sine', 0.9);
+      playShopTone(ctx, 1976, now, 0.16, 'sine', 0.28);
+      playShopTone(ctx, 659, now + 0.13, 0.36, 'sine', 0.8);
+      playShopTone(ctx, 1319, now + 0.13, 0.18, 'sine', 0.22);
+      vibrate([90, 50, 90]);
       break;
     case 'bip':
       playShopTone(ctx, 1000, now, 0.08, 'square', 0.18);
