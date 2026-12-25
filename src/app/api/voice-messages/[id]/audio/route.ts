@@ -4,7 +4,8 @@ import { getAuthUser } from '@/lib/server-auth';
 
 /* ═══════════════════════════════════════════════════════════════
    AUDIO d'un message vocal — GET /api/voice-messages/:id/audio
-   ?token=<trackingToken> (portail personnel) OU session foyer.
+   ?token=<trackingToken> (portail personnel) OU ?zone=<qrCode>
+   (portail QR — enregistrement laissé sur CE QR) OU session foyer.
    Le 1er chargement marque le message comme écouté
    (« conservés jusqu'à consultation », v25.0).
    ═══════════════════════════════════════════════════════════════ */
@@ -13,10 +14,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   try {
     const { id } = await params;
     const token = req.nextUrl.searchParams.get('token');
+    const zoneSlug = req.nextUrl.searchParams.get('zone');
 
     const message = await db.voiceMessage.findUnique({
       where: { id },
-      select: { householdId: true, recipientMemberId: true, audioBase64: true, isListened: true },
+      select: { householdId: true, recipientMemberId: true, zoneSlug: true, audioBase64: true, isListened: true },
     });
     if (!message) {
       return NextResponse.json({ success: false, error: 'Message introuvable' }, { status: 404 });
@@ -40,6 +42,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         member.householdId === message.householdId &&
         (message.recipientMemberId === null || message.recipientMemberId === member.id),
       );
+    }
+    if (!allowed && zoneSlug) {
+      // Portail QR : l'enregistrement a été laissé sur CE QR — le QR est l'autorisation
+      const zone = await db.zone.findUnique({ where: { qrCode: zoneSlug }, select: { householdId: true } });
+      allowed = Boolean(zone && zone.householdId === message.householdId && message.zoneSlug === zoneSlug);
     }
     if (!allowed) {
       return NextResponse.json({ success: false, error: 'Non autorisé' }, { status: 401 });

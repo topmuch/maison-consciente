@@ -27,6 +27,7 @@ import {
   ExternalLink,
   Loader2,
   Lock,
+  LogOut,
   Moon,
   Pencil,
   RefreshCw,
@@ -185,6 +186,14 @@ export function AdminPanel({
   const [regen, setRegen] = useState<RegenResult | null>(null);
   const [offline, setOffline] = useState(false);
 
+  /* DÉCONNEXION — ferme la session Maellis du propriétaire sur cet
+     appareil : retour à l'accueil en remplaçant l'entrée d'historique
+     (le portail personnel /m/<token> n'est plus reachable par « Retour ») */
+  const handleLogout = useCallback(() => {
+    if (!window.confirm('Se déconnecter de Maellis sur cet appareil ?')) return;
+    window.location.replace('/');
+  }, []);
+
   /* Chargement des données admin */
   const load = useCallback(async () => {
     setLoading(true);
@@ -309,9 +318,19 @@ export function AdminPanel({
             <ShieldCheck className="h-4.5 w-4.5 text-[#d4a853]" aria-hidden />
             <h1 className="text-sm font-bold tracking-wide text-white">Mode Admin</h1>
           </div>
-          <span className="rounded-full border border-[#d4a853]/30 bg-[#d4a853]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#d4a853]">
-            Propriétaire
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="hidden rounded-full border border-[#d4a853]/30 bg-[#d4a853]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#d4a853] sm:block">
+              Propriétaire
+            </span>
+            <button
+              onClick={handleLogout}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 text-[11px] font-bold text-rose-300 transition-colors hover:bg-rose-500/20"
+              aria-label="Se déconnecter de Maellis"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Déconnexion</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -734,6 +753,20 @@ export function AdminPanel({
               </p>
             </div>
           </SectionCard>
+        </div>
+
+        {/* ── DÉCONNEXION — fermer la session admin sur cet appareil ── */}
+        <div className="mt-6 rounded-3xl border border-rose-500/25 bg-rose-500/[0.06] p-4">
+          <button
+            onClick={handleLogout}
+            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/15 text-sm font-bold text-rose-200 transition-colors hover:bg-rose-500/25"
+          >
+            <LogOut className="h-5 w-5" />
+            Déconnexion
+          </button>
+          <p className="mt-2 text-center text-[11px] leading-relaxed text-white/40">
+            Ferme votre session Maellis sur cet appareil — vos QR restent actifs.
+          </p>
         </div>
       </main>
 

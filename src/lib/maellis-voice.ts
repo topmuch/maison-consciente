@@ -89,8 +89,11 @@ function getSharedAudioCtx(): AudioContext | null {
 }
 
 /**
- * Ding-dong discret (La5 → Mi5, WebAudio synthétisé — aucun fichier)
- * joué avant chaque annonce vocale. Résout après ~380 ms.
+ * Ding-dong PERCUTANT (La5 → Mi5, WebAudio synthétisé — aucun fichier)
+ * joué avant chaque annonce vocale, notamment au SCAN des QR : le foyer
+ * l'a demandé FORT — double couche (triangle riche + octave éclat) au
+ * volume quasi maximal pour rester audible dans une pièce animée.
+ * Résout après ~420 ms.
  */
 async function playChime(): Promise<void> {
   try {
@@ -99,20 +102,34 @@ async function playChime(): Promise<void> {
     const t0 = ctx.currentTime + 0.02;
     const notes = [880, 659.25];
     notes.forEach((freq, i) => {
+      const t = t0 + i * 0.2;
+      // Couche 1 — note principale FORTE (triangle, harmoniques riches)
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = "sine";
+      osc.type = "triangle";
       osc.frequency.value = freq;
-      const t = t0 + i * 0.18;
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      gain.gain.linearRampToValueAtTime(1.0, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.32, t + 0.2);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.6);
+      osc.stop(t + 0.95);
+      // Couche 2 — octave supérieure (éclat métallique, sine)
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = "sine";
+      osc2.frequency.value = freq * 2;
+      gain2.gain.setValueAtTime(0, t);
+      gain2.gain.linearRampToValueAtTime(0.4, t + 0.012);
+      gain2.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(t);
+      osc2.stop(t + 0.55);
     });
-    await new Promise((r) => setTimeout(r, 380));
+    await new Promise((r) => setTimeout(r, 420));
   } catch {
     // Chime impossible (autoplay strict…) — on parle quand même
   }

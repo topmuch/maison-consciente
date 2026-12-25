@@ -47,27 +47,62 @@ export function VoiceMessagesInbox({
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
 
+  /* Rechargement silencieux (après suppression) — sans spinner */
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const qs = token ? `token=${encodeURIComponent(token)}` : memberId ? `memberId=${encodeURIComponent(memberId)}` : '';
       const res = await fetch(`/api/voice-messages${qs ? `?${qs}` : ''}`);
       const json = await res.json();
       if (json.success) setData(json);
     } catch { /* réseau */ }
-    setLoading(false);
   }, [token, memberId]);
 
-  useEffect(() => { load(); }, [load]);
+  /* 1er chargement (IIFE async — setState après await, jamais synchrone) */
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const qs = token ? `token=${encodeURIComponent(token)}` : memberId ? `memberId=${encodeURIComponent(memberId)}` : '';
+        const res = await fetch(`/api/voice-messages${qs ? `?${qs}` : ''}`);
+        const json = await res.json();
+        if (!cancelled && json.success) setData(json);
+      } catch { /* réseau */ }
+      if (!cancelled) setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, memberId]);
 
   const remove = async (id: string) => {
+    // QR personnel (/m/<token>) : suppression par token (visite sans session) ;
+    // dashboard : suppression par session du foyer.
+    if (!window.confirm('Supprimer définitivement ce message vocal ?')) return;
+    const qs = token ? `?token=${encodeURIComponent(token)}` : '';
     try {
-      const res = await fetch(`/api/voice-messages/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/voice-messages/${id}${qs}`, { method: 'DELETE' });
       if (res.ok) {
         toast.success('Message supprimé');
+        setData((d) => {
+          if (!d) return d;
+          const wasUnread = (list: VoiceItem[]) => {
+            const item = list.find((x) => x.id === id);
+            return item && !item.isListened ? 1 : 0;
+          };
+          return {
+            ...d,
+            unread: Math.max(0, d.unread - wasUnread(d.personal) - wasUnread(d.family)),
+            personal: d.personal.filter((x) => x.id !== id),
+            family: d.family.filter((x) => x.id !== id),
+          };
+        });
         load();
+      } else {
+        toast.error('Suppression impossible — réessayez');
       }
-    } catch { /* réseau */ }
+    } catch {
+      toast.error('Connexion impossible');
+    }
   };
 
   const Item = ({ m, personal }: { m: VoiceItem; personal: boolean }) => (
@@ -94,7 +129,6 @@ export function VoiceMessagesInbox({
       </div>
       {/* Le 1er chargement de l'audio marque le message comme écouté */}
       {openId === m.id && (
-        /* eslint-disable-next-line jsx-a11y/media-has-caption */
         <audio controls autoPlay src={`/api/voice-messages/${m.id}/audio${token ? `?token=${encodeURIComponent(token)}` : ''}`} className="mt-2 h-10 w-full"
           onEnded={() => setData((d) => d ? { ...d, unread: Math.max(0, d.unread - 1), personal: d.personal.map((x) => x.id === m.id ? { ...x, isListened: true } : x), family: d.family.map((x) => x.id === m.id ? { ...x, isListened: true } : x) } : d)}
           onError={() => toast.error('Lecture impossible')} />

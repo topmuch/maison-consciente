@@ -124,6 +124,7 @@ import {
 } from '@/components/scan/life-widgets';
 import { SmartShopSection } from '@/components/scan/smart-shop-section';
 import { FamilyVoiceRecorder } from '@/components/scan/family-voice-recorder';
+import { ZoneVoiceMessages } from '@/components/scan/zone-voice-messages';
 import { FrigoMiniCard } from '@/components/frigo/frigo-mini-card';
 import { ScanVoiceIntegration } from '@/components/voice/scan-voice-assistant';
 import { CastTvModal } from '@/components/scan/cast-tv-modal';
@@ -2205,6 +2206,9 @@ export function ScanPortalView({
                         >
                           {/* ── Messages vocaux personnalisés (v25.0) : à un membre ou à toute la famille ── */}
                           <FamilyVoiceRecorder accent={accent} zoneSlug={zoneSlug} />
+
+                          {/* ── Enregistrements vocaux de cette pièce (v32.0) : écouter + supprimer ── */}
+                          <ZoneVoiceMessages accent={accent} zoneSlug={zoneSlug} />
 
                           {/* ── Module 2 : deux sous-onglets — Messages de l'entrée | 🏠 Infos ménage ── */}
                           <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#12101c]/85 p-1.5 backdrop-blur-xl">

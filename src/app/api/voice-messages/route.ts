@@ -12,6 +12,7 @@ import { getAuthUser } from '@/lib/server-auth';
    GET   /api/voice-messages       — boîte de réception du membre
          ?token=<trackingToken membre> (portail personnel)
          ?memberId=<id> (dashboard, foyer de la session)
+         ?zoneSlug=<qrCode> (portail QR — enregistrements laissés sur CE QR)
          (sans token/memberId : messages famille de la session)
          → { personal, family, unread }
    ═══════════════════════════════════════════════════════════════ */
@@ -81,6 +82,36 @@ export async function GET(req: NextRequest) {
   try {
     const token = req.nextUrl.searchParams.get('token');
     const memberId = req.nextUrl.searchParams.get('memberId');
+    const zoneSlug = req.nextUrl.searchParams.get('zoneSlug');
+
+    /* ── Mode portail QR : les enregistrements laissés sur CE QR.
+          Le QR scanné est l'autorisation (même modèle que le POST). ── */
+    if (zoneSlug) {
+      const zone = await db.zone.findUnique({
+        where: { qrCode: zoneSlug },
+        select: { householdId: true },
+      });
+      if (!zone) {
+        return NextResponse.json({ success: false, error: 'Zone introuvable' }, { status: 404 });
+      }
+      const listSelect = {
+        id: true,
+        zoneSlug: true,
+        senderName: true,
+        senderKind: true,
+        recipientMemberId: true,
+        durationSec: true,
+        isListened: true,
+        createdAt: true,
+      } as const;
+      const items = await db.voiceMessage.findMany({
+        where: { householdId: zone.householdId, zoneSlug },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+        select: listSelect,
+      });
+      return NextResponse.json({ success: true, zoneItems: items, unread: items.filter((m) => !m.isListened).length });
+    }
 
     // Le token du QR personnel (portail /m/<token>, visité SANS session)
     // est une autorisation à part entière — la session n'est requise que sans token.
