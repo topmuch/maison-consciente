@@ -391,8 +391,12 @@ function MemberCard({
             </div>
           </div>
 
-          {/* ── Actions : historique · modifier · supprimer ── */}
-          <div className="mt-4 flex items-center gap-2 border-t border-border/60 pt-3">
+          {/* ── Actions : historique · modifier · supprimer ──
+              v37 : flex-wrap + gap stable — sur petits écrans (390 px)
+              la rangée Historique/Modifier/Supprimer débordait de la
+              carte (« Supprimer » tronqué). Les boutons passent à la
+              ligne proprement au lieu de dépasser du bord. */}
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
             <Button
               variant="ghost"
               size="sm"
@@ -403,24 +407,24 @@ function MemberCard({
               Historique
               {showHistory ? <ChevronUp className="w-3 h-3 ml-1" /> : <ChevronDown className="w-3 h-3 ml-1" />}
             </Button>
-            <span className="flex-1" />
+            <span className="flex-1 min-w-2" />
             <Button
               variant="ghost"
               size="sm"
               onClick={() => onEdit(member)}
-              className="text-[#00e5d0] hover:bg-[#00e5d0]/10 text-xs h-8"
+              className="text-[#00e5d0] hover:bg-[#00e5d0]/10 text-xs h-8 px-2.5 sm:px-3"
             >
-              <Pencil className="w-3.5 h-3.5 mr-1.5" />
-              Modifier
+              <Pencil className="w-3.5 h-3.5 sm:mr-1.5" />
+              <span className="hidden sm:inline">Modifier</span>
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => onDelete(member)}
-              className="text-red-400 hover:bg-red-500/10 hover:text-red-300 text-xs h-8"
+              className="text-red-400 hover:bg-red-500/10 hover:text-red-300 text-xs h-8 px-2.5 sm:px-3"
             >
-              <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-              Supprimer
+              <Trash2 className="w-3.5 h-3.5 sm:mr-1.5" />
+              <span className="hidden sm:inline">Supprimer</span>
             </Button>
           </div>
 
@@ -948,21 +952,29 @@ export default function FamilyGeoPage() {
   const [deletingMember, setDeletingMember] = useState<FamilyMember | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  /* ── Fetch members ── */
+  /* ── Fetch members ──
+     v37 : AbortController + plafond 15 s — si le réseau ou le serveur
+     ne répond plus, le fetch pouvait rester suspendu indéfiniment et
+     la page restait bloquée sur « Chargement de la carte familiale… »
+     sans aucune erreur ni bouton de secours. Désormais : timeout →
+     message d'erreur clair + bouton Réessayer. */
   const fetchMembers = useCallback(async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch('/api/family-members');
+      const res = await fetch('/api/family-members', { signal: ctrl.signal });
       const data = await res.json();
       if (data.success) {
-        setMembers(data.members);
+        setMembers(Array.isArray(data.members) ? data.members : []);
       } else {
         setError(data.error || 'Erreur lors du chargement');
       }
     } catch {
-      setError('Erreur de connexion au serveur');
+      setError('Erreur de connexion au serveur — vérifiez votre connexion puis réessayez.');
     } finally {
+      clearTimeout(timer);
       setLoading(false);
     }
   }, []);

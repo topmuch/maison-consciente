@@ -159,7 +159,8 @@ const fmtDateTime = (iso: string | Date | null | undefined): string =>
     ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
     : '—';
 
-/* Voix Amina locale (TTS navigateur) — alertes hausse de prix */
+/* Voix Amina locale (TTS navigateur) — alertes hausse de prix,
+   annonces d'ajout produit, de clôture de caisse et de navigation (v37) */
 function speakFr(text: string): void {
   try {
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
@@ -174,6 +175,21 @@ function speakFr(text: string): void {
     /* TTS indisponible */
   }
 }
+
+/* Libellés vocaux des écrans — annoncés à chaque navigation utilisateur */
+const SCREEN_VOICE: Record<Screen, string> = {
+  splash: '',
+  home: 'Accueil',
+  list: 'Liste de courses',
+  scanner: 'Scanner',
+  product: '',
+  itinerary: 'Itinéraire',
+  promos: 'Promotions',
+  history: 'Historique',
+  favorites: 'Favoris',
+  frigo: 'Frigo',
+  close: 'Clôture de la caisse',
+};
 
 /* ─────────────────────────────────────────────────────────
    TYPES + API
@@ -510,6 +526,9 @@ export function MobileShopV2({
   setMemberToken(initialToken);
   /* État global */
   const [screen, setScreen] = useState<Screen>('splash');
+  /* Miroir de `screen` — permet à go() d'annoncer la voix sans closure périmée */
+  const screenRef = useRef<Screen>('splash');
+  screenRef.current = screen;
   const [data, setData] = useState<StateData | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(false);
@@ -541,6 +560,10 @@ export function MobileShopV2({
   const [priceModalValue, setPriceModalValue] = useState('');
   const [addingProduct, setAddingProduct] = useState(false);
   const alertSpokenRef = useRef<string | null>(null);
+  /* Compteur de frames décodées (diagnostic scanner, dev seulement) */
+  const scanDbgRef = useRef(0);
+  /* Flux caméra natif du scanner (torche + libération des pistes) */
+  const streamRef = useRef<MediaStream | null>(null);
 
   /* Clôture */
   const [storeName, setStoreName] = useState('');
@@ -667,6 +690,19 @@ export function MobileShopV2({
   const enterShop = useCallback(() => {
     setScreen((s) => (s === 'splash' ? 'home' : s));
     void loadScannerModule();
+  }, []);
+
+  /* ── VOIX AMINA SUR LA NAVIGATION (v37) ──
+     Chaque changement d'onglet déclenché par l'utilisateur est annoncé
+     (« Liste de courses », « Scanner », « Frigo »…). Les transitions
+     techniques (retour automatique après un ajout, gardes d'écran)
+     restent muettes pour ne pas parler inutilement. */
+  const go = useCallback((s: Screen) => {
+    if (screenRef.current !== s) {
+      const phrase = SCREEN_VOICE[s];
+      if (phrase) speakFr(phrase);
+    }
+    setScreen(s);
   }, []);
 
   /* Précharge le module scanner en arrière-plan dès l'entrée dans l'app
@@ -1010,6 +1046,7 @@ export function MobileShopV2({
       });
       playLoudPop();
       toast.success(`« ${promo.title} » ajouté à la liste à ${fmt(promo.newPriceCents)}`);
+      speakFr(`${promo.title} ajouté à votre liste. Prix : ${fmt(promo.newPriceCents)}.`);
       void refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Ajout impossible');
@@ -1082,78 +1119,74 @@ export function MobileShopV2({
 
   handleCodeRef.current = (code: string) => void handleCode(code);
 
-  /* ── Caméra html5-qrcode (v36 — ANTI-BLOCAGE DÉFINITIF).
-     CAUSE RACINE DU BUG « bloqué sur Ouverture de la caméra… » :
-     AnimatePresence mode="wait" retarde le MONTAGE de l'écran scanner
-     (~0,3 s d'animation de sortie de l'écran précédent), mais l'effet
-     caméra démarre dès le changement d'état `screen`. Le module étant
-     préchargé, il se résout instantanément → getElementById
-     ('shop-scan-region') renvoyait NULL → l'ancien code faisait un
-     `return` SILENCIEUX (2 occurrences) → aucun état d'erreur, aucun
-     retry → spinner infini. Deuxième cause : la promesse d'import /
-     start() pouvait rester suspendue (permission en attente, caméra
-     occupée) sans aucun plafond de temps.
-     CORRECTIONS v36 :
-     1. waitForRegion() — l'ouverture attend que l'écran scanner soit
-        RÉELLEMENT monté dans le DOM (polling 120 ms, plafond 5 s) ;
-     2. aucun retour silencieux : tout échec converge vers le message
-        d'erreur précis + bouton « Réessayer » ;
-     3. chaque étape est plafonnée : import 12 s, getCameras 6 s,
-        start() 8 s, stop() 2,5 s ;
-     4. 2 essais : facingMode ideal → deviceId explicite (étiquettes
-        « back / arrière / rear ») ;
-     5. libération FORCÉE des pistes MediaStream entre les essais (la
-        caméra n'est plus verrouillée par une instance zombie) ;
-     6. vérification que la vidéo JOUE réellement après start() ;
-     7. garde de génération contre les décodages d'une instance morte. ── */
+  /* ══ CAMÉRA + SCANNER v37 — DÉCODAGE À LA RÉSOLUTION NATIVE ══
+     HISTORIQUE DU BUG « OUVERTURE DE LA CAMÉRA » (v36, corrigé) :
+     instanciation avant montage DOM, promesses sans plafond, retours
+     silencieux → watchdogs complets (waitForRegion, plafonds 12/8/6 s,
+     2 essais, libération forcée des pistes).
+     CAUSE RACINE v37 « le scanner ne fonctionne plus » (décodage qui
+     ne se produit JAMAIS alors que la caméra s'ouvre) : html5-qrcode
+     plafonne son canvas de décodage à la taille CSS de l'élément
+     ([&_video]:!w-full ≈ 350 px). Un code-barres EAN-13 tenu à distance
+     normale (35-60 % de la frame) n'a plus que ≈1 px par module dans ce
+     canvas → ZXing renvoie NotFoundException en boucle, sans jamais
+     décoder. PREUVE Playwright : la MÊME frame vidéo décodée via
+     scanFile (1:1) est reconnue instantanément, mais jamais via la
+     boucle interne de html5-qrcode (canvas réduit).
+     CORRECTION : caméra ouverte en NATIF (getUserMedia, mêmes watchdogs)
+     et décodage 1:1 à la résolution VIDÉO native (640-1280 px) :
+     1. BarcodeDetector (API native Chrome/Android, quasi instantané) ;
+     2. repli ZXing via scanFileV2 sur une instance cachée (Safari/iOS,
+        sans BarcodeDetector) — throttlé ~3 fps, canvas toBlob PNG.
+     Toute la frame est scannée (le cadre visuel reste indicatif). ── */
   useEffect(() => {
     if (screen !== 'scanner' || scanMode !== 'scan') return;
     let disposed = false;
-    let inst: ScannerLike | null = null;
+    let intervalId: number | null = null;
+    let detector: { detect: (src: HTMLCanvasElement) => Promise<Array<{ rawValue: string }>> } | null = null;
+    let zxing: { scanFileV2: (f: File, b: boolean) => Promise<{ decodedText: string }> } | null = null;
+    let zxingBroken = false;
+    let zxingBusy = false;
+    let lastZxingAt = 0;
+    let decodeCount = 0;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const myGen = ++camGenRef.current;
     setCamStatus('starting');
     setCamError('');
     setTorchOn(false);
 
-    /* Plafonne une promesse — sans cela, import/start/stop peuvent
-       rester suspendus indéfiniment (2e cause du blocage) */
+    /* Plafonne une promesse — sans cela, getUserMedia/play peuvent
+       rester suspendus indéfiniment (permission en attente…) */
     const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
       new Promise<T>((resolve, reject) => {
         const t = setTimeout(() => reject(new Error('CAM_TIMEOUT')), ms);
         p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
       });
 
-    /* 1. Attend que l'écran scanner soit monté dans le DOM. Avec
-       AnimatePresence mode="wait", le `<motion.main key={screen}>`
-       nouveau n'apparaît qu'après l'animation de sortie (0,28 s) de
-       l'écran précédent — démarrer la caméra avant = instance sur un
-       élément inexistant = écran mort. */
-    const waitForRegion = async (): Promise<void> => {
+    /* Attend que l'écran scanner soit monté dans le DOM — AnimatePresence
+       mode="wait" retarde le montage (~0,28 s d'animation de sortie). */
+    const waitForRegion = async (): Promise<HTMLElement> => {
       const deadline = Date.now() + 5000;
       while (!disposed) {
-        if (document.getElementById('shop-scan-region')) return;
+        const el = document.getElementById('shop-scan-region');
+        if (el) return el;
         if (Date.now() > deadline) throw new Error('SCAN_REGION_TIMEOUT');
         await new Promise((r) => setTimeout(r, 120));
       }
       throw new Error('disposed');
     };
 
-    /* 5. Libération FORCÉE : stop() de html5-qrcode peut échouer ou
-       rester suspendu — on arrête aussi les pistes du MediaStream
-       directement et on purge le conteneur. */
-    const destroy = async (): Promise<void> => {
-      const s = inst;
-      inst = null;
-      if (s) {
-        try { await withTimeout(s.stop(), 2500); } catch { /* déjà arrêté ou suspendu */ }
-        try { s.clear(); } catch { /* élément déjà nettoyé */ }
-      }
-      const region = document.getElementById('shop-scan-region');
-      const video = region?.querySelector('video') as HTMLVideoElement | null;
+    /* Libération FORCÉE : pistes MediaStream arrêtées directement + DOM
+       purgé — plus de caméra verrouillée par une instance zombie. */
+    const cleanupCamera = (): void => {
+      if (intervalId !== null) { clearInterval(intervalId); intervalId = null; }
       try {
-        (video?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+        streamRef.current?.getTracks().forEach((t) => t.stop());
       } catch { /* pas de flux */ }
-      if (region) region.innerHTML = ''; /* retire toute vidéo zombie */
+      streamRef.current = null;
+      const region = document.getElementById('shop-scan-region');
+      if (region) region.innerHTML = '';
     };
 
     /* Messages d'erreur compréhensibles selon la vraie cause */
@@ -1162,73 +1195,164 @@ export function MobileShopV2({
       if (/CAM_TIMEOUT/.test(msg)) return "La caméra met trop de temps à s'ouvrir — fermez les autres applications et réessayez";
       if (/SCAN_REGION_TIMEOUT/.test(msg)) return "Le scanner n'a pas pu s'initialiser sur cet écran — réessayez";
       if (/NotAllowedError|Permission/i.test(msg)) return 'Autorisation caméra refusée — autorisez la caméra pour ce site puis réessayez';
-      if (/NotFoundError|DevicesNotFound|no camera/i.test(msg)) return 'Aucune caméra détectée sur cet appareil';
+      if (/NotFoundError|DevicesNotFound|no camera|OverconstrainedError/i.test(msg)) return 'Aucune caméra détectée sur cet appareil';
       if (/NotReadableError|TrackStart|InUse|busy|CouldNotStartVideo/i.test(msg)) return 'Caméra utilisée par une autre application — fermez-la puis réessayez';
-      if (/SecurityError|insecure|HTTPS/i.test(msg)) return 'La caméra nécessite une connexion sécurisée (HTTPS)';
+      if (/SecurityError|insecure|HTTPS|mediaDevices/i.test(msg)) return 'La caméra nécessite une connexion sécurisée (HTTPS)';
       return 'Caméra indisponible — utilisez la saisie manuelle ou une photo';
     };
 
-    const startOnce = async (camera: string | { facingMode: string | { exact: string } }): Promise<void> => {
-      const mod = await withTimeout(loadScannerModule(), 12000);
-      if (disposed) throw new Error('disposed');
-      await waitForRegion();
-      await destroy();
-      inst = new mod.Html5Qrcode('shop-scan-region', { verbose: false }) as unknown as ScannerLike;
-      scannerRef.current = inst;
-      await withTimeout(
-        inst.start(
-          camera,
-          { fps: 12, qrbox: { width: 250, height: 150 } },
-          (text: string) => {
-            /* garde de génération : ignore les décodages d'une instance zombie */
-            if (camGenRef.current === myGen && !disposed) handleCodeRef.current(text);
-          },
-          () => { /* erreurs de décodage par frame — silencieux */ },
-        ),
+    /* Ouvre la caméra en natif et affiche le flux dans #shop-scan-region */
+    const openCamera = async (constraints: MediaTrackConstraints): Promise<void> => {
+      const region = await waitForRegion();
+      cleanupCamera();
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        throw new Error('SecurityError: mediaDevices indisponible (HTTPS requis)');
+      }
+      const stream = await withTimeout(
+        navigator.mediaDevices.getUserMedia({ video: constraints, audio: false }),
         8000,
       );
-      /* la promesse a répondu — vérifie que la vidéo JOUE réellement
-         (sinon l'utilisateur voyait un cadre noir « démarré ») */
-      const video = document.querySelector('#shop-scan-region video') as HTMLVideoElement | null;
-      if (video && video.paused) {
-        try { await video.play().catch(() => undefined); } catch { /* autoplay refusé */ }
+      if (disposed) { stream.getTracks().forEach((t) => t.stop()); throw new Error('disposed'); }
+      streamRef.current = stream;
+      const video = document.createElement('video');
+      video.id = 'shop-scan-video';
+      video.setAttribute('playsinline', 'true');
+      video.muted = true;
+      video.autoplay = true;
+      video.style.width = '100%';
+      video.style.height = '100%';
+      video.style.objectFit = 'cover';
+      region.appendChild(video);
+      video.srcObject = stream;
+      /* la vidéo doit JOUER réellement (garde anti « cadre noir ») */
+      await withTimeout(
+        new Promise<void>((resolve, reject) => {
+          if (!video.paused && video.readyState >= 2) return resolve();
+          const onPlaying = () => { video.removeEventListener('playing', onPlaying); resolve(); };
+          video.addEventListener('playing', onPlaying);
+          void video.play().catch((e) => { video.removeEventListener('playing', onPlaying); reject(e); });
+        }),
+        8000,
+      );
+      if (video.readyState < 2 || video.paused) {
+        await video.play().catch(() => { /* certains navigateurs jouent tard */ });
       }
+    };
+
+    /* BarcodeDetector natif si disponible (Chrome/Android) */
+    const initDetector = async (): Promise<void> => {
+      try {
+        const w = window as unknown as {
+          BarcodeDetector?: { getSupportedFormats: () => Promise<string[]> } & (new (o: { formats: string[] }) => { detect: (s: HTMLCanvasElement) => Promise<Array<{ rawValue: string }>> });
+        };
+        if (!w.BarcodeDetector) return;
+        const supported = await w.BarcodeDetector.getSupportedFormats();
+        const want = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code', 'data_matrix']
+          .filter((f) => supported.includes(f));
+        if (want.length === 0) return;
+        detector = new w.BarcodeDetector({ formats: want });
+      } catch { /* BarcodeDetector indisponible → repli ZXing */ }
+    };
+
+    /* Repli ZXing (Safari/iOS) : instance html5-qrcode cachée, jamais
+       démarrée — scanFileV2 décode l'image PNG native 1:1. */
+    const ensureZxing = async (): Promise<void> => {
+      if (zxing || zxingBroken) return;
+      try {
+        const mod = await loadScannerModule();
+        const hidden = document.createElement('div');
+        hidden.id = 'shop-scan-zxing-hidden';
+        hidden.style.display = 'none';
+        document.body.appendChild(hidden);
+        zxing = new mod.Html5Qrcode(hidden.id, { verbose: false }) as unknown as { scanFileV2: (f: File, b: boolean) => Promise<{ decodedText: string }> };
+      } catch { zxingBroken = true; }
+    };
+
+    /* Boucle de décodage 1:1 — la frame VIDÉO entière à sa résolution
+       native, jamais réduite à la taille CSS de l'écran. */
+    const startDecodeLoop = (): void => {
+      const video = document.getElementById('shop-scan-video') as HTMLVideoElement | null;
+      if (!video) return;
+      const emit = (text: string) => {
+        /* garde de génération : ignore les décodages d'une session morte */
+        if (camGenRef.current === myGen && !disposed) handleCodeRef.current(text);
+      };
+      const tick = (): void => {
+        if (disposed || !streamRef.current || video.readyState < 2) return;
+        const vw = video.videoWidth || 640;
+        const vh = video.videoHeight || 480;
+        /* plafond 1280 px de large — au-delà, ZXing ralentit inutilement */
+        const w = Math.min(vw, 1280);
+        const h = Math.round((w * vh) / vw);
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        try { ctx?.drawImage(video, 0, 0, w, h); } catch { return; }
+        const now = Date.now();
+        decodeCount += 1;
+        if (process.env.NODE_ENV !== 'production' && (decodeCount === 1 || decodeCount % 120 === 0)) {
+          console.debug('[Scanner] frames décodées:', decodeCount, canvas.width + '×' + canvas.height, detector ? 'BarcodeDetector' : 'ZXing');
+        }
+        /* voie 1 — BarcodeDetector natif */
+        if (detector) {
+          detector
+            .detect(canvas)
+            .then((codes) => { if (codes.length > 0) emit(codes[0].rawValue); })
+            .catch(() => { /* frame sans code */ });
+          return;
+        }
+        /* voie 2 — ZXing (scanFileV2) throttlé ~3 fps */
+        if (zxing && !zxingBusy && now - lastZxingAt > 320) {
+          lastZxingAt = now;
+          zxingBusy = true;
+          canvas.toBlob((blob) => {
+            if (!blob || disposed) { zxingBusy = false; return; }
+            const file = new File([blob], 'frame.png', { type: 'image/png' });
+            zxing!.scanFileV2(file, false)
+              .then((r) => emit(r.decodedText))
+              .catch(() => { /* frame sans code */ })
+              .finally(() => { zxingBusy = false; });
+          }, 'image/png');
+        }
+      };
+      intervalId = window.setInterval(tick, 150);
+      void tick();
     };
 
     (async () => {
       try {
         try {
-          /* facingMode STRING = contrainte souple (ideal) selon la spec
-             getUserMedia — la forme { ideal: … } était rejetée par
-             html5-qrcode (bug introduit v34) */
-          await startOnce({ facingMode: 'environment' });
+          /* 1er essai : caméra ARRIÈRE (contrainte souple) + haute
+             résolution idéale — le décodage natif s'en nourrit */
+          await openCamera({ facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } });
         } catch (firstErr) {
           if (disposed) return;
-          /* 4. 2e essai : caméra EXPLICITE via getCameras() (deviceId) —
-             certains appareils ne résolvent pas le facingMode */
-          let target: string | { facingMode: string | { exact: string } } = { facingMode: { exact: 'environment' } };
+          /* 2e essai : caméra EXPLICITE via enumerateDevices (étiquettes
+             « back / arrière / rear ») — certains appareils ne résolvent
+             pas le facingMode */
+          let constraints: MediaTrackConstraints = { facingMode: { exact: 'environment' } };
           try {
-            const mod = await withTimeout(loadScannerModule(), 12000);
-            const cams = await withTimeout(
-              (mod.Html5Qrcode.getCameras() as Promise<Array<{ id: string; label: string }>>),
-              6000,
+            const devices = await withTimeout(navigator.mediaDevices.enumerateDevices(), 6000);
+            const back = devices.find(
+              (d) => d.kind === 'videoinput' && /back|arriere|arrière|rear|environment|camera 2/i.test(d.label),
             );
-            const back = cams.find((c) => /back|arriere|arrière|rear|environment|camera 2/i.test(c.label));
-            if (back) target = back.id;
+            if (back) constraints = { deviceId: { exact: back.deviceId } };
           } catch { /* énumération impossible → facingMode strict */ }
           if (disposed) return;
           await new Promise((r) => setTimeout(r, 350)); /* laisse la caméra se libérer */
           if (disposed) return;
-          await startOnce(target);
+          await openCamera(constraints);
           void firstErr;
         }
-        if (!disposed && camGenRef.current === myGen) setCamStatus('running');
-      } catch (e) {
-        /* 2. AUCUN retour silencieux : tout échec → message + Réessayer.
-           Garde de génération : un essai périmé (déjà relancé via
-           Réessayer) ne doit pas écraser l'état du nouvel essai. */
         if (disposed || camGenRef.current !== myGen) return;
-        await destroy();
+        await initDetector();
+        if (!detector) await ensureZxing();
+        if (disposed || camGenRef.current !== myGen) return;
+        setCamStatus('running');
+        startDecodeLoop();
+      } catch (e) {
+        /* AUCUN retour silencieux : tout échec → message précis +
+           bouton « Réessayer » (garde de génération anti-écrasement) */
+        if (disposed || camGenRef.current !== myGen) return;
+        cleanupCamera();
         setCamError(labelFor(e));
         setCamStatus('denied');
       }
@@ -1236,38 +1360,15 @@ export function MobileShopV2({
 
     return () => {
       disposed = true;
-      const s = scannerRef.current;
-      scannerRef.current = null;
-      if (s) {
-        /* ⚠ html5-qrcode stop() lève SYNCHRONIQUEMENT (« Cannot stop,
-           scanner is not running ») quand start() n'a jamais abouti —
-           sans try/catch, l'erreur remonte au cleanup React → error
-           boundary → écran « Oups, un accroc » (crash au clic sur
-           Réessayer après un échec caméra). */
-        try {
-          s.stop()
-            .then(() => s.clear())
-            .catch(() => { try { s.clear(); } catch { /* déjà nettoyé */ } });
-        } catch {
-          try { s.clear(); } catch { /* déjà nettoyé */ }
-        }
-      }
-      /* libération forcée au démontage — la caméra doit être libre
-         immédiatement pour l'appareil photo natif ou une réouverture */
-      const region = document.getElementById('shop-scan-region');
-      const video = region?.querySelector('video') as HTMLVideoElement | null;
-      try {
-        (video?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
-      } catch { /* pas de flux */ }
-      if (region) region.innerHTML = '';
+      cleanupCamera();
     };
   }, [screen, scanMode, scanRetryKey]);
 
   const toggleTorch = async () => {
-    const s = scannerRef.current;
-    if (!s) return;
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
     try {
-      await s.applyVideoConstraints({ advanced: [{ torch: !torchOn } as unknown as MediaTrackConstraintSet] });
+      await track.applyConstraints({ advanced: [{ torch: !torchOn } as unknown as MediaTrackConstraintSet] });
       setTorchOn((v) => !v);
     } catch {
       toast.error('Torche indisponible sur cet appareil');
@@ -1367,6 +1468,7 @@ export function MobileShopV2({
       });
       playLoudPop();
       toast.success(`« ${addName.trim()} » ajouté`);
+      speakFr(`${addName.trim()} ajouté à votre liste.`);
       setAddName('');
       setAddQty(1);
       setAddPrice('');
@@ -1439,6 +1541,7 @@ export function MobileShopV2({
       }
       playLoudPop();
       toast.success(`« ${newName.trim()} » enregistré — reconnu au prochain scan`);
+      speakFr(`${newName.trim()} enregistré. Il sera reconnu au prochain scan.`);
       setUnknownBarcode(null);
       void refresh();
       setScreen('list');
@@ -1483,6 +1586,7 @@ export function MobileShopV2({
       });
       playLoudPop();
       toast.success('Ajouté à la liste');
+      speakFr(`${product.product.name} ajouté à votre liste. Prix : ${fmt(priceCents)}.`);
       setProduct(null);
       void refresh();
       setScreen('scanner');
@@ -1551,6 +1655,16 @@ export function MobileShopV2({
       }>('close-session', { listId: activeList.id, storeName: storeName.trim() || null });
       playLoudFanfare();
       fireConfetti(2200);
+      /* Voix Amina — annonce du total et du frigo à la clôture (v37) */
+      {
+        const n = res.fridgeItems.length;
+        speakFr(
+          `Caisse clôturée ! Total : ${fmt(res.receipt.totalCents)}. ` +
+            (n > 0
+              ? `${n} produit${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} au frigo.`
+              : 'Bon appétit !'),
+        );
+      }
       setCloseResult({ receipt: res.receipt, fridgeItems: res.fridgeItems });
       void refresh();
     } catch (e) {
@@ -1582,7 +1696,7 @@ export function MobileShopV2({
     closingRef.current = false;
     setCloseResult(null);
     setStoreName('');
-    setScreen('home');
+    go('home');
     void refresh();
   };
 
@@ -1635,7 +1749,7 @@ export function MobileShopV2({
     if (!item.isChecked) await toggleItem(item);
     toast.success(`« ${item.productName} » marqué comme acheté`);
     setProduct(null);
-    setScreen('list');
+    go('list');
   };
 
   /* ── Favoris : fréquence + prix moyen réels (calculés depuis les sessions) ── */
@@ -1675,7 +1789,8 @@ export function MobileShopV2({
       playLoudPop();
       toast.success('Liste recréée depuis ce ticket');
       setReceiptModal(null);
-      setScreen('list');
+      speakFr('Liste recréée depuis ce ticket.');
+      go('list');
       void refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Recréation impossible');
@@ -1717,7 +1832,8 @@ export function MobileShopV2({
       const res = await shopApi<{ added: number }>('add-favorites-to-list', { listId: list.id });
       playLoudPop();
       toast.success(`${res.added} favori(s) ajouté(s) à « ${list.name} »`);
-      setScreen('list');
+      speakFr(`${res.added} favori${res.added > 1 ? 's' : ''} ajouté${res.added > 1 ? 's' : ''} à votre liste.`);
+      go('list');
       void refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Ajout impossible');
@@ -1865,14 +1981,14 @@ export function MobileShopV2({
                 label="Accueil"
                 color={NAV_COLORS.home}
                 active={screen === 'home'}
-                onClick={() => setScreen('home')}
+                onClick={() => go('home')}
               />
               <NavBtn
                 icon={<ListChecksIcon />}
                 label="Liste"
                 color={NAV_COLORS.list}
                 active={screen === 'list' || screen === 'close'}
-                onClick={() => setScreen('list')}
+                onClick={() => go('list')}
                 badge={uncheckedCount || undefined}
               />
               {/* Bouton central flottant MIS EN ÉVIDENCE (v35) — Scanner
@@ -1888,7 +2004,7 @@ export function MobileShopV2({
                   aria-hidden="true"
                 />
                 <button
-                  onClick={() => { void loadScannerModule(); setScreen('scanner'); }}
+                  onClick={() => { void loadScannerModule(); go('scanner'); }}
                   className="absolute -top-6 flex h-14 w-14 items-center justify-center rounded-full text-white transition-transform active:scale-95"
                   style={{
                     background: 'linear-gradient(135deg, #FF7A59 0%, #6B46C1 100%)',
@@ -1906,7 +2022,7 @@ export function MobileShopV2({
                 label="Promos"
                 color={NAV_COLORS.promos}
                 active={screen === 'promos'}
-                onClick={() => setScreen('promos')}
+                onClick={() => go('promos')}
                 badge={(data?.promos.length ?? 0) > 0 ? data?.promos.length : undefined}
               />
               <NavBtn
@@ -1914,7 +2030,7 @@ export function MobileShopV2({
                 label="Frigo"
                 color={NAV_COLORS.frigo}
                 active={screen === 'frigo'}
-                onClick={() => setScreen('frigo')}
+                onClick={() => go('frigo')}
                 badge={(data?.fridgeStats.expiringSoon ?? 0) > 0 ? data?.fridgeStats.expiringSoon : undefined}
               />
             </div>
@@ -2001,7 +2117,7 @@ export function MobileShopV2({
         <div className="space-y-2">
           {activeList && uncheckedCount > 0 && (
             <button
-              onClick={() => { setAlertsOpen(false); setScreen('list'); }}
+              onClick={() => { setAlertsOpen(false); go('list'); }}
               className="flex w-full items-center gap-3 rounded-xl bg-[#F3F0FF] p-3 text-left transition-transform active:scale-[0.99]"
             >
               <ShoppingCart className="h-4 w-4 shrink-0" style={{ color: PURPLE }} />
@@ -2015,7 +2131,7 @@ export function MobileShopV2({
             .map((f) => (
               <button
                 key={f.id}
-                onClick={() => { setAlertsOpen(false); setScreen('frigo'); }}
+                onClick={() => { setAlertsOpen(false); go('frigo'); }}
                 className="flex w-full items-center gap-3 rounded-xl bg-[#FFF3EF] p-3 text-left transition-transform active:scale-[0.99]"
               >
                 <Refrigerator className="h-4 w-4 shrink-0" style={{ color: CORAL }} />
@@ -2043,7 +2159,7 @@ export function MobileShopV2({
             <MapPin className="h-4 w-4" style={{ color: PURPLE }} /> Mode guidé {activeList?.guidedMode ? 'ON' : 'OFF'}
           </button>
           <button
-            onClick={() => { setListMenuOpen(false); setScreen('frigo'); }}
+            onClick={() => { setListMenuOpen(false); go('frigo'); }}
             className="flex w-full items-center gap-3 rounded-xl bg-[#F9FAFB] p-3 text-left text-sm font-semibold"
           >
             <Refrigerator className="h-4 w-4" style={{ color: PURPLE }} /> Ouvrir le frigo
@@ -2147,18 +2263,18 @@ export function MobileShopV2({
         img: '/smartshop/courses.webp',
         label: 'Liste de courses',
         badge: activeList ? activeList.items.filter((i) => !i.isChecked).length : undefined,
-        onClick: () => setScreen('list'),
+        onClick: () => go('list'),
       },
-      { img: '/smartshop/scanner.webp', label: 'Scanner', pulse: true, onClick: () => { void loadScannerModule(); setScreen('scanner'); } },
-      { img: '/smartshop/itinerary.webp', label: 'Itinéraire', onClick: () => setScreen('itinerary') },
+      { img: '/smartshop/scanner.webp', label: 'Scanner', pulse: true, onClick: () => { void loadScannerModule(); go('scanner'); } },
+      { img: '/smartshop/itinerary.webp', label: 'Itinéraire', onClick: () => go('itinerary') },
       {
         img: '/smartshop/promos.webp',
         label: 'Promos',
         badge: (data?.promos.length ?? 0) > 0 ? data?.promos.length : undefined,
-        onClick: () => setScreen('promos'),
+        onClick: () => go('promos'),
       },
-      { img: '/smartshop/historique.webp', label: 'Historique', onClick: () => setScreen('history') },
-      { img: '/smartshop/favoris.webp', label: 'Favoris', onClick: () => setScreen('favorites') },
+      { img: '/smartshop/historique.webp', label: 'Historique', onClick: () => go('history') },
+      { img: '/smartshop/favoris.webp', label: 'Favoris', onClick: () => go('favorites') },
     ];
     return (
       <div className="pb-6">
@@ -2238,7 +2354,7 @@ export function MobileShopV2({
             vite : premier bloc après la grille de cards ═══ */}
         <div className="mt-4 px-4">
           <button
-            onClick={() => setScreen('frigo')}
+            onClick={() => go('frigo')}
             className="relative w-full overflow-hidden rounded-[24px] p-5 text-left transition-transform active:scale-[0.98]"
             style={{
               background: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 55%, #3B82F6 100%)',
@@ -2382,7 +2498,7 @@ export function MobileShopV2({
             </div>
             {(configuredStore || (nearestStatus === 'ready' && nearest)) && (
               <button
-                onClick={() => setScreen('itinerary')}
+                onClick={() => go('itinerary')}
                 className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F3F0FF] py-2.5 text-xs font-bold"
                 style={{ color: PURPLE }}
               >
@@ -2490,7 +2606,7 @@ export function MobileShopV2({
         {/* En-tête collant : retour + titre + compteurs + filtre emplacement */}
         <div className="sticky top-0 z-20 border-b border-black/5 bg-[#F5F5F0]/95 px-4 pb-3 pt-5 backdrop-blur">
           <div className="flex items-center gap-2">
-            <button onClick={() => setScreen('home')} className="shrink-0" aria-label="Retour à l'accueil">
+            <button onClick={() => go('home')} className="shrink-0" aria-label="Retour à l'accueil">
               <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-text)' }} />
             </button>
             <div className="min-w-0 flex-1">
@@ -2595,7 +2711,7 @@ export function MobileShopV2({
         <div className="sticky top-0 z-20 border-b border-black/5 bg-[#F5F5F0]/95 px-4 pb-3 pt-5 backdrop-blur">
           <div className="flex items-center justify-between">
             <div className="flex min-w-0 items-center gap-2">
-              <button onClick={() => setScreen('home')} className="shrink-0" aria-label="Retour à l'accueil">
+              <button onClick={() => go('home')} className="shrink-0" aria-label="Retour à l'accueil">
                 <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-text)' }} />
               </button>
               <div className="min-w-0">
@@ -2648,7 +2764,7 @@ export function MobileShopV2({
               <button onClick={() => setAddOpen(true)} className="rounded-xl px-4 py-2.5 text-xs font-bold text-white" style={{ background: PURPLE }}>
                 Ajouter un produit
               </button>
-              <button onClick={() => setScreen('scanner')} className="rounded-xl bg-white px-4 py-2.5 text-xs font-bold" style={{ color: PURPLE, boxShadow: CARD_SHADOW }}>
+              <button onClick={() => go('scanner')} className="rounded-xl bg-white px-4 py-2.5 text-xs font-bold" style={{ color: PURPLE, boxShadow: CARD_SHADOW }}>
                 Scanner
               </button>
             </div>
@@ -2781,7 +2897,7 @@ export function MobileShopV2({
         <div className="sticky bottom-20 z-20 mt-4 px-4" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
           {allDone ? (
             <button
-              onClick={() => setScreen('close')}
+              onClick={() => go('close')}
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-extrabold text-white shadow-xl transition-transform active:scale-[0.98]"
               style={{ background: 'linear-gradient(135deg, #10B981, #059669)', boxShadow: '0 8px 24px rgba(16,185,129,0.35)' }}
             >
@@ -2790,7 +2906,7 @@ export function MobileShopV2({
           ) : (
             <div className="flex justify-end">
               <button
-                onClick={() => setScreen('scanner')}
+                onClick={() => go('scanner')}
                 className="flex h-14 w-14 items-center justify-center rounded-full text-white transition-transform active:scale-95"
                 style={{ background: PURPLE, boxShadow: '0 8px 24px rgba(107,70,193,0.45)' }}
                 aria-label="Scanner le prochain article"
@@ -2814,7 +2930,7 @@ export function MobileShopV2({
         <div className="relative z-[1] flex flex-1 flex-col">
         {/* En-tête sombre */}
         <div className="flex items-center justify-between px-4 pb-2 pt-5">
-          <button onClick={() => setScreen('list')} className="flex items-center gap-1 text-sm font-semibold text-white/80">
+          <button onClick={() => go('list')} className="flex items-center gap-1 text-sm font-semibold text-white/80">
             <ChevronLeft className="h-5 w-5" /> Liste
           </button>
           <p className="text-sm font-bold text-white">Scanner</p>
@@ -2963,7 +3079,7 @@ export function MobileShopV2({
       <div className="pb-6">
         {/* En-tête — retour + partage + favori (spec) */}
         <div className="flex items-center justify-between px-4 pb-3 pt-5">
-          <button onClick={() => setScreen('scanner')} className="flex items-center gap-1 text-sm font-semibold" style={{ color: 'var(--shop-muted)' }}>
+          <button onClick={() => go('scanner')} className="flex items-center gap-1 text-sm font-semibold" style={{ color: 'var(--shop-muted)' }}>
             <ChevronLeft className="h-5 w-5" /> Scanner
           </button>
           <div className="flex items-center gap-2">
@@ -3188,7 +3304,7 @@ export function MobileShopV2({
     return (
       <div className="px-4 pb-6 pt-6">
         <div className="mb-4 flex items-center gap-2">
-          <button onClick={() => setScreen('home')} aria-label="Retour"><ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} /></button>
+          <button onClick={() => go('home')} aria-label="Retour"><ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} /></button>
           <div>
             <h1 className="text-xl font-extrabold tracking-tight">Historique</h1>
             <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>
@@ -3272,7 +3388,7 @@ export function MobileShopV2({
       <div className="px-4 pb-6 pt-6">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <button onClick={() => setScreen('home')} aria-label="Retour"><ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} /></button>
+            <button onClick={() => go('home')} aria-label="Retour"><ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} /></button>
             <div>
               <h1 className="text-xl font-extrabold tracking-tight">Favoris</h1>
               <p className="text-xs" style={{ color: 'var(--shop-muted)' }}>{data?.favorites.length ?? 0} produit(s) récurrents</p>
@@ -3368,7 +3484,7 @@ export function MobileShopV2({
     return (
       <div className="px-4 pb-6 pt-6">
         <div className="mb-4 flex items-center gap-2">
-          <button onClick={() => setScreen('home')} aria-label="Retour">
+          <button onClick={() => go('home')} aria-label="Retour">
             <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} />
           </button>
           <div>
@@ -3457,7 +3573,7 @@ export function MobileShopV2({
       <div className="px-4 pb-6 pt-6">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <button onClick={() => setScreen('home')} aria-label="Retour">
+            <button onClick={() => go('home')} aria-label="Retour">
               <ChevronLeft className="h-5 w-5" style={{ color: 'var(--shop-muted)' }} />
             </button>
             <div>
@@ -3709,7 +3825,7 @@ export function MobileShopV2({
           <button
             onClick={() => {
               closingRef.current = false;
-              setScreen('list');
+              go('list');
             }}
             aria-label="Retour"
           >

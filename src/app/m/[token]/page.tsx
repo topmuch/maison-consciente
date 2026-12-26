@@ -40,6 +40,7 @@ import {
   Loader2,
   MapPin,
   Mic,
+  Moon,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -75,6 +76,13 @@ const TEAL = '#22E3C0';
 const CORAL = '#FF7A59';
 const INK = '#1F2937';
 const CARD_SHADOW = '0 4px 20px rgba(0,0,0,0.06)';
+
+/* MODE SOMBRE / CLAIR (v37) — clé de mémorisation du choix de l'utilisateur.
+   Le sombre reste le design par défaut (fond #07050f), le clair reprend
+   la palette SmartShop light : fond crème #F5F5F0, cards blanches, texte
+   encre #1F2937. Le header garde son gradient violet dans les deux modes
+   (violet nuit en sombre, violet vif en clair — comme l'app SmartShop). */
+const QR_THEME_KEY = 'qrpersonnel-theme';
 
 interface SmartShopData {
   zoneSlug: string | null;
@@ -167,6 +175,46 @@ export function MemberScanClient({ token }: { token: string }) {
   const [refreshKey, setRefreshKey] = useState(0);
   /* MODE ADMIN — panneau de gestion du système (propriétaire uniquement) */
   const [adminOpen, setAdminOpen] = useState(false);
+
+  /* ══ MODE SOMBRE / CLAIR (v37) ══
+     Bouton dans le header (Lune/Soleil) — le choix est mémorisé dans
+     localStorage et repris à la prochaine visite. Le sombre reste la
+     valeur par défaut : le premier rendu serveur est sombre, puis le
+     client applique la préférence mémorisée dès le montage. */
+  const [dark, setDark] = useState(true);
+  useEffect(() => {
+    try {
+      /* Lecture post-montage uniquement : le premier rendu serveur est
+         sombre, la préférence mémorisée s'applique ensuite — évite tout
+         décalage d'hydratation sur l'attribut background. */
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (window.localStorage.getItem(QR_THEME_KEY) === 'light') setDark(false);
+    } catch {
+      /* navigation privée — le thème par défaut reste sombre */
+    }
+  }, []);
+  const toggleTheme = useCallback(() => {
+    setDark((v) => {
+      const next = !v;
+      try {
+        window.localStorage.setItem(QR_THEME_KEY, next ? 'dark' : 'light');
+      } catch {
+        /* navigation privée — le thème reste pour la session */
+      }
+      return next;
+    });
+  }, []);
+
+  /* Palette dépendante du thème — mêmes tokens que SmartShop (v33) */
+  const pageBg = dark ? '#07050f' : '#F5F5F0';
+  const cardBg = dark ? 'rgba(255,255,255,0.04)' : '#FFFFFF';
+  const cardBorder = dark ? 'rgba(255,255,255,0.08)' : 'rgba(31,41,55,0.10)';
+  const headerGradient = dark
+    ? 'linear-gradient(135deg, #2E1065 0%, #4C1D95 55%, #6B46C1 100%)'
+    : 'linear-gradient(135deg, #6B46C1 0%, #8B5CF6 60%, #A78BFA 100%)';
+  const txtMain = dark ? '#FFFFFF' : INK;
+  const txtSoft = dark ? 'rgba(255,255,255,0.60)' : 'rgba(31,41,55,0.66)';
+  const txtFaint = dark ? 'rgba(255,255,255,0.35)' : 'rgba(31,41,55,0.45)';
 
   /* Applique un payload scan-zones (frais ou sauvegardé) — true si exploitable */
   const applyScanZones = useCallback((payload: ScanZonesResponse | null | undefined): boolean => {
@@ -319,7 +367,7 @@ export function MemberScanClient({ token }: { token: string }) {
   /* ── Chargement ── */
   if (phase === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center" style={{ background: pageBg }}>
         <Loader2 className="h-8 w-8 animate-spin" style={{ color: TEAL }} aria-label="Chargement" />
       </div>
     );
@@ -328,19 +376,22 @@ export function MemberScanClient({ token }: { token: string }) {
   /* ── Erreur (état hors-ligne explicite quand le réseau est coupé) ── */
   if (phase === 'error') {
     return (
-      <div className="flex min-h-screen items-center justify-center p-6">
-        <div className="w-full max-w-sm rounded-3xl border border-white/[0.08] bg-white/[0.04] p-6 text-center backdrop-blur-xl">
+      <div className="flex min-h-screen items-center justify-center p-6" style={{ background: pageBg }}>
+        <div
+          className="w-full max-w-sm rounded-3xl border p-6 text-center backdrop-blur-xl"
+          style={{ background: cardBg, borderColor: cardBorder, boxShadow: dark ? '0 10px 34px rgba(0,0,0,0.35)' : CARD_SHADOW }}
+        >
           {failedOffline ? (
-            <WifiOff className="mx-auto mb-3 h-10 w-10 text-amber-300" aria-hidden />
+            <WifiOff className="mx-auto mb-3 h-10 w-10 text-amber-500" aria-hidden />
           ) : (
             <XCircle className="mx-auto mb-3 h-10 w-10" style={{ color: CORAL }} aria-hidden />
           )}
-          <h1 className="mb-2 text-lg font-bold text-white">
+          <h1 className="mb-2 text-lg font-bold" style={{ color: txtMain }}>
             {failedOffline ? 'Vous êtes hors ligne' : 'QR non reconnu'}
           </h1>
-          <p className="mb-5 text-sm leading-relaxed text-white/60">{error}</p>
+          <p className="mb-5 text-sm leading-relaxed" style={{ color: txtSoft }}>{error}</p>
           {failedOffline && (
-            <p className="mb-5 text-xs leading-relaxed text-white/45">
+            <p className="mb-5 text-xs leading-relaxed" style={{ color: txtFaint }}>
               Certaines fonctionnalités restent accessibles depuis vos QR déjà visités.
             </p>
           )}
@@ -362,17 +413,21 @@ export function MemberScanClient({ token }: { token: string }) {
   /* ── Identification réussie ── */
   if (phase === 'done' && member && selectedZone) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center p-6">
+      <div className="flex min-h-screen flex-col items-center justify-center p-6" style={{ background: pageBg }}>
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-sm overflow-hidden rounded-[28px] border border-white/[0.08] bg-white/[0.04] backdrop-blur-xl"
-          style={{ boxShadow: '0 10px 34px rgba(0,0,0,0.35)' }}
+          className="w-full max-w-sm overflow-hidden rounded-[28px] border backdrop-blur-xl"
+          style={{
+            background: cardBg,
+            borderColor: cardBorder,
+            boxShadow: dark ? '0 10px 34px rgba(0,0,0,0.35)' : CARD_SHADOW,
+          }}
         >
           {/* En-tête gradient violet — même langage que SmartShop */}
           <div
             className="px-5 pb-5 pt-6 text-center"
-            style={{ background: 'linear-gradient(135deg, #6B46C1 0%, #8B5CF6 60%, #A78BFA 100%)' }}
+            style={{ background: headerGradient }}
           >
             <div
               className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-white/20 backdrop-blur"
@@ -426,7 +481,8 @@ export function MemberScanClient({ token }: { token: string }) {
             </Link>
             <button
               onClick={() => setPhase('choose')}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 text-sm font-medium text-white/70 transition-colors hover:bg-white/5"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-colors hover:bg-black/[0.04]"
+              style={{ borderColor: cardBorder, color: txtSoft }}
             >
               <MapPin className="h-4 w-4" />
               Changer de pièce
@@ -435,7 +491,8 @@ export function MemberScanClient({ token }: { token: string }) {
             {member?.isAdmin && (
               <button
                 onClick={() => setAdminOpen(true)}
-                className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/10 text-sm font-bold text-[#d4a853] transition-colors hover:bg-[#d4a853]/20"
+                className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border text-sm font-bold transition-colors hover:bg-[#d4a853]/20"
+                style={{ borderColor: 'rgba(212,168,83,0.45)', background: 'rgba(212,168,83,0.12)', color: '#B8862F' }}
               >
                 <ShieldCheck className="h-4 w-4" />
                 Mode Admin — Gérer la maison
@@ -457,11 +514,11 @@ export function MemberScanClient({ token }: { token: string }) {
 
   /* ── Choix de la pièce — grilles de cards IMAGES RÉELLES (design SmartShop) ── */
   return (
-    <div className="min-h-screen pb-10">
-      {/* Header gradient violet — harmonisé SmartShop (v36) */}
+    <div className="min-h-screen pb-10" style={{ background: pageBg }}>
+      {/* Header gradient violet — harmonisé SmartShop (v36) + toggle thème (v37) */}
       <header
         className="rounded-b-[28px] px-4 pb-6 pt-7"
-        style={{ background: 'linear-gradient(135deg, #6B46C1 0%, #8B5CF6 60%, #A78BFA 100%)' }}
+        style={{ background: headerGradient }}
       >
         <div className="flex items-start justify-between">
           <div className="min-w-0">
@@ -475,12 +532,32 @@ export function MemberScanClient({ token }: { token: string }) {
               Touche ta pièce — ta présence est enregistrée instantanément
             </p>
           </div>
-          <div
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white"
-            style={{ boxShadow: '0 4px 16px rgba(0,0,0,0.18)' }}
-            aria-hidden="true"
-          >
-            <QrCode className="h-5 w-5" style={{ color: INK }} />
+          {/* BOUTON MODE SOMBRE / CLAIR (v37) + QR — cercles de droite du header */}
+          <div className="flex shrink-0 items-center gap-2.5">
+            <button
+              onClick={toggleTheme}
+              className="flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-95"
+              style={{
+                background: dark ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.24)',
+                boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
+                backdropFilter: 'blur(6px)',
+              }}
+              aria-label={dark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              title={dark ? 'Mode clair' : 'Mode sombre'}
+            >
+              {dark ? (
+                <Moon className="h-5 w-5" style={{ color: PURPLE }} aria-hidden />
+              ) : (
+                <Sun className="h-5 w-5 text-white" aria-hidden />
+              )}
+            </button>
+            <div
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white"
+              style={{ boxShadow: '0 4px 16px rgba(0,0,0,0.18)' }}
+              aria-hidden="true"
+            >
+              <QrCode className="h-5 w-5" style={{ color: INK }} />
+            </div>
           </div>
         </div>
         {member && (
@@ -547,7 +624,8 @@ export function MemberScanClient({ token }: { token: string }) {
         {member?.isAdmin && (
           <button
             onClick={() => setAdminOpen(true)}
-            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#d4a853]/35 bg-[#d4a853]/10 text-sm font-bold text-[#d4a853] transition-colors hover:bg-[#d4a853]/20"
+            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border text-sm font-bold transition-colors hover:bg-[#d4a853]/20"
+            style={{ borderColor: 'rgba(212,168,83,0.45)', background: 'rgba(212,168,83,0.12)', color: dark ? '#d4a853' : '#B8862F' }}
           >
             <ShieldCheck className="h-4.5 w-4.5" />
             Mode Admin — Gérer la maison
@@ -587,12 +665,12 @@ export function MemberScanClient({ token }: { token: string }) {
         <div className="mt-5 text-left">
           <div className="mb-2 flex items-center gap-2">
             <Mic className="h-4 w-4" style={{ color: TEAL }} />
-            <h3 className="text-sm font-bold text-white">Messages vocaux</h3>
+            <h3 className="text-sm font-bold" style={{ color: txtMain }}>Messages vocaux</h3>
           </div>
-          <VoiceMessagesInbox token={token} accent="#22d3ee" />
+          <VoiceMessagesInbox token={token} accent="#22d3ee" theme={dark ? 'dark' : 'light'} />
         </div>
 
-        <p className="mt-6 text-center text-[11px] leading-relaxed text-white/35">
+        <p className="mt-6 text-center text-[11px] leading-relaxed" style={{ color: txtFaint }}>
           Ta présence est enregistrée instantanément — la famille sait où tu es.
         </p>
 
@@ -617,7 +695,7 @@ export default function MemberScanPage({
   const { token } = use(params);
 
   return (
-    <main className={`${sora.className} min-h-screen bg-[#07050f] text-white antialiased`}>
+    <main className={`${sora.className} min-h-screen antialiased`}>
       <MemberScanClient token={token} />
     </main>
   );

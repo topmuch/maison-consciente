@@ -22,9 +22,11 @@
 
    • Version: maellis-v17 (purge totale des caches v16 — SmartShop
      temps réel : API ciblées passées en network-first)
+   • Version: maellis-v22 (v37 — purge des caches v21 : scanner
+     résolution native, voix navigation/clôture, famille corrigée)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v21";
+const CACHE_VERSION = "maellis-v22";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;

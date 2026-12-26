@@ -131,6 +131,38 @@ function FitBounds({ points }: { points: [number, number][] }) {
   return null;
 }
 
+/* ── v37 : auto-correction de la taille du conteneur ──
+   Leaflet calcule la taille du conteneur UNE FOIS à l'initialisation.
+   Si la carte monte pendant une animation (motion opacity/translate),
+   dans un onglet qui vient d'être affiché, ou pendant que le bundle
+   dynamic import se charge, le conteneur peut encore changer de
+   dimensions ensuite → tuiles grises / carte décalée / moitié de
+   carte vide (« la carte ne s'affiche pas bien »).
+   Fix : invalidateSize au montage + ResizeObserver sur le conteneur. */
+function AutoResize() {
+  const map = useMap();
+  useEffect(() => {
+    /* rAF double : après le paint de montage et après le suivant */
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      map.invalidateSize();
+      raf2 = requestAnimationFrame(() => map.invalidateSize());
+    });
+    const container = map.getContainer();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => map.invalidateSize()) : null;
+    ro?.observe(container);
+    /* petites répétitions de sécurité pendant 1 s (animations framer-motion) */
+    const kicks = [80, 200, 400, 700, 1000].map((ms) => setTimeout(() => map.invalidateSize(), ms));
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      ro?.disconnect();
+      kicks.forEach(clearTimeout);
+    };
+  }, [map]);
+  return null;
+}
+
 /* ── Marqueur « maison » (icône SVG maison, pas d'asset externe) ── */
 
 function houseIcon(color: string) {
@@ -293,6 +325,7 @@ export default function FamilyMap({ members }: { members: MapMember[] }) {
           })}
 
           <FitBounds points={allPoints} />
+          <AutoResize />
         </MapContainer>
 
         {/* État vide : aucune position partagée */}
