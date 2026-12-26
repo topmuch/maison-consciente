@@ -1,0 +1,22 @@
+SMARTSHOP V38 — Coordonnées du supermarché (recherche OSM + carte épingle)
+═════════════════════════════════════════════════════════════════════════
+
+Ce que fait cette version
+  • Onglet Stats (/shop-admin) → Ajouter un supermarché :
+    - Recherche par nom sur OpenStreetMap (« Auchan Liberté 6 Dakar »)
+      → les VRAIES coordonnées du magasin remplissent le formulaire.
+    - Mini-carte avec épingle déplaçable (ou clic) pour ajuster au
+      mètre près l'entrée du magasin + adresse inverse de vérification.
+    - Le bouton GPS est re-libellé : « Je suis DANS le supermarché » —
+      avant, il enregistrait la position de l'ADMIN (cause du ticket).
+  • Nouvelle API /api/shop/geocode (Nominatim, cache 10 min, rate-limit).
+  • Versions : 2.16.1-v38.0, sw maellis-v23.
+
+Statut
+  • Commit local prêt : e7741ba (6 fichiers, +490/-17).
+  • Tests : 15/15 PASS (Playwright, preuves dans v38-preuves/).
+  • PUBLICATION EN ATTENTE : le token GitHub a été perdu au recyclage
+    de la session. Dès que le token est re-fourni, le push se fait par
+    scripts/git-push-maison.sh (1 commande) et Coolify redéploie
+    automatiquement https://qrdomotik.qrtags.pro.
+  • Repli sans session : git clone + git am v38-supermarche-coordonnees.patch

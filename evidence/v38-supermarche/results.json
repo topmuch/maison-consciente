@@ -1,0 +1,77 @@
+[
+  {
+    "id": "T0.1 connexion foyer",
+    "ok": true,
+    "detail": "URL après login : http://127.0.0.1:3100/dashboard?s=zapqzzpcetuenyahni4kn3w3zy3bbtdxdtj26kcr"
+  },
+  {
+    "id": "T1.1 onglet Stats ouvert",
+    "ok": true,
+    "detail": "sidebar → Stats cliqué"
+  },
+  {
+    "id": "T1.2 carte Supermarchés du foyer",
+    "ok": true,
+    "detail": "titre visible dans le rendu Stats"
+  },
+  {
+    "id": "T2.1 bloc recherche OSM affiché",
+    "ok": true,
+    "detail": "label « Trouver le supermarché sur OpenStreetMap »"
+  },
+  {
+    "id": "T2.2 bouton GPS re-libellé",
+    "ok": true,
+    "detail": "« Je suis DANS le supermarché… » (plus « ma position actuelle »)"
+  },
+  {
+    "id": "T3.1 résultats OSM reçus",
+    "ok": true,
+    "detail": "1 résultat(s) affiché(s) pour « Auchan Liberté Dakar »"
+  },
+  {
+    "id": "T3.2 coordonnées DU SUPERMARCHÉ remplies",
+    "ok": true,
+    "detail": "lat=14.728205 lng=-17.469966 nom='Auchan'"
+  },
+  {
+    "id": "T3.3 nom prérempli depuis OSM",
+    "ok": true,
+    "detail": "nom='Auchan' adresse='LIB-42, Commune de Sicap-Liberté, Dakar, Sénégal'"
+  },
+  {
+    "id": "T4.1 mini-carte chargée",
+    "ok": true,
+    "detail": "Leaflet + tuiles OSM chargées dans la modale"
+  },
+  {
+    "id": "T4.2 épingle déplaçable → lat/lng mis à jour",
+    "ok": true,
+    "detail": "(14.728205,-17.469966) → (14.727426,-17.468777)"
+  },
+  {
+    "id": "T4.3 adresse inverse affichée sous la carte",
+    "ok": true,
+    "detail": "Déplacez l'épingle (ou touchez la carte) pour ajuster à l'entrée du magasin. Position vérifiée : Commune de Sicap-Libert"
+  },
+  {
+    "id": "T5.1 supermarché enregistré",
+    "ok": true,
+    "detail": "toast/liste mise à jour après enregistrement"
+  },
+  {
+    "id": "T5.2 itinéraire destination=lat,lng",
+    "ok": true,
+    "detail": "https://www.google.com/maps/dir/?api=1&destination=14.727426,-17.468777&travelmode=driving"
+  },
+  {
+    "id": "T7.1 modification : carte pré-remplie aux coordonnées enregistrées",
+    "ok": true,
+    "detail": "lat=14.727426 carte=True"
+  },
+  {
+    "id": "T6.1 ligne BDD ShopSupermarket",
+    "ok": true,
+    "detail": "('Auchan', 14.727426, -17.468777, 'LIB-42, Commune de Sicap-Liberté, Dakar, Sénégal', 1) — les coordonnées APRÈS déplacement de l'épingle sont bien persistées"
+  }
+]
