@@ -20,14 +20,16 @@
    Synchro SSE temps réel avec /shop (mobile) et les QR.
    ═══════════════════════════════════════════════════════════════ */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import {
   ShoppingCart, ListChecks, Receipt, Refrigerator, Snowflake, Package,
   LogOut, Plus, Pencil, Trash2, Check, RotateCcw, Download, Loader2, X,
   MapPin, Wallet, TrendingUp, AlertTriangle, FileDown, Sparkles, Settings, Tag,
-  Store, Navigation, LocateFixed,
+  Store, Navigation, LocateFixed, Search,
 } from 'lucide-react';
+import 'leaflet/dist/leaflet.css';
+import type { Map as LeafletMap, Marker as LeafletMarker } from 'leaflet';
 import { toast } from 'sonner';
 import { useShopRealtime } from '@/hooks/use-shop-realtime';
 import { downloadTicketPNG, shareTicketWhatsApp, type TicketData } from '@/lib/ticket-receipt';
@@ -89,6 +91,11 @@ interface PromoT {
 interface SupermarketT {
   id: string; name: string; lat: number; lng: number;
   address: string | null; isDefault: boolean;
+}
+/* Résultat de recherche OpenStreetMap (/api/shop/geocode — v38) */
+interface SmGeoResult {
+  id: string; name: string; lat: number; lng: number;
+  address: string; kind: string;
 }
 interface StateData {
   lists: ShopListT[];
@@ -168,7 +175,10 @@ export function SmartShopAdminV2() {
   const [promoNote, setPromoNote] = useState('');
   const [promoEndsAt, setPromoEndsAt] = useState('');
 
-  /* Supermarchés du foyer — saisie LATITUDE / LONGITUDE (v35) */
+  /* Supermarchés du foyer — saisie LATITUDE / LONGITUDE (v35) +
+     recherche OpenStreetMap + épingle déplaçable (v38) : les
+     coordonnées enregistrées sont celles DU SUPERMARCHÉ (précision
+     de l'itinéraire Google Maps des membres), pas celles de l'admin. */
   const [smFormOpen, setSmFormOpen] = useState(false);
   const [smEditId, setSmEditId] = useState<string | null>(null);
   const [smName, setSmName] = useState('');
@@ -178,6 +188,14 @@ export function SmartShopAdminV2() {
   const [smDefault, setSmDefault] = useState(false);
   const [smSaving, setSmSaving] = useState(false);
   const [smLocating, setSmLocating] = useState(false);
+  const [smQuery, setSmQuery] = useState('');
+  const [smSearching, setSmSearching] = useState(false);
+  const [smResults, setSmResults] = useState<SmGeoResult[]>([]);
+  const [smPinAddr, setSmPinAddr] = useState<string | null>(null);
+  const smMapDivRef = useRef<HTMLDivElement | null>(null);
+  const smMapRef = useRef<LeafletMap | null>(null);
+  const smMarkerRef = useRef<LeafletMarker | null>(null);
+  const smSkipCenterRef = useRef(false); /* true = déplacement venu d'un drag/clic → pas de recentrage */
   const [smDeleteTarget, setSmDeleteTarget] = useState<SupermarketT | null>(null);
   const [promoSaving, setPromoSaving] = useState(false);
 
@@ -447,7 +465,10 @@ export function SmartShopAdminV2() {
   };
 
   /* « Utiliser ma position » — préremplit latitude/longitude via le
-     GPS du téléphone (précision ±20 m), l'admin peut corriger ensuite. */
+     GPS du téléphone (précision ±20 m), l'admin peut corriger ensuite.
+     v38 : À UTILISER SEULEMENT SI l'admin se trouve DANS le supermarché
+     — sinon ce sont les coordonnées DE L'ADMIN qui sont enregistrées.
+     Les bons chemins : recherche par nom (OSM) ou épingle sur la carte. */
   const useMyPosition = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       toast.error('Géolocalisation indisponible sur cet appareil');
@@ -458,16 +479,169 @@ export function SmartShopAdminV2() {
       (pos) => {
         setSmLat(pos.coords.latitude.toFixed(6));
         setSmLng(pos.coords.longitude.toFixed(6));
+        smSkipCenterRef.current = false;
         setSmLocating(false);
-        toast.success('Position capturée — vérifiez-la avant d\u2019enregistrer');
+        toast.success('Position GPS capturée — vérifiez sur la carte qu\u2019elle est bien celle du supermarché');
       },
       () => {
         setSmLocating(false);
-        toast.error('Position impossible — saisissez latitude/longitude manuellement');
+        toast.error('Position impossible — cherchez le supermarché par nom ou épinglez-le sur la carte');
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     );
   };
+
+  /* ── v38 — Recherche du supermarché PAR NOM (OpenStreetMap/Nominatim
+     via le proxy /api/shop/geocode) : l'admin tape « Auchan Liberté 6
+     Dakar », choisit le bon résultat, les coordonnées DU SUPERMARCHÉ
+     remplissent le formulaire. Fini les coordonnées de l'admin. */
+  const searchSupermarket = async () => {
+    const q = smQuery.trim();
+    if (q.length < 3) {
+      toast.error('Tapez au moins 3 caractères (ex. Auchan Liberté 6 Dakar)');
+      return;
+    }
+    setSmSearching(true);
+    try {
+      const r = await fetch(`/api/shop/geocode?q=${encodeURIComponent(q)}`);
+      const j = (await r.json().catch(() => null)) as { success?: boolean; results?: SmGeoResult[]; error?: string } | null;
+      if (j?.success && Array.isArray(j.results)) {
+        setSmResults(j.results);
+        if (!j.results.length) toast.info('Aucun résultat OpenStreetMap — épinglez le supermarché sur la carte ou saisissez ses coordonnées');
+      } else {
+        toast.error(j?.error ?? 'Recherche impossible');
+      }
+    } catch {
+      toast.error('Recherche impossible — vérifiez votre connexion');
+    } finally {
+      setSmSearching(false);
+    }
+  };
+
+  /* Un résultat choisi → remplit nom + adresse + coordonnées du magasin */
+  const pickSmResult = (r: SmGeoResult) => {
+    setSmName(r.name);
+    setSmLat(r.lat.toFixed(6));
+    setSmLng(r.lng.toFixed(6));
+    if (r.address) setSmAddress(r.address);
+    setSmResults([]);
+    setSmQuery('');
+    smSkipCenterRef.current = false; /* → recentrage sur la position choisie */
+    toast.success('Coordonnées du supermarché trouvées — ajustez l\u2019épingle si besoin');
+  };
+
+  /* ── v38 — Mini-carte Leaflet dans le formulaire : épingle DÉPLAÇABLE
+     pour ajuster la position exacte du supermarché (entrée du magasin,
+     pas le centre-ville) — l'itinéraire Google Maps des membres part
+     exactement de ce point. Créée une seule fois par ouverture ; un
+     clic sur la carte ou un drag de l'épingle met à jour lat/lng. */
+  const smLatN = parseFloat(smLat.replace(',', '.'));
+  const smLngN = parseFloat(smLng.replace(',', '.'));
+  const smHasPin = Number.isFinite(smLatN) && Number.isFinite(smLngN);
+
+  useEffect(() => {
+    if (!smFormOpen || !smHasPin) return;
+    let disposed = false;
+    (async () => {
+      try {
+        const L = (await import('leaflet')) as typeof import('leaflet');
+        if (disposed || !smMapDivRef.current) return;
+        /* Le div a été remonté (réouverture / coordonnées redevenues valides)
+           → l'ancienne instance Leaflet pointe sur un DOM détaché : on la détruit. */
+        if (smMapRef.current && smMapRef.current.getContainer() !== smMapDivRef.current) {
+          smMapRef.current.remove();
+          smMapRef.current = null;
+          smMarkerRef.current = null;
+        }
+        if (!smMapRef.current) {
+          const map = L.map(smMapDivRef.current, { zoomControl: true, attributionControl: true }).setView([smLatN, smLngN], 16);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap',
+            maxZoom: 19,
+          }).addTo(map);
+          map.on('click', (e) => {
+            smMarkerRef.current?.setLatLng(e.latlng);
+            smSkipCenterRef.current = true;
+            setSmLat(e.latlng.lat.toFixed(6));
+            setSmLng(e.latlng.lng.toFixed(6));
+          });
+          smMapRef.current = map;
+        }
+        const map = smMapRef.current;
+        if (!smMarkerRef.current) {
+          const marker = L.marker([smLatN, smLngN], {
+            draggable: true,
+            icon: L.divIcon({
+              className: '',
+              html: '<svg width="28" height="40" viewBox="0 0 28 40" xmlns="http://www.w3.org/2000/svg"><path d="M14 0C6.3 0 0 6.3 0 14c0 10.5 14 26 14 26s14-15.5 14-26C28 6.3 21.7 0 14 0z" fill="#6B46C1" stroke="#ffffff" stroke-width="2"/><circle cx="14" cy="14" r="5" fill="#22E3C0"/></svg>',
+              iconSize: [28, 40],
+              iconAnchor: [14, 38],
+            }),
+          }).addTo(map);
+          marker.on('dragend', () => {
+            const ll = smMarkerRef.current?.getLatLng();
+            if (!ll) return;
+            smSkipCenterRef.current = true;
+            setSmLat(ll.lat.toFixed(6));
+            setSmLng(ll.lng.toFixed(6));
+          });
+          smMarkerRef.current = marker;
+        }
+        /* Recentrage SEULEMENT quand les coordonnées changent hors de la
+           carte (recherche OSM, saisie manuelle, GPS) — pas pendant un drag. */
+        const ll = smMarkerRef.current.getLatLng();
+        if (!smSkipCenterRef.current && (Math.abs(ll.lat - smLatN) > 1e-9 || Math.abs(ll.lng - smLngN) > 1e-9)) {
+          smMarkerRef.current.setLatLng([smLatN, smLngN]);
+          map.setView([smLatN, smLngN], Math.max(map.getZoom(), 16));
+        }
+        smSkipCenterRef.current = false;
+        /* La modale s'anime (framer-motion) → la taille du conteneur
+           change après montage : Leaflet a besoin d'invalidateSize. */
+        setTimeout(() => void smMapRef.current?.invalidateSize(), 150);
+        setTimeout(() => void smMapRef.current?.invalidateSize(), 450);
+      } catch (e) {
+        console.error('[SmartShopAdminV2] mini-carte supermarché:', e);
+      }
+    })();
+    return () => {
+      disposed = true;
+    };
+  }, [smFormOpen, smHasPin, smLatN, smLngN]);
+
+  /* Fermeture de la modale → on détruit la carte (le div va disparaître). */
+  useEffect(() => {
+    if (!smFormOpen) {
+      smMapRef.current?.remove();
+      smMapRef.current = null;
+      smMarkerRef.current = null;
+      setSmResults([]);
+      setSmPinAddr(null);
+    }
+  }, [smFormOpen]);
+
+  /* ── v38 — Géocodage inverse sous la carte : après un drag/clic,
+     l'admin vérifie d'un coup d'œil l'adresse du point épinglé. */
+  useEffect(() => {
+    if (!smFormOpen || !smHasPin) {
+      setSmPinAddr(null);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      fetch(`/api/shop/geocode?lat=${smLatN}&lng=${smLngN}`)
+        .then((r) => r.json() as Promise<{ success?: boolean; address?: string | null }>)
+        .then((j) => {
+          if (!cancelled) setSmPinAddr(j.success ? (j.address ?? null) : null);
+        })
+        .catch(() => {
+          if (!cancelled) setSmPinAddr(null);
+        });
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [smFormOpen, smHasPin, smLatN, smLngN]);
 
   const submitSupermarket = async () => {
     const lat = parseFloat(smLat.replace(',', '.'));
@@ -715,17 +889,104 @@ export function SmartShopAdminV2() {
         </div>
       </DarkModal>
 
-      {/* Formulaire supermarché — NOM + LATITUDE + LONGITUDE (v35) */}
+      {/* Formulaire supermarché — RECHERCHE OSM + CARTE ÉPINGLE DÉPLAÇABLE + NOM/LAT/LNG (v38) :
+          les coordonnées enregistrées sont celles DU SUPERMARCHÉ (précision de l'itinéraire
+          Google Maps des membres) — plus de confusion avec la position GPS de l'admin. */}
       <DarkModal open={smFormOpen} onClose={() => setSmFormOpen(false)} title={smEditId ? 'Modifier le supermarché' : 'Nouveau supermarché'}>
         <p className="mb-3 text-xs" style={{ color: MUTED_W }}>
-          Les coordonnées GPS alimentent l&apos;app /shop : « supermarché {smName || 'Auchan'} · itinéraire » —
-          bouton Google Maps pour toute la famille, même sans géolocalisation.
+          Les coordonnées du <span className="font-bold text-white">supermarché</span> alimentent
+          l&apos;app /shop : « supermarché {smName || 'Auchan'} · itinéraire » — Google Maps part
+          exactement de ce point pour toute la famille.
         </p>
-        <input value={smName} onChange={(e) => setSmName(e.target.value)} placeholder="Nom (ex. Auchan Liberté 6) *" className={darkInput} />
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <input value={smLat} onChange={(e) => setSmLat(e.target.value)} inputMode="decimal" placeholder="Latitude * (14.7167)" className={`${darkInput} tabular-nums`} aria-label="Latitude" />
-          <input value={smLng} onChange={(e) => setSmLng(e.target.value)} inputMode="decimal" placeholder="Longitude * (-17.4667)" className={`${darkInput} tabular-nums`} aria-label="Longitude" />
+
+        {/* v38 — Recherche par nom (OpenStreetMap) : remplit les VRAIES coordonnées du magasin */}
+        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+          <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide" style={{ color: TEAL }}>
+            <Search className="h-3.5 w-3.5" /> Trouver le supermarché sur OpenStreetMap
+          </p>
+          <div className="flex gap-2">
+            <input
+              value={smQuery}
+              onChange={(e) => setSmQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchSupermarket(); } }}
+              placeholder="Nom + ville (ex. Auchan Liberté 6 Dakar)"
+              className={darkInput}
+              aria-label="Recherche du supermarché"
+            />
+            <button
+              onClick={() => void searchSupermarket()}
+              disabled={smSearching}
+              className="shrink-0 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white transition-transform active:scale-95 disabled:opacity-50"
+              style={{ background: TEAL, color: '#053734' }}
+            >
+              {smSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Chercher'}
+            </button>
+          </div>
+          {!!smResults.length && (
+            <div className="mt-2 space-y-1.5">
+              {smResults.map((r) => (
+                <button
+                  key={r.id}
+                  onClick={() => pickSmResult(r)}
+                  className="flex w-full items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-left transition-colors hover:bg-white/[0.08]"
+                >
+                  <Store className="mt-0.5 h-4 w-4 shrink-0" style={{ color: TEAL }} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-bold text-white">{r.name}</span>
+                    <span className="block truncate text-[10px]" style={{ color: MUTED_W }}>
+                      {r.kind}{r.address ? ` · ${r.address}` : ''} · {r.lat.toFixed(5)}, {r.lng.toFixed(5)}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        <input value={smName} onChange={(e) => setSmName(e.target.value)} placeholder="Nom (ex. Auchan Liberté 6) *" className={`${darkInput} mt-3`} />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <input
+            value={smLat}
+            onChange={(e) => { setSmLat(e.target.value); smSkipCenterRef.current = false; }}
+            inputMode="decimal"
+            placeholder="Latitude * (14.7167)"
+            className={`${darkInput} tabular-nums`}
+            aria-label="Latitude"
+          />
+          <input
+            value={smLng}
+            onChange={(e) => { setSmLng(e.target.value); smSkipCenterRef.current = false; }}
+            inputMode="decimal"
+            placeholder="Longitude * (-17.4667)"
+            className={`${darkInput} tabular-nums`}
+            aria-label="Longitude"
+          />
+        </div>
+
+        {/* v38 — Mini-carte de PRÉCISION : épingle déplaçable + clic pour positionner.
+            L'itinéraire des membres part exactement du point épinglé. */}
+        {smHasPin ? (
+          <div className="mt-3 overflow-hidden rounded-2xl border border-white/10">
+            <div ref={smMapDivRef} className="h-[210px] w-full" style={{ background: '#E5E7EB' }} aria-label="Carte de précision du supermarché" />
+            <div className="bg-white/[0.04] px-3 py-2">
+              <p className="text-[10px] leading-snug" style={{ color: MUTED_W }}>
+                Déplacez l&apos;épingle (ou touchez la carte) pour ajuster à l&apos;entrée du magasin.
+                {smPinAddr ? (
+                  <>
+                    {' '}Position vérifiée : <span className="font-bold text-white/85">{smPinAddr}</span>
+                  </>
+                ) : null}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 rounded-2xl border border-dashed border-white/15 px-3 py-2.5 text-[10px] leading-snug" style={{ color: MUTED_W }}>
+            Saisissez latitude/longitude, cherchez le magasin par nom, ou utilisez le GPS si vous êtes
+            dans le supermarché — la carte de précision apparaîtra ici.
+          </p>
+        )}
+
+        {/* GPS de l'admin — uniquement si l'admin SE TROUVE dans le magasin */}
         <button
           onClick={useMyPosition}
           disabled={smLocating}
@@ -733,7 +994,7 @@ export function SmartShopAdminV2() {
           style={{ borderColor: 'rgba(34,227,192,0.4)', color: TEAL }}
         >
           {smLocating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
-          {smLocating ? 'Localisation en cours…' : 'Utiliser ma position actuelle (GPS)'}
+          {smLocating ? 'Localisation en cours…' : 'Je suis DANS le supermarché — utiliser ma position (GPS)'}
         </button>
         <input value={smAddress} onChange={(e) => setSmAddress(e.target.value)} placeholder="Adresse (optionnelle — ex. Route de Ouakam, Dakar)" className={`${darkInput} mt-2`} />
         <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-sm" style={{ color: MUTED_W }}>
@@ -1602,7 +1863,7 @@ function SupermarketsAdminCard({
           <div>
             <p className="text-sm font-extrabold">Supermarchés du foyer (GPS)</p>
             <p className="text-xs" style={{ color: MUTED_W }}>
-              Latitude / longitude saisies par l&apos;admin — affichées dans l&apos;app /shop avec itinéraire Google Maps.
+              Coordonnées du supermarché (recherche par nom + carte d&apos;ajustement) — affichées dans l&apos;app /shop avec itinéraire Google Maps précis.
             </p>
           </div>
         </div>

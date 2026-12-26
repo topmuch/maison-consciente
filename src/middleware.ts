@@ -66,6 +66,7 @@ const PUBLIC_API_PATHS = [
   "/api/frigo-portal", // Frigo Intelligent v29 — lecture/mutations des QR (zone OU token membre, validés dans le handler, rate-limit 60/min)
   "/api/smart-shop/sse", // SSE SmartShop — session OU token QR membre OU slug de zone (résolution foyer dans le handler)
   "/api/shop/places", // Itinéraire SmartShop — supermarchés proches via OpenStreetMap Overpass (données OSM publiques, rate-limit + cache dans le handler, aucune donnée foyer)
+  "/api/shop/geocode", // Géocodage du supermarché v38 — Nominatim (données OSM publiques, rate-limit + cache dans le handler, aucune donnée foyer)
   "/api/alerts", // Alertes familiales — protégé par CRON_SECRET en interne
   "/api/voice/command", // Orbe vocal du portail — foyer dérivé de la session OU du zoneSlug
   "/api/voice/history", // Historique vocal du portail — foyer dérivé du zoneSlug
