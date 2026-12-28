@@ -246,11 +246,12 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-foreground/70">
             <li>
               Sur <span className="font-semibold">console.cloud.google.com</span> : créez un projet, puis activez
-              l&apos;API <span className="font-semibold">Photos Library API</span> (API et services → Bibliothèque).
+              l&apos;API <span className="font-semibold">Photos Picker API</span> (API et services → Bibliothèque).
             </li>
             <li>
               Écran de consentement OAuth : type « Externe », ajoutez votre adresse Gmail comme utilisateur test,
-              ajoutez le scope <span className="font-mono text-[10px]">photospicktures.media.readonly</span>.
+              ajoutez le scope{' '}
+              <span className="font-mono text-[10px]">photospicker.mediaitems.readonly</span>.
             </li>
             <li>
               Identifiants → Créer « ID client OAuth » type « Application Web » → URI de redirection autorisée :

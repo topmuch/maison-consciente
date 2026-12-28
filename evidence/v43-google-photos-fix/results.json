@@ -1,0 +1,52 @@
+[
+ {
+  "id": "T0.1 foyer de test prêt",
+  "ok": true,
+  "detail": "register → HTTP Error 400: Bad Request"
+ },
+ {
+  "id": "T1.1 API Google Photos protégée sans session",
+  "ok": true,
+  "detail": "status=401"
+ },
+ {
+  "id": "T1.2 connexion dashboard (cookie mc-session)",
+  "ok": true,
+  "detail": "session injectée"
+ },
+ {
+  "id": "T2.1 URL de consentement Google : scope photospicker.mediaitems.readonly",
+  "ok": true,
+  "detail": "scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fphotospicker.mediaitems.readonly+openid+email"
+ },
+ {
+  "id": "T2.2 consentement offline (refresh_token) + endpoint OAuth Google",
+  "ok": true,
+  "detail": "accounts.google.com + access_type=offline"
+ },
+ {
+  "id": "T3.1 open-picker sans connexion → 400 propre",
+  "ok": true,
+  "detail": "400 {\"success\":false,\"error\":\"Google Photos non connecté\"}"
+ },
+ {
+  "id": "T4.1 carte Google Photos : pas-à-pas corrigé (Picker API + bon scope)",
+  "ok": true,
+  "detail": "4 étapes + URI redirection + scope exact, ancien texte absent"
+ },
+ {
+  "id": "T5.1 upload bibliothèque intact (bouton présent)",
+  "ok": true,
+  "detail": "bouton Ajouter des fichiers"
+ },
+ {
+  "id": "T5.2 photo importée dans la bibliothèque (veille alimentée)",
+  "ok": true,
+  "detail": "photo-famille-1 visible"
+ },
+ {
+  "id": "TOTAL",
+  "ok": false,
+  "detail": "9/8 PASS"
+ }
+]

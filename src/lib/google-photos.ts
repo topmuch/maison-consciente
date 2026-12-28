@@ -5,23 +5,31 @@
    bibliothèque multimédia de Maellis (MediaItem), alimentant ainsi
    l'écran de veille des tablettes.
 
-   ⚠️ API UTILISÉE : Google **Picker API** (photospickertier.
+   ⚠️ API UTILISÉE : Google **Photos Picker API** (photospicker.
    googleapis.com) — le chemin officiellement approuvé par Google
-   depuis la restriction de la Photos Library API (2024) : la
-   famille choisit ses photos dans l'interface Google, l'app ne
-   voit QUE ce qui a été choisi (pas besoin d'audit de sécurité
-   Google ni de scope « restreint »).
+   depuis la restriction de la Photos Library API (2024, scopes
+   photoslibrary* supprimés le 31/03/2025) : la famille choisit
+   ses photos dans l'interface Google, l'app ne voit QUE ce qui a
+   été choisi (pas besoin d'audit de sécurité Google ni de scope
+   « restreint »).
+
+   Scope OAuth : https://www.googleapis.com/auth/
+   photospicker.mediaitems.readonly (v43 — l'ancien scope
+   « photospicktures.media.readonly » était MAL ORTHOGRAPHIÉ et
+   rendait la connexion Google impossible : erreur invalid_scope).
 
    Flux :
      1. OAuth consent (offline) → refresh_token chiffré (AES) en BDD
      2. « Choisir des photos » → session Picker → pickerUri ouvert
         dans un onglet → l'utilisateur sélectionne (Ctrl/⌘-clic)
-     3. Poll de la session → pickedMediaItemIds stockés
-     4. Sync : batchGet → baseUrls (valides 60 min) → téléchargement
-        → copie dans MediaItem (dédupliquée par googlePhotoId)
+     3. Poll de la session (state PICKED ou mediaItemsSet=true)
+     4. Sync : mediaItems.list?sessionId= (paginé, 50/appel) →
+        baseUrls (valides 60 min) → téléchargement → copie dans
+        MediaItem (dédupliquée par googlePhotoId)
 
    Prérequis (voir LISEZMOI-dashboard) : GOOGLE_CLIENT_ID +
-   GOOGLE_CLIENT_SECRET, Photos Library API activée, redirect URI
+   GOOGLE_CLIENT_SECRET, API « Photos Picker API » activée
+   (photospicker.googleapis.com), redirect URI
    https://<domaine>/api/photos/google/callback enregistré.
    ═══════════════════════════════════════════════════════════════ */
 
@@ -29,10 +37,16 @@ import { prisma } from '@/lib/db';
 import { encryptSecret, decryptSecret } from '@/lib/aes-crypto';
 
 export const GOOGLE_SCOPES = [
-  'https://www.googleapis.com/auth/photospicktures.media.readonly',
+  // v43 — BON scope Picker (l'ancien « photospicktures.media.readonly »
+  // était une faute de frappe rejetée par Google : invalid_scope)
+  'https://www.googleapis.com/auth/photospicker.mediaitems.readonly',
   'openid',
   'email',
 ].join(' ');
+
+/** Endpoint officiel de la Photos Picker API (v43 — l'ancien
+    « photospickertier.googleapis.com » était une faute de frappe). */
+const PICKER_API_BASE = 'https://photospicker.googleapis.com/v1';
 
 /** Clé du bloc de configuration dans Household.settings (JSON string) */
 export const GOOGLE_CONFIG_KEY = 'googlePhotos';
@@ -45,6 +59,8 @@ export interface GooglePhotosConfig {
   pickedIds?: string[];
   /** map googlePhotoId → MediaItem.id local (déduplication de sync) */
   syncedMap?: Record<string, string>;
+  /** id de la dernière session Picker (mediaItems.list par session) */
+  lastSessionId?: string;
   lastSyncAt?: string;
 }
 
@@ -179,7 +195,7 @@ export async function refreshAccessToken(refreshTokenEnc: string): Promise<strin
 export async function createPickerSession(
   accessToken: string
 ): Promise<{ sessionId: string; pickerUri: string }> {
-  const res = await fetch('https://photospickertier.googleapis.com/v1/sessions', {
+  const res = await fetch(`${PICKER_API_BASE}/sessions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -188,10 +204,14 @@ export async function createPickerSession(
     body: JSON.stringify({}),
   });
   const data = (await res.json()) as {
-    session?: { id?: string; pickerUri?: string };
+    // la réponse EST la ressource Session (jamais enveloppée dans
+    // {session: ...} — v43 corrige ce décodage qui échouait toujours)
+    id?: string;
+    pickerUri?: string;
+    session?: { id?: string; pickerUri?: string }; // tolérance
     error?: { message?: string };
   };
-  const session = data.session;
+  const session = data.session ?? data;
   if (!res.ok || !session?.id || !session?.pickerUri) {
     throw new Error(data.error?.message || 'Ouverture du sélecteur Google impossible');
   }
@@ -208,11 +228,13 @@ export async function pollPickerSession(
   sessionId: string
 ): Promise<PickerSessionState> {
   const res = await fetch(
-    `https://photospickertier.googleapis.com/v1/sessions/${encodeURIComponent(sessionId)}`,
+    `${PICKER_API_BASE}/sessions/${encodeURIComponent(sessionId)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
   const data = (await res.json()) as {
     state?: string;
+    /** forme récente de la doc : mediaItemsSet=true → sélection faite */
+    mediaItemsSet?: boolean;
     pickedMediaItemList?: { mediaItemIds?: string[] };
     mediaItems?: { mediaItemIds?: string[] };
     error?: { message?: string };
@@ -220,18 +242,22 @@ export async function pollPickerSession(
   if (!res.ok) {
     throw new Error(data.error?.message || 'Statut de session Google illisible');
   }
-  const rawState = (data.state ?? 'UNKNOWN').toUpperCase() as PickerSessionState['state'];
+  // state explicite sinon dérivé de mediaItemsSet (formes des docs)
+  let rawState = (data.state ?? '').toUpperCase() as PickerSessionState['state'];
+  if (!['IN_PROGRESS', 'PICKED', 'EXPIRED'].includes(rawState)) {
+    rawState = data.mediaItemsSet === true ? 'PICKED' : 'IN_PROGRESS';
+  }
   const ids =
     data.pickedMediaItemList?.mediaItemIds ??
     (data.mediaItems as { mediaItemIds?: string[] } | undefined)?.mediaItemIds ??
     [];
   return {
-    state: ['IN_PROGRESS', 'PICKED', 'EXPIRED'].includes(rawState) ? rawState : 'UNKNOWN',
+    state: rawState,
     pickedIds: Array.isArray(ids) ? ids.slice(0, 200) : [],
   };
 }
 
-/* ── 3. Sync — batchGet + téléchargement ── */
+/* ── 3. Sync — mediaItems.list (par session) + téléchargement ── */
 export interface GooglePhotoMeta {
   id: string;
   baseUrl: string;
@@ -239,42 +265,55 @@ export interface GooglePhotoMeta {
   mimeType: string;
 }
 
-export async function fetchPickedMediaItems(
+/** Liste les PHOTOS choisies dans une session Picker
+    (GET photospicker.googleapis.com/v1/mediaItems?sessionId= —
+    paginé, 50 items max par appel, pageToken suivi automatiquement).
+    v43 : remplace mediaItems:batchGet de la Library API, dont les
+    scopes photoslibrary* sont SUPPRIMÉS depuis le 31/03/2025.
+    Ressource PickedMediaItem : { id, type, mediaFile:
+    { baseUrl, mimeType, filename, … } }. */
+export async function listSessionMediaItems(
   accessToken: string,
-  ids: string[]
+  sessionId: string
 ): Promise<GooglePhotoMeta[]> {
   const out: GooglePhotoMeta[] = [];
-  // batchGet : 50 ids max par appel
-  for (let i = 0; i < ids.length; i += 50) {
-    const chunk = ids.slice(i, i + 50);
-    const params = new URLSearchParams();
-    chunk.forEach((id) => params.append('mediaItemIds', id));
-    const res = await fetch(
-      `https://photoslibrary.googleapis.com/v1/mediaItems:batchGet?${params.toString()}`,
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
+  let pageToken = '';
+  do {
+    const params = new URLSearchParams({ sessionId, pageSize: '50' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const res = await fetch(`${PICKER_API_BASE}/mediaItems?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
     const data = (await res.json()) as {
-      mediaItemResults?: Array<{
-        mediaItem?: { id?: string; baseUrl?: string; filename?: string; mimeType?: string };
-        status?: { code?: number; message?: string };
+      mediaItems?: Array<{
+        id?: string;
+        type?: string;
+        mediaFile?: { baseUrl?: string; mimeType?: string; filename?: string };
       }>;
+      nextPageToken?: string;
       error?: { message?: string };
     };
     if (!res.ok) {
+      if (res.status === 404 || res.status === 403) {
+        // session expirée / supprimée → message dédié, la carte
+        // invite à rouvrir « Choisir des photos »
+        throw new Error('PICKER_SESSION_GONE');
+      }
       throw new Error(data.error?.message || 'Lecture des photos Google impossible');
     }
-    for (const r of data.mediaItemResults ?? []) {
-      const m = r.mediaItem;
-      if (m?.id && m.baseUrl && m.mimeType?.startsWith('image/')) {
+    for (const item of data.mediaItems ?? []) {
+      const f = item.mediaFile;
+      if (item.id && f?.baseUrl && f.mimeType?.startsWith('image/')) {
         out.push({
-          id: m.id,
-          baseUrl: m.baseUrl,
-          filename: m.filename || `photo-${m.id}.jpg`,
-          mimeType: m.mimeType,
+          id: item.id,
+          baseUrl: f.baseUrl,
+          filename: f.filename || `photo-${item.id}.jpg`,
+          mimeType: f.mimeType,
         });
       }
     }
-  }
+    pageToken = data.nextPageToken ?? '';
+  } while (pageToken && out.length < 200); // garde-fou identique au poll
   return out;
 }
 

@@ -11,7 +11,7 @@ import {
   refreshAccessToken,
   createPickerSession,
   pollPickerSession,
-  fetchPickedMediaItems,
+  listSessionMediaItems,
   downloadGooglePhoto,
   GooglePhotosConfig,
 } from "@/lib/google-photos";
@@ -22,12 +22,15 @@ import {
    GET  /api/photos/google          → statut (configuré ? connecté ?
                                       nb photos synchronisées ?)
    POST /api/photos/google          → actions (session dashboard) :
-     start-oauth   → URL de consentement Google (state en cookie)
-     open-picker   → session Google Picker → pickerUri (nouvel onglet)
-     poll-picker   → statut de la session ; PICKED → ids stockés
-                     + SYNCHRONISATION immédiate vers MediaItem
-     sync          → re-téléchargement des photos choisies (baseUrls
-                     fraîches) → copie dédupliquée dans MediaItem
+     start-oauth   → URL de consentement Google (state en cookie,
+                     scope photospicker.mediaitems.readonly v43)
+     open-picker   → session Google Picker → pickerUri (nouvel onglet,
+                     sessionId mémorisé)
+     poll-picker   → statut de la session ; PICKED → ids + sessionId
+                     stockés + SYNCHRONISATION immédiate vers MediaItem
+     sync          → re-téléchargement des photos de la session
+                     (mediaItems.list, baseUrls fraîches) → copie
+                     dédupliquée dans MediaItem
      disconnect    → efface la connexion Google du foyer
 
    Authentification : SESSION DASHBOARD (requireHousehold) — la
@@ -62,28 +65,50 @@ function redirectUri(req: NextRequest): string {
   return `${proto}://${host}/api/photos/google/callback`;
 }
 
-/* ── Synchro des photos choisies → bibliothèque MediaItem ── */
+/* ── Synchro des photos choisies → bibliothèque MediaItem ──
+   v43 : lecture via mediaItems.list de la session Picker
+   (photospicker.googleapis.com) — l'ancien batchGet de la Library
+   API utilisait un scope photoslibrary* SUPPRIMÉ par Google. */
 async function syncPickedPhotos(
   householdId: string,
   cfg: GooglePhotosConfig
 ): Promise<{ synced: number }> {
   if (!cfg.refreshTokenEnc) throw new Error("Google Photos non connecté");
-  if (!cfg.pickedIds?.length) throw new Error("Aucune photo choisie dans Google Photos");
+  if (!cfg.lastSessionId) {
+    throw new Error(
+      "Aucune session de sélection — cliquez d'abord sur « Choisir des photos »"
+    );
+  }
 
   const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
-  const metas = await fetchPickedMediaItems(accessToken, cfg.pickedIds.slice(0, MAX_SYNC_PHOTOS));
-  if (metas.length === 0) {
-    throw new Error("Aucune photo image accessible (les vidéos ne sont pas affichées)");
+  let metas;
+  try {
+    metas = await listSessionMediaItems(accessToken, cfg.lastSessionId);
+  } catch (error) {
+    if (error instanceof Error && error.message === "PICKER_SESSION_GONE") {
+      throw new Error(
+        "Session Google expirée — rouvrez « Choisir des photos » puis resynchronisez"
+      );
+    }
+    throw error;
   }
+  if (metas.length === 0) {
+    throw new Error(
+      "Aucune photo image accessible dans cette sélection (les vidéos ne sont pas affichées)"
+    );
+  }
+  const toSync = metas.slice(0, MAX_SYNC_PHOTOS);
 
   const config: GooglePhotosConfig = {
     ...cfg,
-    pickedIds: cfg.pickedIds,
+    pickedIds: Array.from(
+      new Set([...(cfg.pickedIds ?? []), ...toSync.map((m) => m.id)])
+    ),
     syncedMap: { ...(cfg.syncedMap ?? {}) },
     lastSyncAt: new Date().toISOString(),
   };
   let synced = 0;
-  for (const meta of metas) {
+  for (const meta of toSync) {
     const data = await downloadGooglePhoto(meta);
     const existingId = config.syncedMap?.[meta.id];
     if (existingId) {
@@ -190,6 +215,9 @@ export async function POST(req: NextRequest) {
       if (!cfg.refreshTokenEnc) return fail(400, "Google Photos non connecté");
       const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
       const session = await createPickerSession(accessToken);
+      // v43 : la session est mémorisée — la synchro (immédiate ou le
+      // bouton « Synchroniser ») relit mediaItems.list par sessionId
+      await saveGoogleConfig(householdId, { ...cfg, lastSessionId: session.sessionId });
       return NextResponse.json({ success: true, ...session });
     }
 
@@ -200,12 +228,15 @@ export async function POST(req: NextRequest) {
       if (!cfg.refreshTokenEnc) return fail(400, "Google Photos non connecté");
       const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
       const session = await pollPickerSession(accessToken, sessionId);
-      if (session.state === "PICKED" && session.pickedIds.length > 0) {
+      if (session.state === "PICKED") {
         const updated: GooglePhotosConfig = {
           ...cfg,
           pickedIds: Array.from(new Set([...(cfg.pickedIds ?? []), ...session.pickedIds])),
+          lastSessionId: sessionId,
         };
         await saveGoogleConfig(householdId, updated);
+        // la synchro liste les items DE LA SESSION (même si la liste
+        // d'ids du poll est tronquée — mediaItems.list est complet)
         const result = await syncPickedPhotos(householdId, updated);
         return NextResponse.json({
           success: true,

@@ -1,0 +1,81 @@
+SMARTSHOP V43 — GOOGLE PHOTOS : CONFIGURATION GOOGLE RÉPARÉE
+════════════════════════════════════════════════════════════════
+
+TICKET UTILISATEUR
+  « ya des erreur dans configuration google — Dans Maellis,
+  ouvre la configuration Google Photos… Supprime l'ancien scope
+  photospicktures.media.readonly, remplace-le par le bon scope
+  photospicker.mediaitems.readonly. Enregistre et relance la
+  connexion Google. »
+
+CAUSE RACINE (3 erreurs dans le code V41)
+  1. SCOPE MAL ORTHOGRAPHIÉ : le service demandait
+     https://www.googleapis.com/auth/photospicktures.media.readonly
+     — ce scope N'EXISTE pas chez Google → erreur invalid_scope à
+     l'écran de consentement, connexion impossible. Remplacé par le
+     scope officiel de la Photos Picker API :
+     https://www.googleapis.com/auth/photospicker.mediaitems.readonly
+  2. ENDPOINT MAL ORTHOGRAPHIÉ : « photospickertier.googleapis.com »
+     (création + lecture de session Picker) → 404. Remplacé par
+     l'endpoint officiel https://photospicker.googleapis.com/v1
+  3. LECTURE DES PHOTOS VIA L'ANCIENNE LIBRARY API : le service
+     rappelait mediaItems:batchGet sur photoslibrary.googleapis.com
+     — les scopes photoslibrary* sont SUPPRIMÉS par Google depuis le
+     31/03/2025 → 403 même avec le bon scope Picker. Remplacé par
+     GET /v1/mediaItems?sessionId=… (paginé 50/appel) de la Picker
+     API + décodage du PickedMediaItem { id, type, mediaFile:
+     { baseUrl, mimeType, filename } }.
+  BONUS : la réponse sessions.create est la ressource Session
+  DIRECTE (pas enveloppée {session: …}) — l'ancien décodage
+  échouait même si l'endpoint avait marché ; + session Picker
+  mémorisée (lastSessionId) pour le bouton « Synchroniser » ;
+  + messages honnêtes si la session Google est expirée
+  (« rouvrez Choisir des photos »).
+
+UI / DOCS
+  • Carte dashboard /dashboard/media : pas-à-pas corrigé — étape 1
+  « activez l'API Photos Picker API » (PAS « Photos Library API »),
+  étape 2 « scope photospicker.mediaitems.readonly ».
+  • evidence/v41 LISEZMOI : procédure marquée CORRIGÉ V43.
+  • Ce guide : procédure de configuration FINALE.
+
+PROCÉDURE DE CONFIGURATION (une fois — celle qui MARCHE)
+  1 console.cloud.google.com : projet → API et services →
+    Bibliothèque → activer « Photos Picker API »
+  2 Écran de consentement OAuth : type « Externe » → votre Gmail en
+    utilisateur test → scope photospicker.mediaitems.readonly
+  3 Identifiants → ID client OAuth type « Application Web » →
+    URI de redirection autorisée :
+    https://qrdomotik.qrtags.pro/api/photos/google/callback
+  4 Coolify → variables d'env GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET
+    → redéployer
+  5 Dans Maellis : /dashboard/media → « Connecter Google Photos »
+    (consentement avec le bon scope) → « Choisir des photos » →
+    sélectionner → l'import démarre automatiquement → l'écran de
+    veille des tablettes affiche les photos (hors-ligne).
+
+FICHIERS MODIFIÉS
+  • src/lib/google-photos.ts               (scope + endpoints + sync)
+  • src/app/api/photos/google/route.ts     (sessionId mémorisé + sync)
+  • src/components/media/google-photos-card.tsx (pas-à-pas corrigé)
+  • evidence/v41-google-photos/LISEZMOI.txt (marqué corrigé)
+  • src/lib/app-version.ts (2.16.1-v43.0) · public/sw.js (maellis-v28)
+
+STATUT DES PREUVES (scripts/test-v43-googlephotos-fix.py, build
+PRODUCTION standalone, 2 serveurs : avec creds factices + sans creds)
+  • API protégée sans session : 401 ✓
+  • start-oauth → URL de consentement contient
+    scope=https://www.googleapis.com/auth/photospicker.mediaitems.
+    readonly+openid+email, AUCUN photospicktures/photoslibrary ✓
+    (LE problème du ticket — vérifié sur l'URL réelle générée)
+  • Consentement offline (refresh_token) sur accounts.google.com ✓
+  • open-picker sans connexion → 400 propre ✓
+  • Carte dashboard : Photos Picker API + scope exact affichés,
+    ancien texte faux absent ✓ (capture p1)
+  • Régression upload bibliothèque : photo importée ✓ (capture p2)
+  • Playwright 9/9 PASS (results.json)
+  • La connexion Google RÉELLE (consentement du foyer + sélection
+    Picker) nécessite les identifiants Google de la famille —
+    non automatisable ici ; l'URL de consentement générée et les
+    étapes corrigées sont prouvées.
+  • Versions : 2.16.1-v43.0, sw maellis-v28

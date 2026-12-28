@@ -26,9 +26,16 @@ SÉCURITÉ
   • bornes : 100 photos max/sync, 4 Mo/photo, images uniquement
 
 CONFIGURATION (une fois — voir carte dans le dashboard pour l'URI)
-  1 console.cloud.google.com : projet + activer « Photos Library API »
+  ⚠️ CORRIGÉ V43 : la procédure ci-dessous avait 2 erreurs (API
+  activée + scope mal orthographié) — la version corrigée est
+  appliquée dans la carte du dashboard et le guide v43
+  (evidence/v43-google-photos-fix/LISEZMOI.txt).
+  1 console.cloud.google.com : projet + activer « Photos Picker API »
+    (photospicker.googleapis.com) — PAS « Photos Library API »
   2 Écran de consentement : Externe + votre Gmail en utilisateur
-    test + scope photospicktures.media.readonly
+    test + scope photospicker.mediaitems.readonly
+    (l'ancien « photospicktures.media.readonly » ci-dessous était
+    FAUX — Google le rejetait avec invalid_scope)
   3 Identifiants → ID client OAuth (Web) → URI de redirection :
     https://<domaine>/api/photos/google/callback
   4 Variables d'env Coolify : GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET
