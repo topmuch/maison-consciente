@@ -67,6 +67,9 @@ const PUBLIC_API_PATHS = [
   "/api/smart-shop/sse", // SSE SmartShop — session OU token QR membre OU slug de zone (résolution foyer dans le handler)
   "/api/shop/places", // Itinéraire SmartShop — supermarchés proches via OpenStreetMap Overpass (données OSM publiques, rate-limit + cache dans le handler, aucune donnée foyer)
   "/api/shop/geocode", // Géocodage du supermarché v38 — Nominatim (données OSM publiques, rate-limit + cache dans le handler, aucune donnée foyer)
+  "/api/calls", // Sonnette interne v39 — appels entre pièces (zone OU token membre, validés dans le handler, rate-limit 60/min, SSE + push)
+  "/api/calls/dnd", // Sonnette interne v39 — Ne pas déranger du membre (SON token, validé dans le handler)
+  "/api/quick-messages", // Sonnette interne v39 — messages rapides personnalisés (zone OU token membre, CRUD validé dans le handler)
   "/api/alerts", // Alertes familiales — protégé par CRON_SECRET en interne
   "/api/voice/command", // Orbe vocal du portail — foyer dérivé de la session OU du zoneSlug
   "/api/voice/history", // Historique vocal du portail — foyer dérivé du zoneSlug

@@ -1,0 +1,38 @@
+SMARTSHOP V39 — SONNETTE INTERNE (intercom entre pièces)
+═══════════════════════════════════════════════════════════
+
+Ce que fait cette version
+  • Dans chaque QR Zone (Salon, Cuisine, Chambre…) : card
+    « 🔔 APPELER UN MEMBRE » (membres + pièce actuelle + statut
+    en ligne) → picker → modale d'envoi avec les 5 catégories de
+    messages rapides (Repas/Maison/Routine/Urgent/Affection),
+    message personnalisé (200 car.) et message vocal (30 s).
+  • RÉCEPTION TEMPS RÉEL sur la tablette de la pièce du
+    destinataire (SSE <2 s, repli polling 10 s) : ding dong Web
+    Audio (3 bips si URGENT) + annonce Amina + écran plein avec
+    « ✅ J'ARRIVE » / « ⏰ PLUS TARD ».
+  • L'expéditeur est notifié en direct (toast + voix) de la
+    réponse ; historique « 📢 MESSAGES RÉCENTS » (10 derniers,
+    badges statuts, bouton 🔄 Renvoyer).
+  • QR personnel /m/<token> : appels reçus + réglages NE PAS
+    DÉRANGER (Nuit 22-7 h : seuls URGENT sonnent · Réunion :
+    silencieux · Sieste : visuel) — un enfant peut toujours
+    appeler ses parents (bypass serveur).
+  • MODE TABLETTE ALWAYS-ON : Wake Lock + boucle audio
+    silencieuse + cadre photo d'inactivité (90 s).
+  • Push OneSignal en repli (app fermée) si configuré.
+
+Nouvelles APIs (token = portail : zone OU membre)
+  POST/GET /api/calls        send·received·answer·later·resend·
+                             history·pending·stats
+  GET/POST /api/calls/dnd    config Ne pas déranger du membre
+  GET/POST /api/quick-messages  messages rapides personnalisés
+
+Nouveaux modèles Prisma : InternalCall, QuickMessage.
+
+Statut des preuves
+  • APIs runtime : 24/24 PASS (scripts/test-v39-api.sh)
+  • Unit DND (blocage nuit, bypass enfant) : 9/9 PASS
+  • Playwright : 15/15 PASS (scripts/test-v39-sonnette.py,
+    captures p1→p13 + results.json)
+  • Versions : 2.16.1-v39.0, sw maellis-v24

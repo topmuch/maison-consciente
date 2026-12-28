@@ -1,8 +1,17 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
+import { toast } from 'sonner';
+import { CallCard } from '@/components/scan/call-modal';
+import { CallHistory } from '@/components/scan/call-history';
+import { CallReceivedOverlay } from '@/components/scan/call-received';
+import { CallIdleOverlay } from '@/components/scan/call-idle';
+import { bindWakeLockOnVisibility, keepAudioAlive, keepScreenOn } from '@/lib/tablet-mode';
+import { playCallAnswered } from '@/lib/ding-dong';
+import { speak } from '@/lib/maellis-voice';
+import type { InternalCallPayload } from '@/lib/quick-messages';
 import {
   MapPin,
   Wrench,
@@ -498,6 +507,13 @@ export function ScanPortalView({
   // ── Présence unifiée (FIX) : tenue dans l'état du composant pour se
   // rafraîchir immédiatement après « C'est moi ! » (voir refreshFamilyStatus).
   const [familyStatus, setFamilyStatus] = useState<ScanResult['familyStatus'] | null>(null);
+  // ── Sonnette interne (v39) : appels temps réel entre pièces ──
+  const [incomingCall, setIncomingCall] = useState<InternalCallPayload | null>(null);
+  const [callRefresh, setCallRefresh] = useState(0); // déclenche le rechargement des cards Sonnette
+  const incomingCallRef = useRef<InternalCallPayload | null>(null);
+  const sentCallIdsRef = useRef<Set<string>>(new Set()); // appels envoyés DEPUIS ce portail
+  const dismissedCallsRef = useRef<Set<string>>(new Set()); // appels fermés sans réponse
+  const zoneNameRef = useRef<string>('');
 
   const zoneSlug = decodeURIComponent(slug);
 
@@ -745,6 +761,9 @@ export function ScanPortalView({
   // Réf. de l'onglet courant pour les écouteurs SSE (sans re-souscrire)
   const tabRef = useRef(tab);
   tabRef.current = tab;
+  incomingCallRef.current = incomingCall;
+  zoneNameRef.current =
+    state.status === 'success' ? state.data.zone.name : zoneNameRef.current;
 
   /* ── Temps réel (SSE) : un message laissé sur l'QR entrée met à jour
      le badge de l'onglet Messages — et rafraîchit la liste si elle est ouverte ── */
@@ -766,8 +785,155 @@ export function ScanPortalView({
         setEntryUnreadState((prev) => (prev ?? 0) + 1);
       }
     });
+
+    /* ── SONNETTE INTERNE (v39) : un appel pour quelqu'un de CETTE pièce
+          (ou dont la pièce est inconnue) sonne sur cette tablette ── */
+    es.addEventListener('internal-call', (e) => {
+      try {
+        const call = JSON.parse((e as MessageEvent).data) as InternalCallPayload;
+        setCallRefresh((c) => c + 1); // l'historique et les compteurs se rechargent
+        const zone = zoneNameRef.current.trim().toLowerCase();
+        const target = call.toRoomLabel?.trim().toLowerCase() ?? '';
+        if (zone && (target === zone || target === '')) {
+          setIncomingCall((prev) => (prev?.id === call.id ? prev : call));
+        }
+      } catch {
+        /* payload SSE invalide — ignoré */
+      }
+    });
+
+    /* Réponse de l'appel : overlay fermé si c'était CETTE tablette,
+       notification si CE portail était l'expéditeur */
+    es.addEventListener('internal-call-answered', (e) => {
+      try {
+        const data = JSON.parse((e as MessageEvent).data) as {
+          callId: string;
+          toName: string;
+          answerText: string;
+          kind?: string;
+        };
+        setCallRefresh((c) => c + 1);
+        if (incomingCallRef.current?.id === data.callId) {
+          dismissedCallsRef.current.add(data.callId);
+          setIncomingCall(null); // répondu depuis un autre appareil de la pièce
+        }
+        if (sentCallIdsRef.current.has(data.callId)) {
+          playCallAnswered();
+          toast.success(
+            data.kind === 'later'
+              ? `⏰ ${data.toName} répondra plus tard`
+              : `✅ ${data.toName} : ${data.answerText}`
+          );
+          speak(
+            data.kind === 'later'
+              ? `${data.toName} verra le message plus tard.`
+              : `${data.toName} répond : ${data.answerText}.`
+          );
+        }
+      } catch {
+        /* payload SSE invalide — ignoré */
+      }
+    });
+
+    /* Statuts (delivered / read) → badges de l'historique */
+    es.addEventListener('internal-call-status', () => setCallRefresh((c) => c + 1));
+
     return () => es.close();
   }, [portalLive, zoneSlug]);
+
+  /* ── Sonnette : un appel envoyé depuis CE portail est tracé pour
+        la notification de réponse (événement émis par CallModal) ── */
+  useEffect(() => {
+    const onCallSent = (e: Event) => {
+      const id = (e as CustomEvent<{ callId: string }>).detail?.callId;
+      if (id) sentCallIdsRef.current.add(id);
+      setCallRefresh((c) => c + 1);
+    };
+    window.addEventListener('maellis-call-sent', onCallSent);
+    return () => window.removeEventListener('maellis-call-sent', onCallSent);
+  }, []);
+
+  /* ── Sonnette : FILET DE SÉCURITÉ — si le SSE a raté un événement
+        (Wi-Fi tablette, reconnexion), un polling toutes les 10 s
+        récupère les appels en attente destinés à CETTE pièce.
+        Les appels fermés sans réponse (60 s) ne se ré-affichent pas. ── */
+  useEffect(() => {
+    if (!portalLive) return;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/calls?zoneSlug=${encodeURIComponent(zoneSlug)}&action=pending`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json();
+        if (!data?.success || !Array.isArray(data.calls)) return;
+        const zone = zoneNameRef.current.trim().toLowerCase();
+        const candidate = (data.calls as Array<{
+          id: string;
+          toRoomLabel: string | null;
+        }>).find((c) => {
+          if (dismissedCallsRef.current.has(c.id)) return false;
+          const target = c.toRoomLabel?.trim().toLowerCase() ?? '';
+          return target === zone || target === '';
+        });
+        if (candidate && !incomingCallRef.current) {
+          // Recharge le payload complet (audio inclus) via history
+          const hres = await fetch(
+            `/api/calls?zoneSlug=${encodeURIComponent(zoneSlug)}&action=history&limit=10`,
+            { cache: 'no-store' }
+          );
+          const hdata = await hres.json();
+          const full = (hdata?.calls ?? []).find(
+            (c: { id: string; audioBase64: string | null }) => c.id === candidate.id
+          );
+          if (full) {
+            setIncomingCall({
+              id: full.id,
+              fromMemberId: null,
+              fromName: full.fromName,
+              fromRoomLabel: full.fromRoomLabel,
+              toMemberId: '',
+              toName: full.toName,
+              toRoomLabel: full.toRoomLabel,
+              kind: full.kind,
+              categoryId: full.categoryId,
+              messageId: null,
+              text: full.text,
+              audioBase64: full.audioBase64,
+              audioDuration: full.audioDuration,
+              urgent: full.urgent,
+              silent: false,
+              createdAt: full.createdAt,
+            });
+          }
+        }
+      } catch {
+        /* réseau — le prochain tick réessaie */
+      }
+    };
+    const t = setInterval(() => void poll(), 10000);
+    return () => clearInterval(t);
+  }, [portalLive, zoneSlug]);
+
+  /* Fermeture SANS réponse (60 s) : mémorise l'appel pour ne pas le ré-afficher */
+  const closeIncomingCall = useCallback(() => {
+    if (incomingCallRef.current) dismissedCallsRef.current.add(incomingCallRef.current.id);
+    setIncomingCall(null);
+  }, []);
+
+  /* ── MODE TABLETTE ALWAYS-ON (v39) : écran allumé (Wake Lock) +
+        audio toujours prêt (boucle silencieuse) tant que le portail
+        est vivant — les appels arrivent même après des heures ── */
+  useEffect(() => {
+    if (!portalLive) return;
+    void keepScreenOn();
+    const unbindVis = bindWakeLockOnVisibility();
+    const stopAudio = keepAudioAlive();
+    return () => {
+      unbindVis();
+      stopAudio();
+    };
+  }, [portalLive]);
 
   /* ── « Lance la playlist X » (voix) → ouvre la modale Diffuser sur TV
      avec le mode d'emploi pas à pas (événement émis par l'orbe vocal) ── */
@@ -1418,6 +1584,10 @@ export function ScanPortalView({
 
                           {/* ═══ Menu du jour (Cuisine) — module maison ═══ */}
                           {isKitchen && <MenuCard accent={accent} menu={d.menu} delay={0.08} showWeek={false} />}
+
+                          {/* ═══ SONNETTE INTERNE (v39) — appeler un membre + messages récents ═══ */}
+                          <CallCard accent={accent} zoneSlug={zoneSlug} zoneName={d.zone.name} refreshKey={callRefresh} />
+                          <CallHistory accent={accent} zoneSlug={zoneSlug} refreshKey={callRefresh} />
 
                           {/* À la une (héros multimédia réel) */}
                           {heroItem && (
@@ -2477,6 +2647,28 @@ export function ScanPortalView({
                     minute: '2-digit',
                   })}
                 </motion.p>
+
+                {/* ═══ SONNETTE INTERNE (v39) — écran de réception plein écran
+                       (ding dong + Amina + J'arrive / Plus tard) ═══ */}
+                <AnimatePresence>
+                  {incomingCall && (
+                    <CallReceivedOverlay
+                      call={incomingCall}
+                      zoneSlug={zoneSlug}
+                      onClose={closeIncomingCall}
+                    />
+                  )}
+                </AnimatePresence>
+
+                {/* ═══ MODE TABLETTE (v39) — cadre photo d'inactivité :
+                       horloge + pièce ; se dissout au moindre toucher
+                       et laisse passer les appels entrants ═══ */}
+                <CallIdleOverlay
+                  zoneName={zoneNameRef.current || 'Maison'}
+                  accent={accent}
+                  pendingCount={0}
+                  enabled={!incomingCall && state.status === 'success'}
+                />
 
                 {/* ═══ Lecteur « À la une » plein écran ═══ */}
                 <AnimatePresence>

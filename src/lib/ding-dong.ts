@@ -116,3 +116,53 @@ export function playLoudFanfare(): void {
   tone(1568, now + 0.6, 0.55, 0.3);
   vibrate([120, 60, 120]);
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   SONNETTE INTERNE (v39) — sonnerie d'appel entre pièces
+   ═══════════════════════════════════════════════════════════════ */
+
+/** Son de confirmation côté EXPÉDITEUR — appel bien parti */
+export function playCallSent(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  tone(740, now, 0.12, 0.5);
+  tone(1108, now + 0.1, 0.16, 0.45);
+  vibrate(40);
+}
+
+/**
+ * SONNERIE de réception d'appel — ding dong classique doux
+ * (660 → 880 Hz, le « ding dong » de la maison) ou 3 bips
+ * rapides à 880 Hz si URGENT, + vibration longue.
+ */
+export function playCallRing(urgent = false): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  if (urgent) {
+    // Urgent : 3 bips rapides percutants (sawtooth léger pour percer)
+    [0, 0.22, 0.44].forEach((d) => {
+      tone(880, now + d, 0.16, 0.85, 'triangle');
+      tone(1760, now + d, 0.08, 0.25);
+    });
+    vibrate([200, 100, 200, 100, 200]);
+  } else {
+    // Ding dong classique à deux notes chaudes
+    tone(660, now, 0.3, 0.75);
+    tone(1318, now, 0.14, 0.2);
+    tone(880, now + 0.3, 0.42, 0.75);
+    tone(1760, now + 0.3, 0.18, 0.18);
+    vibrate(100);
+  }
+}
+
+/** Le destinataire a répondu « J'arrive » — clochette encourageante */
+export function playCallAnswered(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  tone(988, now, 0.14, 0.6);
+  tone(1318, now + 0.13, 0.2, 0.6);
+  vibrate([60, 40, 60]);
+}

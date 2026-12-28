@@ -96,6 +96,9 @@ model Household {
   aminaSuggestions   AminaSuggestion[]
   aminaRequestLogs   AminaRequestLog[]
   voiceMessages      VoiceMessage[]
+  /** ═══ SONNETTE INTERNE (v39) — intercom entre pièces ═══ */
+  internalCalls      InternalCall[]
+  quickMessages      QuickMessage[]
   activities         Activity[]
   safeArrivals       SafeArrival[]
   whatsappNumber     String?
@@ -1959,4 +1962,68 @@ model AminaSuggestion {
   @@unique([householdId, dedupKey])
   @@index([householdId, status, createdAt(sort: Desc)])
   @@index([householdId, type])
+}
+
+/**
+ * ═══ INTERNAL CALL — Sonnette Interne (v39) ═══
+ * Intercom domestique : un membre (QR personnel) ou une pièce
+ * (QR de zone) appelle un membre de la famille via un message
+ * rapide (5 catégories), un texte libre ou un message vocal.
+ * Temps réel : broadcast SSE « internal-call » au foyer (ding dong
+ * + annonce Amina sur les tablettes) ; repli push OneSignal si
+ * personne n'écoute (app fermée).
+ * Statuts : sent → delivered (écran d'appel affiché) → read
+ * (« Plus tard ») → answered (« J'arrive » + réponse).
+ */
+model InternalCall {
+  id             String    @id @default(uuid())
+  householdId    String
+  fromMemberId   String? // membre identifié (QR personnel) — null = pièce anonyme
+  fromName       String // « Ousmane » ou « QR Salon »
+  fromZoneId     String? // pièce d'origine
+  fromRoomLabel  String // « Salon » — utilisée par l'annonce Amina
+  toMemberId     String
+  toName         String
+  toZoneId       String? // pièce où se trouve le destinataire (dernier scan)
+  toRoomLabel    String? // « Cuisine » — affichée à l'expéditeur
+  kind           String    @default("quick") // "quick" | "custom" | "voice"
+  categoryId     String? // repas | maison | routine | urgent | affection
+  messageId      String? // id du message rapide (dinner_ready…)
+  text           String // texte affiché/annoncé
+  audioBase64    String? // message vocal (data:audio/…;base64, ≤ 30 s)
+  audioDuration  Int       @default(0)
+  urgent         Boolean   @default(false)
+  status         String    @default("sent") // sent | delivered | read | answered
+  answerText     String? // « J'arrive » | « Plus tard » | réponse libre
+  answeredAt     DateTime?
+  deliveredAt    DateTime?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, createdAt(sort: Desc)])
+  @@index([householdId, toMemberId, status])
+  @@index([householdId, fromMemberId])
+}
+
+/**
+ * ═══ QUICK MESSAGE — Sonnette Interne (v39) ═══
+ * Messages personnalisés du foyer (les défauts des 5 catégories
+ * vivent dans src/lib/quick-messages.ts — toujours disponibles).
+ * usageCount : compteur d'usage réel incrémenté à chaque envoi.
+ */
+model QuickMessage {
+  id          String     @id @default(uuid())
+  householdId String
+  category    String // repas | maison | routine | urgent | affection
+  text        String
+  icon        String     @default("🔔")
+  usageCount  Int        @default(0)
+  isDefault   Boolean    @default(false) // copie préremplie créée au 1er usage
+  createdBy   String     @default("member") // "member" | userId
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  household   Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, category])
 }

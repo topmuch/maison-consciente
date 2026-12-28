@@ -1,0 +1,77 @@
+[
+  {
+    "id": "T0.1 portail salon + card Appeler un membre",
+    "ok": true,
+    "detail": "card visible dans l accueil"
+  },
+  {
+    "id": "T1.1 membres listés (Aminata · Cuisine · En ligne)",
+    "ok": true,
+    "detail": "chips membres"
+  },
+  {
+    "id": "T2.1 picker « Qui appeler ? » ouvert",
+    "ok": true,
+    "detail": "ÉCRAN 1 spec"
+  },
+  {
+    "id": "T3.1 modale + 5 catégories de messages",
+    "ok": true,
+    "detail": "ÉCRAN 2 spec"
+  },
+  {
+    "id": "T4.1 message rapide sélectionné (CHOISI)",
+    "ok": true,
+    "detail": "🍲 Le dîner est prêt"
+  },
+  {
+    "id": "T4.2 confirmation côté expéditeur",
+    "ok": true,
+    "detail": "toast « ✅ Appel envoyé à Aminata »"
+  },
+  {
+    "id": "T5.1 réception plein écran (SSE/repli ≤15 s)",
+    "ok": true,
+    "detail": "AMINATA · depuis le Salon · message"
+  },
+  {
+    "id": "T5.2 boutons « J'ARRIVE / PLUS TARD »",
+    "ok": true,
+    "detail": "ÉCRAN 3 spec"
+  },
+  {
+    "id": "T6.1 réponse J'ARRIVE envoyée",
+    "ok": true,
+    "detail": "toast confirmation destinataire"
+  },
+  {
+    "id": "T7.1 expéditeur notifié (SSE answered)",
+    "ok": true,
+    "detail": "toast « ✅ Aminata : J'arrive »"
+  },
+  {
+    "id": "T8.1 historique : appel + badge Répondu + Renvoyer",
+    "ok": true,
+    "detail": "📢 MESSAGES RÉCENTS"
+  },
+  {
+    "id": "T9.1 QR personnel : Sonnette + 3 modes DND",
+    "ok": true,
+    "detail": "/m/<token> Aminata"
+  },
+  {
+    "id": "T9.2 Mode Réunion persisté (API)",
+    "ok": true,
+    "detail": "dnd.meeting = true"
+  },
+  {
+    "id": "T10.1 cadre photo inactivité (90 s)",
+    "ok": true,
+    "detail": "horloge + pièce + aide tactile"
+  },
+  {
+    "id": "T10.2 toucher dissout le cadre",
+    "ok": true,
+    "detail": "retour au portail"
+  }
+]

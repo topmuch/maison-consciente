@@ -41,6 +41,7 @@ import {
   MapPin,
   Mic,
   Moon,
+  BellRing,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -59,6 +60,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { CompletedListData } from '@/components/scan/portal-widgets';
 import { VoiceMessagesInbox } from '@/components/scan/voice-messages-inbox';
+import { MemberCallPanel } from '@/components/scan/call-member-panel';
 import { AdminPanel } from '@/components/scan/admin-panel';
 import { MemberAvatar } from '@/components/scan/family-widgets';
 import type { PantryItem, PortalBudget, PurchaseHistoryItem } from '@/components/scan/portal-widgets';
@@ -660,6 +662,15 @@ export function MemberScanClient({ token }: { token: string }) {
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-white/70" />
         </Link>
+
+        {/* SONNETTE INTERNE (v39) — appels reçus + Ne pas déranger */}
+        <div className="mt-5 text-left">
+          <div className="mb-2 flex items-center gap-2">
+            <BellRing className="h-4 w-4" style={{ color: PURPLE }} />
+            <h3 className="text-sm font-bold" style={{ color: txtMain }}>Sonnette interne</h3>
+          </div>
+          <MemberCallPanel memberToken={token} dark={dark} />
+        </div>
 
         {/* MESSAGES VOCAUX personnalisés — « Mes messages » + famille (v25.0) */}
         <div className="mt-5 text-left">
