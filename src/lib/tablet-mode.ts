@@ -125,8 +125,11 @@ export function exitFullscreen(): void {
   }
 }
 
-/* ── INACTIVITÉ (pour l'overlay IdleScreen) ── */
-export const IDLE_AFTER_SEC = 90;
+/* ── INACTIVITÉ (pour l'overlay IdleScreen) ──
+   v42 : la spec premium fixe la veille à 60 s (l'ancien 90 s
+   laissait l'écran portail trop longtemps sur les tablettes
+   murales). Overridable par URL ?idle=<sec> (voir use-idle-screen). */
+export const IDLE_AFTER_SEC = 60;
 
 /** Events d'interaction qui réinitialisent le compteur d'inactivité */
 export const IDLE_RESET_EVENTS: Array<keyof WindowEventMap> = [

@@ -70,6 +70,11 @@ const PUBLIC_API_PATHS = [
   "/api/calls", // Sonnette interne v39 — appels entre pièces (zone OU token membre, validés dans le handler, rate-limit 60/min, SSE + push)
   "/api/calls/dnd", // Sonnette interne v39 — Ne pas déranger du membre (SON token, validé dans le handler)
   "/api/quick-messages", // Sonnette interne v39 — messages rapides personnalisés (zone OU token membre, CRUD validé dans le handler)
+  "/api/weather", // Écran de veille premium v42 — météo Open-Meteo du lieu du foyer (zone optionnelle, cache disque WeatherCache, rate-limit dans le handler ; données météo publiques)
+  "/api/menu", // Écran de veille premium v42 — menu du jour par foyer (houseId du chemin + zoneSlug re-validés : la zone doit APPARTENIR au foyer ; /api/menu dashboard garde son requireHousehold dans le handler)
+  "/api/events", // Écran de veille premium v42 — prochain RDV/agenda (houseId + zoneSlug re-validés dans le handler)
+  "/api/photos", // Écran de veille premium v42 — slideshow photos de la famille (houseId + zoneSlug re-validés ; /api/photos/google garde son requireHousehold + state OAuth dans le handler)
+  "/api/fridge", // Écran de veille premium v42 — alertes péremption frigo (houseId + zoneSlug re-validés ; /api/fridge dashboard garde son requireRole dans le handler)
   "/api/alerts", // Alertes familiales — protégé par CRON_SECRET en interne
   "/api/voice/command", // Orbe vocal du portail — foyer dérivé de la session OU du zoneSlug
   "/api/voice/history", // Historique vocal du portail — foyer dérivé du zoneSlug

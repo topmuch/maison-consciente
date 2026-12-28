@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { CallCard } from '@/components/scan/call-modal';
 import { CallHistory } from '@/components/scan/call-history';
 import { CallReceivedOverlay } from '@/components/scan/call-received';
-import { CallIdleOverlay } from '@/components/scan/call-idle';
+import { IdleScreen } from '@/components/scan/idle/idle-screen';
 import { bindWakeLockOnVisibility, keepAudioAlive, keepScreenOn } from '@/lib/tablet-mode';
 import { playCallAnswered } from '@/lib/ding-dong';
 import { speak } from '@/lib/maellis-voice';
@@ -2665,18 +2665,19 @@ export function ScanPortalView({
                   )}
                 </AnimatePresence>
 
-                {/* ═══ MODE TABLETTE (v40) — cadre photo 6 blocs :
-                       horloge · météo · présences · menu · RDV · photos ;
-                       se dissout au moindre toucher et laisse passer
-                       les appels entrants ; veilleuse 22 h–7 h ═══ */}
-                <CallIdleOverlay
+                {/* ═══ MODE TABLETTE (v42) — ÉCRAN DE VEILLE PREMIUM :
+                       photo de famille en fond, 9 zones glassmorphism
+                       (sidebar pièces · horloge · météo · présences ·
+                       menu · RDV · frigo · orbe Amina · appels en attente),
+                       mode nuit veilleuse 22 h–7 h ; se dissout au moindre
+                       toucher et laisse passer les appels entrants ═══ */}
+                <IdleScreen
                   zoneSlug={zoneSlug}
                   zoneName={zoneNameRef.current || 'Maison'}
                   accent={accent}
-                  weather={state.status === 'success' ? state.data.weather : null}
-                  photos={(state.status === 'success' ? state.data.mediaLibrary : undefined) ?? []}
-                  health={(state.status === 'success' ? state.data.health : undefined) ?? []}
                   enabled={!incomingCall && state.status === 'success'}
+                  fallbackWeather={state.status === 'success' ? state.data.weather : null}
+                  fallbackPhotos={(state.status === 'success' ? state.data.mediaLibrary : undefined) ?? []}
                 />
 
                 {/* ═══ Lecteur « À la une » plein écran ═══ */}

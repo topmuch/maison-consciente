@@ -1,0 +1,174 @@
+{
+  "version": "2.16.1-v42.0",
+  "module": "Écran de veille premium",
+  "date": "2026-12-28 17:10:20",
+  "passed": 33,
+  "failed": 0,
+  "results": [
+    {
+      "test": "Z1 sidebar — ≥5 pièces du foyer",
+      "pass": true,
+      "detail": "count=5"
+    },
+    {
+      "test": "Z1 sidebar — pièce active = Salon (glow)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z1 sidebar — marque Maellis",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z2 horloge — HH:mm réel",
+      "pass": true,
+      "detail": "17:08"
+    },
+    {
+      "test": "Z2 horloge — jour de la semaine en majuscules (CSS)",
+      "pass": true,
+      "detail": "uppercase"
+    },
+    {
+      "test": "Z3 météo — température affichée (28°)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z3 météo — humidité",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z3 météo — coucher du soleil",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z4 présences — Ousmane présent",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z4 présences — Aminata présente",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z4 présences — depuis HH:mm",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z5 menu — Thieboudienne (dîner)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z5 menu — note chef réelle",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z5 menu — 2 repas",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z6 RDV — Dentiste Léa",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z6 RDV — lieu réel",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z6 RDV — countdown teal",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z7 frigo — poulet expire aujourd'hui",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z7 frigo — produits frais",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z8 orbe — « Hey <assistant> » (nom réel du foyer)",
+      "pass": true,
+      "detail": "dites « hey maellis »"
+    },
+    {
+      "test": "Z9 badge — absent quand aucun appel en attente",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "INT appel envoyé depuis la Cuisine (API réelle)",
+      "pass": true,
+      "detail": "{'success': True, 'blocked': False, 'silent': False, 'callId': 'da2dd853-8946-440e-89dd-6cf3d002fddc', 'toRoomLabel': 'S"
+    },
+    {
+      "test": "INT veille→appel — dissolution + overlay plein écran (SSE)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "INT appel→veille — retour automatique de la veille",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "Z9 badge — « 1 appel en attente » après auto-fermeture",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "NUIT html.night-mode posé",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "NUIT horloge ambre #FFB347",
+      "pass": true,
+      "detail": "rgb(255, 179, 71)"
+    },
+    {
+      "test": "NUIT widgets adoucis (opacity 0.7)",
+      "pass": true,
+      "detail": "0.7"
+    },
+    {
+      "test": "NUIT luminosité réduite (brightness 0.2)",
+      "pass": true,
+      "detail": "brightness(0.2) contrast(0.8)"
+    },
+    {
+      "test": "PORTRAIT classe idle-portrait",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "PORTRAIT grille 2 colonnes",
+      "pass": true,
+      "detail": "cols=2"
+    },
+    {
+      "test": "PORTRAIT sidebar réduite (64 px)",
+      "pass": true,
+      "detail": "width=64"
+    },
+    {
+      "test": "NAV tap sidebar → portail Cuisine",
+      "pass": true,
+      "detail": "http://localhost:3100/scan/cuisine-test39"
+    }
+  ]
+}

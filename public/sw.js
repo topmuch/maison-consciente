@@ -25,12 +25,15 @@
    • Version: maellis-v22 (v37 — purge des caches v21 : scanner
      résolution native, voix navigation/clôture, famille corrigée)
    • Version: maellis-v25 (v40 — purge des caches v24 : veille 6 blocs + confirmation)
+   • Version: maellis-v27 (v42 — purge des caches v26 : écran de veille
+     PREMIUM 9 zones — sidebar pièces néon, météo cache disque,
+     RDV fusionné, frigo, orbe Amina, slideshow photos, mode nuit)
    • Version: maellis-v24 (v39 — purge des caches v23 : sonnette interne)
    • Version: maellis-v23 (v38 — purge des caches v22 : géocodage
      supermarché OSM + carte épingle dans le formulaire admin)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v26";
+const CACHE_VERSION = "maellis-v27";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;

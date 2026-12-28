@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Playfair_Display } from "next/font/google";
+import { Inter, Playfair_Display, Sora } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 
@@ -12,6 +12,15 @@ const inter = Inter({
 const playfair = Playfair_Display({
   variable: "--font-playfair",
   subsets: ["latin"],
+  display: "swap",
+});
+
+/* Sora — typographie premium de l'écran de veille tablette (v42) :
+   titres 700-800, corps 400-500, chiffres d'horloge/température 300. */
+const sora = Sora({
+  variable: "--font-sora",
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800"],
   display: "swap",
 });
 
@@ -41,7 +50,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr" suppressHydrationWarning>
-      <body className={`${inter.variable} ${playfair.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${playfair.variable} ${sora.variable} font-sans antialiased`}>
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -1,0 +1,699 @@
+/* ═══════════════════════════════════════════════════════════════
+   ÉCRAN DE VEILLE PREMIUM (v42) — Maellis
+
+   Design system premium inspiré des dashboards domotiques
+   luxueux : photo de famille en fond, overlay dégradé violet,
+   widgets glassmorphism flottants, sidebar néon des pièces,
+   orbe vocal Amina animé, mode nuit 22 h–7 h.
+
+   Layout 9 zones (≥1024 px, tablette paysage) :
+     1 sidebar  |  2 horloge          |  3 météo
+     4 présences|  5 menu             |  (colonne droite)
+     6 RDV      |                     |  7 frigo
+     8 orbe vocal (bas centre)        |  9 appels en attente (haut)
+   Portrait (768–1023) : sidebar 64 px, widgets en 2 colonnes,
+   horloge réduite. Desktop (≥1400) : espacements étendus.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── VARIABLES DE THÈME ── */
+.idle-screen {
+  --idle-text: #ffffff;
+  --idle-text-soft: rgba(255, 255, 255, 0.7);
+  --idle-text-faint: rgba(255, 255, 255, 0.45);
+  --idle-glass: rgba(255, 255, 255, 0.08);
+  --idle-glass-strong: rgba(255, 255, 255, 0.12);
+  --idle-border: rgba(255, 255, 255, 0.12);
+  --idle-violet: #8b5cf6;
+  --idle-teal: #22e3c0;
+  --idle-amber: #f59e0b;
+  --idle-coral: #ff7a59;
+  --idle-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --idle-overlay: linear-gradient(135deg, rgba(10, 10, 31, 0.85), rgba(26, 15, 60, 0.75));
+  --idle-scan: rgba(255, 255, 255, 0.05);
+  font-family: var(--font-sora), 'Sora', sans-serif;
+}
+
+.idle-screen.idle-day {
+  --idle-text: #1f2937;
+  --idle-text-soft: rgba(31, 41, 55, 0.75);
+  --idle-text-faint: rgba(31, 41, 55, 0.5);
+  --idle-glass: rgba(255, 255, 255, 0.6);
+  --idle-glass-strong: rgba(255, 255, 255, 0.72);
+  --idle-border: rgba(0, 0, 0, 0.08);
+  --idle-shadow: 0 8px 32px rgba(31, 41, 55, 0.18);
+  --idle-overlay: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(245, 245, 240, 0.75));
+  --idle-scan: rgba(31, 41, 55, 0.05);
+}
+
+/* ── CONTENEUR PLEIN ÉCRAN ── */
+.idle-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  color: var(--idle-text);
+  background: #07050c;
+  cursor: default;
+}
+
+/* ── FOND : SLIDESHOW PHOTOS + OVERLAY ── */
+.idle-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.idle-bg-photo {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  will-change: opacity, transform;
+}
+.idle-bg-overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--idle-overlay);
+}
+.idle-bg-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(7, 5, 12, 0.55) 100%);
+}
+
+/* ── ZONE 1 : SIDEBAR NAVIGATION ── */
+.idle-sidebar {
+  position: fixed;
+  left: 32px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 80px;
+  padding: 18px 0 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  background: rgba(10, 10, 31, 0.6);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 40px;
+  box-shadow: var(--idle-shadow);
+  z-index: 3;
+}
+.idle-screen.idle-day .idle-sidebar {
+  background: rgba(255, 255, 255, 0.55);
+  border-color: var(--idle-border);
+}
+.idle-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.idle-nav-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--idle-scan);
+  color: var(--idle-text);
+  transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.idle-nav-item:hover .idle-nav-icon {
+  transform: scale(1.1);
+  box-shadow: 0 0 20px rgba(139, 92, 246, 0.6);
+}
+.idle-nav-item.active .idle-nav-icon {
+  background: rgba(139, 92, 246, 0.2);
+  color: #c4b5fd;
+  box-shadow: 0 0 20px rgba(139, 92, 246, 0.6), inset 0 0 20px rgba(139, 92, 246, 0.2);
+}
+.idle-nav-label {
+  font-size: 9px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--idle-text-faint);
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.idle-nav-brand {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--idle-text-faint);
+}
+.idle-sidebar-sep {
+  width: 36px;
+  height: 1px;
+  background: var(--idle-border);
+}
+
+/* ── ZONE 2 : HORLOGE ── */
+.idle-clock {
+  position: absolute;
+  top: 40px;
+  left: 140px;
+  z-index: 2;
+  line-height: 1;
+}
+.idle-clock-weekday {
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--idle-text-faint);
+}
+.idle-clock-time {
+  font-family: var(--font-sora), 'Sora', sans-serif;
+  font-size: clamp(64px, 8vw, 120px);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  color: var(--idle-text);
+  transition: color 0.7s ease, font-size 0.7s ease;
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.35);
+}
+.idle-screen.idle-day .idle-clock-time {
+  text-shadow: none;
+}
+.idle-clock-date {
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--idle-text-soft);
+  text-transform: capitalize;
+}
+
+/* ── WIDGETS GÉNÉRIQUES ── */
+.idle-widget {
+  position: absolute;
+  z-index: 2;
+  background: var(--idle-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--idle-border);
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: var(--idle-shadow);
+  transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+.idle-widget:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.idle-screen.idle-day .idle-widget:hover {
+  box-shadow: 0 12px 40px rgba(31, 41, 55, 0.22);
+  border-color: rgba(0, 0, 0, 0.14);
+}
+.idle-widget-label {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--idle-text-faint);
+  margin-bottom: 12px;
+}
+
+/* ── ZONE 3 : MÉTÉO ── */
+.idle-weather {
+  top: 40px;
+  right: 40px;
+  width: 320px;
+}
+.idle-weather-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.idle-weather-icon {
+  font-size: 48px;
+  line-height: 1;
+  filter: drop-shadow(0 0 14px rgba(139, 92, 246, 0.6));
+}
+.idle-weather-temp {
+  font-family: var(--font-sora), 'Sora', sans-serif;
+  font-size: 72px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+}
+.idle-weather-condition {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--idle-text);
+}
+.idle-weather-meta {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--idle-text-soft);
+}
+
+/* ── ZONE 4 : PRÉSENCES FAMILLE ── */
+.idle-presence {
+  top: 280px;
+  left: 140px;
+  width: 340px;
+  max-height: 320px;
+}
+.idle-presence-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+}
+.idle-presence-avatar {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background-size: cover;
+  background-position: center;
+}
+.idle-presence-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(7, 5, 12, 0.6);
+}
+.idle-presence-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--idle-text);
+}
+.idle-presence-sub {
+  font-size: 12px;
+  color: var(--idle-text-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── ZONE 5 : MENU DU JOUR ── */
+.idle-menu {
+  top: 280px;
+  right: 40px;
+  width: 320px;
+}
+.idle-menu-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+.idle-menu-slot {
+  font-weight: 500;
+  color: var(--idle-text-faint);
+  flex: none;
+  width: 88px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.idle-menu-dish {
+  font-weight: 600;
+  color: var(--idle-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.idle-menu-status {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--idle-text-soft);
+}
+.idle-menu-row.highlight .idle-menu-dish {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--idle-teal);
+}
+.idle-menu-chef {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--idle-text-faint);
+}
+
+/* ── ZONE 6 : PROCHAIN RDV ── */
+.idle-event {
+  bottom: 140px;
+  left: 140px;
+  width: 340px;
+}
+.idle-event-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--idle-text);
+  line-height: 1.2;
+}
+.idle-event-date {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--idle-text-soft);
+  text-transform: capitalize;
+}
+.idle-event-place {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--idle-text-faint);
+}
+.idle-event-countdown {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--idle-teal);
+}
+
+/* ── ZONE 7 : FRIGO ── */
+.idle-fridge {
+  bottom: 140px;
+  right: 40px;
+  width: 320px;
+}
+.idle-fridge-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--idle-text);
+}
+.idle-fridge-item {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.idle-fridge-when {
+  flex: none;
+  font-size: 12px;
+}
+.idle-fridge-when.level-expired,
+.idle-fridge-when.level-today {
+  color: #ff6b6b;
+  font-weight: 700;
+}
+.idle-fridge-when.level-tomorrow,
+.idle-fridge-when.level-soon {
+  color: #ffa94d;
+  font-weight: 600;
+}
+.idle-fridge-ok {
+  font-size: 12px;
+  color: #4ade80;
+  font-weight: 600;
+}
+
+/* ── ZONE 8 : ORBE VOCAL ── */
+.idle-orb-wrap {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  z-index: 3;
+}
+.idle-orb {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  background: radial-gradient(circle at 30% 30%, #a78bfa, #8b5cf6, #ec4899);
+  animation: idleOrbPulse 3s ease-in-out infinite, idleOrbRotate 10s linear infinite;
+  box-shadow: 0 0 40px rgba(139, 92, 246, 0.6), 0 0 80px rgba(236, 72, 153, 0.3);
+}
+.idle-orb-label {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--idle-text-soft);
+}
+.idle-orb-waves {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 14px;
+}
+.idle-orb-wave {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--idle-violet);
+  animation: idleWave 1.4s ease-in-out infinite;
+}
+.idle-orb-wave:nth-child(1) { height: 6px; animation-delay: 0s; }
+.idle-orb-wave:nth-child(2) { height: 12px; animation-delay: 0.18s; }
+.idle-orb-wave:nth-child(3) { height: 8px; animation-delay: 0.36s; }
+.idle-orb-wave:nth-child(4) { height: 13px; animation-delay: 0.54s; }
+.idle-orb-wave:nth-child(5) { height: 6px; animation-delay: 0.72s; }
+
+/* ── ZONE 9 : APPELS EN ATTENTE ── */
+.idle-pending {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  background: rgba(255, 122, 89, 0.92);
+  color: #fff;
+  font-family: var(--font-sora), 'Sora', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 8px 32px rgba(255, 122, 89, 0.45);
+  animation: idlePendingPulse 2.4s ease-in-out infinite;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.idle-pending:hover {
+  transform: translateX(-50%) scale(1.05);
+}
+
+/* ── ANIMATIONS ── */
+@keyframes idleOrbPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 40px rgba(139, 92, 246, 0.6), 0 0 80px rgba(236, 72, 153, 0.3);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 60px rgba(139, 92, 246, 0.8), 0 0 100px rgba(236, 72, 153, 0.5);
+  }
+}
+@keyframes idleOrbRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+/* NB : idleOrbRotate anime transform et idleOrbPulse aussi — les deux
+   animations se composent mal sur une même propriété. L'orbe réel
+   délègue la rotation à un calque interne (.idle-orb-spin). */
+.idle-orb-spin {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  border: 1px dashed rgba(196, 181, 253, 0.35);
+  animation: idleOrbSpin 10s linear infinite;
+}
+@keyframes idleOrbSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes idleWave {
+  0%, 100% { transform: scaleY(0.5); opacity: 0.6; }
+  50% { transform: scaleY(1.25); opacity: 1; }
+}
+@keyframes idlePendingPulse {
+  0%, 100% { box-shadow: 0 8px 32px rgba(255, 122, 89, 0.45); }
+  50% { box-shadow: 0 8px 42px rgba(255, 122, 89, 0.75); }
+}
+@keyframes idleFadeInUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.idle-anim {
+  animation: idleFadeInUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.idle-anim-1 { animation-delay: 0.1s; }
+.idle-anim-2 { animation-delay: 0.2s; }
+.idle-anim-3 { animation-delay: 0.3s; }
+.idle-anim-4 { animation-delay: 0.4s; }
+.idle-anim-5 { animation-delay: 0.5s; }
+.idle-anim-6 { animation-delay: 0.6s; }
+.idle-anim-7 { animation-delay: 0.7s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .idle-anim,
+  .idle-orb,
+  .idle-orb-spin,
+  .idle-orb-wave,
+  .idle-pending {
+    animation: none !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MODE NUIT (22 h–7 h) — hook use-night-mode pose `night-mode`
+   sur <html>. Veilleuse : luminosité 20 %, horloge ambre plus
+   petite, slideshow figé, widgets adoucis, glow halvés.
+   ═══════════════════════════════════════════════════════════════ */
+.night-mode .idle-screen {
+  filter: brightness(0.2) contrast(0.8);
+}
+.night-mode .idle-clock-time {
+  color: #ffb347;
+  font-size: 96px;
+  text-shadow: none;
+}
+.night-mode .idle-widget {
+  opacity: 0.7;
+}
+.night-mode .idle-nav-item:hover .idle-nav-icon {
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.3);
+}
+.night-mode .idle-nav-item.active .idle-nav-icon {
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.3), inset 0 0 12px rgba(139, 92, 246, 0.15);
+}
+.night-mode .idle-orb {
+  box-shadow: 0 0 24px rgba(139, 92, 246, 0.35), 0 0 48px rgba(236, 72, 153, 0.18);
+}
+.night-mode .idle-bg-photo {
+  animation: none !important; /* slideshow FIGÉ (pas de transition) */
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RESPONSIVE
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Desktop ≥1400 : espacement étendu, widgets plus grands */
+@media (min-width: 1400px) {
+  .idle-clock { left: 160px; top: 48px; }
+  .idle-presence { left: 160px; width: 360px; }
+  .idle-event { left: 160px; width: 360px; }
+  .idle-weather { right: 56px; width: 340px; }
+  .idle-menu { right: 56px; width: 340px; }
+  .idle-fridge { right: 56px; width: 340px; }
+  .idle-sidebar { left: 40px; }
+}
+
+/* Paysage sur écran « bas » (≤900 px de haut) : colonnes compactées
+   pour que Présences et RDV/Frigo ne se chevauchent jamais. */
+@media (min-width: 1024px) and (max-height: 900px) {
+  .idle-clock { top: 32px; }
+  .idle-weather { top: 32px; padding: 18px 20px; }
+  .idle-weather-temp { font-size: 56px; }
+  .idle-weather-icon { font-size: 38px; }
+  .idle-presence { top: 240px; padding: 18px 20px; max-height: 240px; overflow: hidden; }
+  .idle-presence-avatar { width: 34px; height: 34px; font-size: 13px; }
+  .idle-presence-row { padding: 4px 0; }
+  .idle-presence-name { font-size: 13px; }
+  .idle-presence-sub { font-size: 11px; }
+  .idle-menu { top: 240px; padding: 18px 20px; }
+  .idle-event { bottom: 104px; padding: 18px 20px; max-height: 240px; overflow: hidden; }
+  .idle-event-title { font-size: 17px; }
+  .idle-fridge { bottom: 104px; padding: 18px 20px; }
+  .idle-orb { width: 80px; height: 80px; }
+  .idle-orb-wrap { bottom: 28px; }
+  .idle-clock-time { font-size: clamp(56px, 7vw, 96px); }
+}
+
+/* Tablette portrait 768–1023 : sidebar réduite, 2 colonnes */
+@media (max-width: 1023px) {
+  .idle-screen.idle-portrait .idle-sidebar {
+    left: 12px;
+    width: 64px;
+    padding: 12px 0 10px;
+    gap: 8px;
+    border-radius: 32px;
+  }
+  .idle-screen.idle-portrait .idle-nav-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .idle-screen.idle-portrait .idle-nav-label {
+    display: none;
+  }
+  .idle-screen.idle-portrait .idle-clock {
+    left: 92px;
+    top: 24px;
+  }
+  .idle-screen.idle-portrait .idle-clock-time {
+    font-size: 96px;
+  }
+  /* Les widgets quittent les positions absolues pour une grille
+     2 colonnes sous l'horloge, à droite de la sidebar réduite */
+  .idle-screen.idle-portrait .idle-widget {
+    position: static;
+    width: auto;
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .idle-screen.idle-portrait .idle-portrait-grid {
+    position: absolute;
+    inset: 190px 12px 130px 92px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: min-content;
+    gap: 10px;
+    overflow: hidden;
+    z-index: 2;
+  }
+  .idle-screen.idle-portrait .idle-weather-temp { font-size: 44px; }
+  .idle-screen.idle-portrait .idle-weather-icon { font-size: 32px; }
+  .idle-screen.idle-portrait .idle-weather-main { gap: 12px; }
+  .idle-screen.idle-portrait .idle-event-title { font-size: 16px; }
+  .idle-screen.idle-portrait .idle-orb-wrap { bottom: 18px; }
+  .idle-screen.idle-portrait .idle-orb {
+    width: 72px;
+    height: 72px;
+  }
+  .idle-screen.idle-portrait .idle-pending { top: 18px; }
+  .night-mode .idle-screen.idle-portrait .idle-clock-time {
+    font-size: 64px;
+  }
+}
+
+/* Très petit (téléphone en paysage / <768) : grille 1 colonne */
+@media (max-width: 767px) {
+  .idle-screen.idle-portrait .idle-portrait-grid {
+    grid-template-columns: 1fr;
+    inset: 170px 12px 120px 84px;
+  }
+}

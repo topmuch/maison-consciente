@@ -1,0 +1,97 @@
+V42 — ÉCRAN DE VEILLE PREMIUM (tablette murale Maellis)
+════════════════════════════════════════════════════════════
+
+Quoi : refonte premium complète de l'écran de veille des tablettes
+(always-on) selon la spec « Idle Screen premium » — design
+glassmorphism, photo de famille en fond, 9 zones, mode nuit
+22 h–7 h, responsive portrait, intégration sonnette interne.
+
+LES 9 ZONES (vérifiées en E2E sur données réelles) :
+  Z1  Sidebar navigation   — pièces RÉELLES du foyer (Zones BDD),
+                             icônes néon, pièce active = QR scanné
+                             (glow violet), tap → portail de la pièce,
+                             marque Maellis.
+  Z2  Horloge              — Sora 300, 120 px, jour en majuscules,
+                             date complète ; nuit : ambre #FFB347 96 px.
+  Z3  Météo                — /api/weather/dakar (Open-Meteo + cache
+                             DISQUE WeatherCache 30 min + repli stale),
+                             lieu du foyer (coords/ville), humidité +
+                             coucher du soleil.
+  Z4  Présences famille    — /api/family/status (scans QR + GPS),
+                             avatars réels, pièce + « depuis HH:mm ».
+  Z5  Menu du jour         — /api/menu/<houseId>/today (WeeklyMenu,
+                             fuseau du foyer), prochain repas en teal,
+                             note « Cuisiné par Aminata » réelle.
+  Z6  Prochain RDV         — /api/events/<houseId>/next fusion
+                             Appointment(+lieu) + CalendarEvent +
+                             Reminder, countdown teal.
+  Z7  Frigo alertes        — /api/fridge/<houseId>/alerts
+                             (FridgeItem v29) : péremptions 🔴🟠 +
+                             « N produits frais » 🟢.
+  Z8  Orbe vocal Amina     — sphère pulse 3 s + anneau rotation 10 s,
+                             nom d'assistant RÉEL du foyer
+                             (/api/assistant-name), ondes animées.
+  Z9  Appels en attente    — badge corail pulsant (calls pending),
+                             tap → dissolution de la veille.
+
+INTÉGRATION SONNETTE INTERNE (v39) :
+  appel pendant la veille → dissolution fade 0.3 s → overlay plein
+  écran (ding dong + Amina) → auto-fermeture 60 s SANS réponse →
+  l'appel reste « en attente » → retour de la veille avec le badge
+  « 1 appel en attente ». Prouvé en E2E (P4/P5).
+
+MODE NUIT (22 h–7 h, hook use-night-mode existant) :
+  html.night-mode → brightness(0.2) contrast(0.8), horloge ambre,
+  widgets opacity 0.7, glow halvés, slideshow FIGÉ (aucune
+  transition). Override localStorage mc-night-mode-override
+  (night|day|auto) pour aperçu/tests.
+
+RESPONSIVE :
+  ≥1024 px : layout absolu 9 zones ; ≤900 px de haut : colonnes
+  compactées (aucun chevauchement Présences/RDV) ; 768–1023 px
+  portrait : sidebar 64 px, horloge 96 px, widgets en grille
+  2 colonnes ; ≥1400 px : espacement étendu.
+
+FICHIERS :
+  src/components/scan/idle/idle-screen.tsx      composition + données
+  src/components/scan/idle/idle-screen.css      design system complet
+  src/components/scan/idle/{sidebar-nav,clock-block,weather-block,
+    presence-block,menu-block,event-block,fridge-block,voice-orb,
+    photo-slideshow,pending-calls-bar}.tsx      les 10 widgets
+  src/hooks/use-idle-screen.ts                  inactivité 60 s + ?idle=
+  src/lib/portal-scope.ts                       autorisation partagée
+  src/app/api/weather/dakar/route.ts            météo cache disque
+  src/app/api/menu/[houseId]/today/route.ts     menu du jour
+  src/app/api/events/[houseId]/next/route.ts    prochain RDV fusionné
+  src/app/api/photos/[houseId]/slideshow/route.ts  photos famille
+  src/app/api/fridge/[houseId]/alerts/route.ts  alertes frigo
+  src/app/api/family/status/route.ts            + zones + householdId
+  prisma/schema.prisma                          + WeatherCache
+  (photo_cache : l'équivalent existe déjà — les photos du Google
+  Photos Picker v41 sont téléchargées dans MediaItem, l'affichage
+  ne fait AUCUN appel Google et fonctionne hors-ligne)
+
+SÉCURITÉ (« le token EST le portail ») :
+  chaque API v42 valide ?zone=<slug> ET l'appartenance de la zone
+  au foyer <houseId> du chemin → 401 sans zone, 403 foyer étranger
+  (testé). Rate-limit 120/min/IP. Middleware : exemptions ciblées,
+  les handlers /api/photos/google et /api/fridge gardent leurs
+  guards de session propres.
+
+PREUVES (ce dossier) :
+  p1-veille-premium-jour.png     veille complète 9 zones (jour)
+  p2-veille-mode-nuit.png        veilleuse ambre brightness 0.2
+  p3-veille-portrait.png         portrait 800×1100, grille 2 col
+  p4-badge-appels-attente.png    badge corail après auto-fermeture
+  p5-transition-vers-appel.png   veille dissoute, overlay d'appel
+  results.json                   33/33 PASS Playwright (E2E)
+
+  + scripts/test-v42-api.sh   41/41 PASS (5 APIs + validations 401/403
+                              + média inline + appels + assistant)
+  + scripts/test-v42-veille.py E2E Playwright (jour/nuit/portrait/nav)
+  + scripts/seed-test-v42.cjs  données réelles reproductibles
+  + scripts/seed-weather-cache-v42.cjs (cache météo pour les tests
+    quand le quota Open-Meteo de l'IP est épuisé — en prod le 1er
+    appel passe en live)
+
+Versions : 2.16.1-v42.0 — sw maellis-v27

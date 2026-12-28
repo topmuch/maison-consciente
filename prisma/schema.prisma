@@ -2027,3 +2027,20 @@ model QuickMessage {
 
   @@index([householdId, category])
 }
+
+/**
+ * ═══ WEATHER CACHE — Écran de veille premium (v42) ═══
+ * Cache disque de la météo Open-Meteo par lieu (clé = ville du foyer
+ * en minuscules, ou « geo-lat,lon » quand le foyer donne ses coordonnées,
+ * ou « dakar » par défaut). TTL 30 min côté API ; en cas d'indispo
+ * upstream, la DERNIÈRE valeur connue est servie (stale) pour que
+ * l'écran de veille n'affiche jamais « météo indisponible » sèche.
+ */
+model WeatherCache {
+  id        String   @id @default(uuid())
+  cacheKey  String   @unique // "dakar" | "geo-14.72,-17.47" | ville minuscule
+  payload   String // JSON { temperature, humidity, condition, icon, windSpeed, sunset, sunrise, city, … }
+  fetchedAt DateTime @default(now())
+
+  @@index([fetchedAt])
+}
