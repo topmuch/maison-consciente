@@ -42,7 +42,7 @@ export const DEFAULT_QUICK_MESSAGES: Record<CallCategoryId, QuickMessageTemplate
     { id: 'dinner_ready', text: 'Le dîner est prêt', icon: '🍲', isDefault: true },
     { id: 'lunch_ready', text: 'Le déjeuner est prêt', icon: '🥘', isDefault: true },
     { id: 'breakfast_ready', text: 'Le petit-déjeuner est servi', icon: '☕', isDefault: true },
-    { id: 'come_eat', text: 'Viens manger, ça refroidit !', icon: '🍽️', isDefault: true },
+    { id: 'come_eat', text: 'Viens manger, ça refroidit', icon: '🍽️', isDefault: true },
     { id: 'kitchen_help', text: "J'ai besoin d'aide en cuisine", icon: '👩‍🍳', isDefault: true },
   ],
   maison: [
@@ -54,11 +54,11 @@ export const DEFAULT_QUICK_MESSAGES: Record<CallCategoryId, QuickMessageTemplate
   ],
   routine: [
     { id: 'bedtime', text: "C'est l'heure du coucher", icon: '🌙', isDefault: true },
-    { id: 'lights_off', text: 'On éteint les lumières dans 10 min', icon: '💡', isDefault: true },
+    { id: 'lights_off', text: 'On éteint les lumières dans 10 minutes', icon: '💡', isDefault: true },
     { id: 'brush_teeth', text: 'Brosse-toi les dents', icon: '🦷', isDefault: true },
   ],
   urgent: [
-    { id: 'urgent_come', text: 'URGENT : Viens tout de suite !', icon: '🚨', isDefault: true },
+    { id: 'urgent_come', text: 'Urgent, viens tout de suite', icon: '🚨', isDefault: true },
     { id: 'call_me', text: 'Appelle-moi s\u2019il te plaît', icon: '📞', isDefault: true },
   ],
   affection: [
@@ -178,16 +178,6 @@ export interface CallAnsweredPayload {
   fromMemberId: string | null;
   answerText: string;
   answeredAt: string;
-}
-
-/** Texte exact annoncé par Amina sur la tablette destinataire */
-export function callAnnouncement(call: InternalCallPayload): string {
-  const room =
-    call.fromRoomLabel === 'la maison' ? 'la maison' : `le ${call.fromRoomLabel}`;
-  const who = call.fromMemberId ? call.fromName : 'on';
-  const base = `${call.toName}, ${who} vous appelle depuis ${room}.`;
-  if (call.kind === 'voice') return `${base} Message vocal reçu.`;
-  return `${base} Message : ${call.text}.`;
 }
 
 /** Statut lisible pour l'historique */

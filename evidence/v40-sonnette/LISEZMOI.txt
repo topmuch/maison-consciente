@@ -1,0 +1,50 @@
+SMARTSHOP V40 — SONNETTE INTERNE : 4 AMÉLIORATIONS
+═══════════════════════════════════════════════════════════
+
+1. ÉCRAN DE CONFIRMATION après envoi (remplace l'ancien toast)
+   ✅ pulse teal · destinataire + pièce + 📟 Tablette · aperçu du
+   message · ⏱️ heure d'envoi · « ⏰ Rappeler dans 2 min »
+   (ré-émission RÉELLE du même appel via action=resend, armée même
+   si l'écran est fermé) · « ✖️ Fermer » · auto-fermeture 5 s.
+
+2. TEMPLATES NETTOYÉS (17 messages) + cleanTextForTTS()
+   • Amina prononçait « le cuisine », « deux cœurs je t'aime »
+     (émojis), « Message : » → CORRIGÉ :
+     - textes des templates sans ponctuation parasite
+       (« Urgent, viens tout de suite », « …dans 10 minutes ») ;
+     - src/lib/clean-text-tts.ts : suppression exhaustive des
+       émojis (plages Unicode), préfixes « Message :/💬/📝 »,
+       base d'articles corrigés (cuisine→la, salon→le, entrée→l'…),
+       « 10 min » → « 10 minutes », espaces/ponctuation ;
+     - generateAnnouncement() = annonce complète propre ;
+     - l'API ne colle PLUS l'icône dans le texte stocké
+       (cause racine des émojis prononcés).
+
+3. ÉCRAN DE VEILLE TABLETTE — 6 BLOCS (après 90 s sans toucher)
+   🕐 Horloge géante + date · 🌤️ Météo réelle (payload scan) ·
+   👨‍👩‍👧 Qui est à la maison (présences réelles /api/family/status,
+   60 s) · 🍽️ Menu du jour (WeeklyMenu, midi/soir + « Prêt ! ») ·
+   📅 Prochain RDV (rappels santé du foyer) · 🖼️ Slideshow photos
+   de la bibliothèque du foyer (fondu 30 s) · badge « N appels en
+   attente ». (Bibliothèque photos intégrée du dashboard — pas de
+   service Google Photos externe : les photos du foyer vivent déjà
+   dans Maellis.)
+
+4. MODE NUIT 22 h – 7 h (hook use-night-mode, vérif chaque minute)
+   Horloge « veilleuse » ambre réduite · blocs adoucis 70 % ·
+   slideshow FIGÉ (plus de transition) · filtre luminosité ·
+   override manuel localStorage mc-night-mode-override
+   (night | day | auto) pour l'aperçu et les tests.
+
+CORRECTIF MAJEUR PASSIF : l'API pending ne renvoyait pas toRoomLabel
+→ le filtre par pièce des portails (target === '') matchait TOUS les
+appels du foyer : la tablette expéditeur sonnait pour un appel parti
+d'ailleurs. Corrigé (2 selects) + appel supplanté = écarté (jamais
+ré-affiché par le polling).
+
+STATUT DES PREUVES
+  • APIs runtime : 24/24 PASS (test-v40-api.sh)
+  • Unit cleanTextForTTS : 10/10 PASS (test-v40-tts-unit.ts, tous
+    les exemples avant/après de la spec)
+  • Playwright : 14/14 PASS (test-v40-sonnette.py, p1→p9)
+  • Versions : 2.16.1-v40.0, sw maellis-v25

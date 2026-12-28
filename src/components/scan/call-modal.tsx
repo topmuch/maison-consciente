@@ -23,6 +23,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, Loader2, Mic, Plus, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { playCallSent } from '@/lib/ding-dong';
+import { CallConfirmationScreen, SentCallInfo } from '@/components/scan/call-confirmation';
 import {
   CALL_CATEGORIES,
   DND_NIGHT_END,
@@ -93,6 +94,15 @@ export function CallCard({
   const [loading, setLoading] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selected, setSelected] = useState<Member | null>(null);
+  const [confirmation, setConfirmation] = useState<SentCallInfo | null>(null);
+
+  /* v40 — auto-fermeture de l'écran de confirmation après 5 s
+     (setTimeout dans callback = autorisé ; l'enfant ne fait qu'afficher) */
+  useEffect(() => {
+    if (!confirmation) return;
+    const t = setTimeout(() => setConfirmation(null), 5000);
+    return () => clearTimeout(t);
+  }, [confirmation]);
 
   const load = useCallback(async () => {
     try {
@@ -234,9 +244,16 @@ export function CallCard({
               accent={accent}
               zoneSlug={zoneSlug}
               member={selected}
+              onSent={(info) => setConfirmation(info)}
               onClose={() => setSelected(null)}
             />
           )}
+          {/* v40 — écran de confirmation après envoi (rappel 2 min, fermeture 5 s) */}
+          <CallConfirmationScreen
+            call={confirmation}
+            zoneSlug={zoneSlug}
+            onClose={() => setConfirmation(null)}
+          />
         </AnimatePresence>,
         document.body
       )}
@@ -330,11 +347,14 @@ export function CallModal({
   accent,
   zoneSlug,
   member,
+  onSent,
   onClose,
 }: {
   accent: string;
   zoneSlug: string;
   member: Member;
+  /** v40 — appelé après un envoi réussi : affiche l'écran de confirmation */
+  onSent?: (info: SentCallInfo) => void;
   onClose: () => void;
 }) {
   const [categories, setCategories] = useState<CategoryBlock[]>([]);
@@ -464,6 +484,7 @@ export function CallModal({
         body.kind = 'custom';
         body.text = customText.trim();
       }
+      const sentText = typeof body.text === 'string' ? body.text : '';
       const res = await fetch('/api/calls', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -478,11 +499,22 @@ export function CallModal({
         toast.warning(`🌙 ${data.message}`);
       } else {
         playCallSent();
-        toast.success(`✅ ${data.message}`);
         /* trace pour le portail expéditeur : notification « J'arrive » en direct */
         window.dispatchEvent(
           new CustomEvent('maellis-call-sent', { detail: { callId: data.callId } })
         );
+        /* v40 — écran de confirmation (remplace le simple toast) */
+        onSent?.({
+          callId: String(data.callId),
+          toName: member.name,
+          toRoomLabel:
+            typeof data.toRoomLabel === 'string' && data.toRoomLabel
+              ? data.toRoomLabel
+              : member.lastZoneName,
+          text: sentText,
+          silent: Boolean(data.silent),
+          createdAt: new Date().toISOString(),
+        });
       }
       /* remise à zéro + fermeture */
       setSelected(null);

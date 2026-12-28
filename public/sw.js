@@ -24,12 +24,13 @@
      temps réel : API ciblées passées en network-first)
    • Version: maellis-v22 (v37 — purge des caches v21 : scanner
      résolution native, voix navigation/clôture, famille corrigée)
+   • Version: maellis-v25 (v40 — purge des caches v24 : veille 6 blocs + confirmation)
    • Version: maellis-v24 (v39 — purge des caches v23 : sonnette interne)
    • Version: maellis-v23 (v38 — purge des caches v22 : géocodage
      supermarché OSM + carte épingle dans le formulaire admin)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v24";
+const CACHE_VERSION = "maellis-v25";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;

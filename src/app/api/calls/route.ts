@@ -219,7 +219,6 @@ export async function POST(req: NextRequest) {
       let text = typeof body.text === "string" ? body.text.trim() : "";
       let audioBase64: string | null = null;
       let audioDuration = Number(body.audioDuration) || 0;
-      let icon = "🔔";
 
       if (kind === "quick") {
         if (!categoryId || !messageId) {
@@ -233,14 +232,12 @@ export async function POST(req: NextRequest) {
           });
           if (!custom) return fail(404, "Message rapide inconnu");
           text = custom.text;
-          icon = custom.icon;
           await prisma.quickMessage.update({
             where: { id: custom.id },
             data: { usageCount: { increment: 1 } },
           });
         } else {
           text = tpl.text;
-          icon = tpl.icon;
         }
       } else if (kind === "custom") {
         if (!text) return fail(400, "Message personnalisé vide");
@@ -289,7 +286,7 @@ export async function POST(req: NextRequest) {
           kind,
           categoryId,
           messageId: kind === "quick" ? messageId : null,
-          text: icon !== "🔔" ? `${text.startsWith(icon) ? text : `${icon} ${text}`}` : text,
+          text, // v40 : texte STOCKÉ PROPRE (jamais d\u2019icône ni de préfixe — Amina lit le texte tel quel)
           audioBase64,
           audioDuration,
           urgent,
@@ -524,6 +521,7 @@ export async function POST(req: NextRequest) {
           fromRoomLabel: true,
           toMemberId: true,
           toName: true,
+          toRoomLabel: true, // v40 — filtre par pièce côté portails (sonnerie ciblée)
           kind: true,
           categoryId: true,
           text: true,
@@ -637,6 +635,7 @@ export async function GET(req: NextRequest) {
           fromRoomLabel: true,
           toMemberId: true,
           toName: true,
+          toRoomLabel: true, // v40 — filtre par pièce côté portails (sonnerie ciblée)
           kind: true,
           categoryId: true,
           text: true,

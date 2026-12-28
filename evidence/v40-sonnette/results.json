@@ -1,0 +1,72 @@
+[
+  {
+    "id": "T0.1 portail salon + card Sonnette",
+    "ok": true,
+    "detail": "card visible"
+  },
+  {
+    "id": "T1.1 modale 5 catégories",
+    "ok": true,
+    "detail": "🍽️🏠🛏️⚡❤️"
+  },
+  {
+    "id": "T1.2 templates v40 nettoyés",
+    "ok": true,
+    "detail": "sans « ! » ni « URGENT : » — propres pour la voix"
+  },
+  {
+    "id": "T2.1 écran de confirmation complet",
+    "ok": true,
+    "detail": "✅ pulse · 👤 Aminata · 📍 · 💬 · ⏱️ · ⏰ rappel · auto 5 s"
+  },
+  {
+    "id": "T2.2 bouton Fermer referme",
+    "ok": true,
+    "detail": "retour au portail"
+  },
+  {
+    "id": "T3.1 réception plein écran sur la Cuisine",
+    "ok": true,
+    "detail": "AMINATA · « Le dîner est prêt » · J’ARRIVE / PLUS TARD"
+  },
+  {
+    "id": "T3.2 message propre énoncé",
+    "ok": true,
+    "detail": "sans préfixe « Message : » ni émoji"
+  },
+  {
+    "id": "T4.1 expéditeur notifié (SSE answered)",
+    "ok": true,
+    "detail": "toast « ✅ Aminata : J'arrive »"
+  },
+  {
+    "id": "T5.1 historique + badge Répondu + Renvoyer",
+    "ok": true,
+    "detail": "📢 MESSAGES RÉCENTS"
+  },
+  {
+    "id": "T6.1 QR personnel : Sonnette + 3 modes DND",
+    "ok": true,
+    "detail": "/m/<token>"
+  },
+  {
+    "id": "T7.1 veille 6 blocs (horloge+météo+présences+menu+RDV+photos)",
+    "ok": true,
+    "detail": "blocs visibles après 90 s"
+  },
+  {
+    "id": "T7.2 menu du jour réel",
+    "ok": true,
+    "detail": "dîner du foyer (WeeklyMenu)"
+  },
+  {
+    "id": "T7.3 prochain RDV réel",
+    "ok": true,
+    "detail": "rappel santé du foyer"
+  },
+  {
+    "id": "T8.1 mode nuit : veilleuse active",
+    "ok": true,
+    "detail": "horloge ambre réduite + blocs adoucis + slideshow figé"
+  }
+]

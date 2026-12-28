@@ -20,7 +20,8 @@ import { motion } from 'framer-motion';
 import { Bell, CheckCheck, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { playCallAnswered, playCallRing } from '@/lib/ding-dong';
-import { callAnnouncement, InternalCallPayload } from '@/lib/quick-messages';
+import { InternalCallPayload } from '@/lib/quick-messages';
+import { generateAnnouncement } from '@/lib/clean-text-tts';
 import { speak } from '@/lib/maellis-voice';
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -60,7 +61,7 @@ export function CallReceivedOverlay({
           }, call.urgent ? 800 : 650);
         } else {
           window.setTimeout(() => {
-            speak(callAnnouncement(call));
+            speak(generateAnnouncement(call));
           }, call.urgent ? 800 : 650);
         }
       }

@@ -795,7 +795,12 @@ export function ScanPortalView({
         const zone = zoneNameRef.current.trim().toLowerCase();
         const target = call.toRoomLabel?.trim().toLowerCase() ?? '';
         if (zone && (target === zone || target === '')) {
-          setIncomingCall((prev) => (prev?.id === call.id ? prev : call));
+          // v40 — l'appel précédent (supplanté, jamais répondu) ne doit pas
+          // réapparaître via le polling : on le marque comme écarté
+          setIncomingCall((prev) => {
+            if (prev && prev.id !== call.id) dismissedCallsRef.current.add(prev.id);
+            return call;
+          });
         }
       } catch {
         /* payload SSE invalide — ignoré */
@@ -2660,13 +2665,17 @@ export function ScanPortalView({
                   )}
                 </AnimatePresence>
 
-                {/* ═══ MODE TABLETTE (v39) — cadre photo d'inactivité :
-                       horloge + pièce ; se dissout au moindre toucher
-                       et laisse passer les appels entrants ═══ */}
+                {/* ═══ MODE TABLETTE (v40) — cadre photo 6 blocs :
+                       horloge · météo · présences · menu · RDV · photos ;
+                       se dissout au moindre toucher et laisse passer
+                       les appels entrants ; veilleuse 22 h–7 h ═══ */}
                 <CallIdleOverlay
+                  zoneSlug={zoneSlug}
                   zoneName={zoneNameRef.current || 'Maison'}
                   accent={accent}
-                  pendingCount={0}
+                  weather={state.status === 'success' ? state.data.weather : null}
+                  photos={(state.status === 'success' ? state.data.mediaLibrary : undefined) ?? []}
+                  health={(state.status === 'success' ? state.data.health : undefined) ?? []}
                   enabled={!incomingCall && state.status === 'success'}
                 />
 
