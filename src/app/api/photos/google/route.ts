@@ -1,0 +1,251 @@
+import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { randomUUID } from "crypto";
+import { prisma } from "@/lib/db";
+import { requireHousehold } from "@/core/auth/guards";
+import {
+  isGooglePhotosConfigured,
+  readGoogleConfig,
+  saveGoogleConfig,
+  buildAuthUrl,
+  refreshAccessToken,
+  createPickerSession,
+  pollPickerSession,
+  fetchPickedMediaItems,
+  downloadGooglePhoto,
+  GooglePhotosConfig,
+} from "@/lib/google-photos";
+
+/* ═══════════════════════════════════════════════════════════════
+   GOOGLE PHOTOS (v41) — API de configuration et synchronisation
+
+   GET  /api/photos/google          → statut (configuré ? connecté ?
+                                      nb photos synchronisées ?)
+   POST /api/photos/google          → actions (session dashboard) :
+     start-oauth   → URL de consentement Google (state en cookie)
+     open-picker   → session Google Picker → pickerUri (nouvel onglet)
+     poll-picker   → statut de la session ; PICKED → ids stockés
+                     + SYNCHRONISATION immédiate vers MediaItem
+     sync          → re-téléchargement des photos choisies (baseUrls
+                     fraîches) → copie dédupliquée dans MediaItem
+     disconnect    → efface la connexion Google du foyer
+
+   Authentification : SESSION DASHBOARD (requireHousehold) — la
+   connexion Google est une opération d'administration. Le cookie
+   `gp-state` protège le callback OAuth contre le CSRF.
+   ═══════════════════════════════════════════════════════════════ */
+
+export const dynamic = "force-dynamic";
+
+const MAX_SYNC_PHOTOS = 100; // borne de sécurité par synchronisation
+
+function fail(status: 400 | 401 | 500, error: string) {
+  return NextResponse.json({ success: false, error }, { status });
+}
+
+function guardAuthError(error: unknown) {
+  if (
+    error instanceof Error &&
+    (error.message === "UNAUTHORIZED" || error.message === "NO_HOUSEHOLD")
+  ) {
+    return fail(401, "Connexion requise (session dashboard)");
+  }
+  return null;
+}
+
+/** URI de rappel OAuth — dérivé de l'origine de la requête :
+    identique en local (localhost:3100) et en production. */
+function redirectUri(req: NextRequest): string {
+  const proto = req.headers.get("x-forwarded-proto") ?? "https";
+  const host =
+    req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "localhost:3000";
+  return `${proto}://${host}/api/photos/google/callback`;
+}
+
+/* ── Synchro des photos choisies → bibliothèque MediaItem ── */
+async function syncPickedPhotos(
+  householdId: string,
+  cfg: GooglePhotosConfig
+): Promise<{ synced: number }> {
+  if (!cfg.refreshTokenEnc) throw new Error("Google Photos non connecté");
+  if (!cfg.pickedIds?.length) throw new Error("Aucune photo choisie dans Google Photos");
+
+  const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
+  const metas = await fetchPickedMediaItems(accessToken, cfg.pickedIds.slice(0, MAX_SYNC_PHOTOS));
+  if (metas.length === 0) {
+    throw new Error("Aucune photo image accessible (les vidéos ne sont pas affichées)");
+  }
+
+  const config: GooglePhotosConfig = {
+    ...cfg,
+    pickedIds: cfg.pickedIds,
+    syncedMap: { ...(cfg.syncedMap ?? {}) },
+    lastSyncAt: new Date().toISOString(),
+  };
+  let synced = 0;
+  for (const meta of metas) {
+    const data = await downloadGooglePhoto(meta);
+    const existingId = config.syncedMap?.[meta.id];
+    if (existingId) {
+      // Photo déjà copiée : mise à jour du contenu local
+      const exists = await prisma.mediaItem.findFirst({
+        where: { id: existingId, householdId },
+        select: { id: true },
+      });
+      if (exists) {
+        await prisma.mediaItem.update({
+          where: { id: existingId },
+          data: { data, size: Buffer.byteLength(data, "base64") },
+        });
+        synced++;
+        continue;
+      }
+    }
+    const created = await prisma.mediaItem.create({
+      data: {
+        householdId,
+        name: meta.filename,
+        mimeType: meta.mimeType,
+        size: Buffer.byteLength(data, "base64"),
+        data,
+      },
+      select: { id: true },
+    });
+    if (!config.syncedMap) config.syncedMap = {};
+    config.syncedMap[meta.id] = created.id;
+    synced++;
+  }
+  await saveGoogleConfig(householdId, config);
+  return { synced };
+}
+
+/* ═══ GET — statut ═══ */
+export async function GET(req: NextRequest) {
+  try {
+    const { householdId } = await requireHousehold();
+    const house = await prisma.household.findUnique({
+      where: { id: householdId },
+      select: { settings: true },
+    });
+    const cfg = readGoogleConfig(house?.settings);
+    const syncedCount = Object.keys(cfg.syncedMap ?? {}).length;
+    return NextResponse.json({
+      success: true,
+      configured: isGooglePhotosConfigured(),
+      connected: Boolean(cfg.refreshTokenEnc),
+      email: cfg.email ?? null,
+      pickedCount: (cfg.pickedIds ?? []).length,
+      syncedCount,
+      lastSyncAt: cfg.lastSyncAt ?? null,
+      redirectUri: redirectUri(req),
+    });
+  } catch (error) {
+    return guardAuthError(error) ?? fail(500, "Erreur interne du serveur");
+  }
+}
+
+/* ═══ POST — actions ═══ */
+export async function POST(req: NextRequest) {
+  try {
+    const { householdId } = await requireHousehold();
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+    const action = typeof body.action === "string" ? body.action : "";
+    const house = await prisma.household.findUnique({
+      where: { id: householdId },
+      select: { settings: true },
+    });
+    const cfg = readGoogleConfig(house?.settings);
+
+    /* ── Démarrer OAuth : URL de consentement + state en cookie ── */
+    if (action === "start-oauth") {
+      if (!isGooglePhotosConfigured()) {
+        return fail(
+          400,
+          "Google Photos non configuré côté serveur — ajoutez GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET"
+        );
+      }
+      const state = `${householdId}.${randomUUID()}`;
+      const jar = await cookies();
+      jar.set("gp-state", state, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 600,
+        path: "/",
+      });
+      return NextResponse.json({
+        success: true,
+        url: buildAuthUrl(redirectUri(req), state),
+      });
+    }
+
+    /* ── Ouvrir le sélecteur Google (popup) ── */
+    if (action === "open-picker") {
+      if (!cfg.refreshTokenEnc) return fail(400, "Google Photos non connecté");
+      const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
+      const session = await createPickerSession(accessToken);
+      return NextResponse.json({ success: true, ...session });
+    }
+
+    /* ── Statut de session Picker ; PICKED → sync immédiate ── */
+    if (action === "poll-picker") {
+      const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+      if (!sessionId) return fail(400, "sessionId requis");
+      if (!cfg.refreshTokenEnc) return fail(400, "Google Photos non connecté");
+      const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
+      const session = await pollPickerSession(accessToken, sessionId);
+      if (session.state === "PICKED" && session.pickedIds.length > 0) {
+        const updated: GooglePhotosConfig = {
+          ...cfg,
+          pickedIds: Array.from(new Set([...(cfg.pickedIds ?? []), ...session.pickedIds])),
+        };
+        await saveGoogleConfig(householdId, updated);
+        const result = await syncPickedPhotos(householdId, updated);
+        return NextResponse.json({
+          success: true,
+          status: "PICKED",
+          pickedCount: session.pickedIds.length,
+          synced: result.synced,
+        });
+      }
+      if (session.state === "EXPIRED") {
+        return NextResponse.json({
+          success: true,
+          status: "EXPIRED",
+          error: "Sélection expirée — rouvrez le sélecteur Google",
+        });
+      }
+      return NextResponse.json({ success: true, status: session.state });
+    }
+
+    /* ── Synchroniser maintenant (re-télécharge les photos choisies) ── */
+    if (action === "sync") {
+      const result = await syncPickedPhotos(householdId, cfg);
+      return NextResponse.json({
+        success: true,
+        synced: result.synced,
+        message: `${result.synced} photo${result.synced > 1 ? "s" : ""} synchronisée${result.synced > 1 ? "s" : ""} depuis Google Photos`,
+      });
+    }
+
+    /* ── Déconnecter ── */
+    if (action === "disconnect") {
+      await saveGoogleConfig(householdId, null);
+      return NextResponse.json({ success: true, message: "Google Photos déconnecté" });
+    }
+
+    return fail(400, "Action inconnue");
+  } catch (error) {
+    const authFail = guardAuthError(error);
+    if (authFail) return authFail;
+    console.error("[GooglePhotos] POST error:", error);
+    const message = error instanceof Error ? error.message : "Erreur interne du serveur";
+    return fail(500, message);
+  }
+}

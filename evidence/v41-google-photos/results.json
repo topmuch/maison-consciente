@@ -1,0 +1,32 @@
+[
+  {
+    "id": "T1.1 API Google Photos protégée sans session",
+    "ok": true,
+    "detail": "401 connexion requise"
+  },
+  {
+    "id": "T2.1 connexion dashboard (API + cookie mc-session)",
+    "ok": true,
+    "detail": "session injectée dans le navigateur"
+  },
+  {
+    "id": "T3.1 carte Google Photos : pas-à-pas de configuration",
+    "ok": true,
+    "detail": "4 étapes + URI de redirection affichée"
+  },
+  {
+    "id": "T4.1 upload bibliothèque intact",
+    "ok": true,
+    "detail": "bouton Ajouter des fichiers"
+  },
+  {
+    "id": "T5.1 photos importées dans la bibliothèque",
+    "ok": true,
+    "detail": "3/3 dans la grille — veille tablette alimentée"
+  },
+  {
+    "id": "T6.1 statut API authentifié (configured=false, callback exact)",
+    "ok": true,
+    "detail": "http://127.0.0.1:3100/api/photos/google/callback"
+  }
+]

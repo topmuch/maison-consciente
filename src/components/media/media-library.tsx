@@ -8,7 +8,7 @@
    apparaissent ensuite sur les QR via MediaLibraryCard.
    ═══════════════════════════════════════════════════════ */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Upload,
@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatBytes, mediaKindLabel, isImage, isVideo, isAudio } from '@/lib/media-utils';
+import { GooglePhotosCard } from '@/components/media/google-photos-card';
 
 interface MediaItemMeta {
   id: string;
@@ -153,6 +154,11 @@ export default function MediaLibrary() {
           {uploading ? 'Envoi en cours…' : 'Ajouter des fichiers'}
         </button>
       </div>
+
+      {/* ─── GOOGLE PHOTOS (v41) — import de l'album Google ─── */}
+      <Suspense fallback={null}>
+        <GooglePhotosCard onSynced={fetchItems} />
+      </Suspense>
 
       {/* ─── Grille ─── */}
       {loading ? (

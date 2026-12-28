@@ -1,0 +1,45 @@
+SMARTSHOP V41 — GOOGLE PHOTOS → ÉCRAN DE VEILLE DES TABLETTES
+════════════════════════════════════════════════════════════════
+
+NOUVEAUTÉ
+  • Carte « Google Photos » dans /dashboard/media (Bibliothèque
+    multimédia) : connexion OAuth de la famille, sélection des
+    photos via l'API officielle GOOGLE PICKER (photospickertier.
+    googleapis.com — le chemin approuvé par Google depuis la
+    restriction de la Library API 2024 : l'app ne voit QUE les
+    photos choisies, sans audit de sécurité Google), copie des
+    photos dans la bibliothèque du foyer → l'écran de veille des
+    tablettes les affiche (fonctionne hors-ligne, aucun appel
+    Google à l'affichage).
+
+FICHIERS
+  • src/lib/google-photos.ts               (OAuth + Picker + sync)
+  • src/app/api/photos/google/route.ts     (status + 5 actions)
+  • src/app/api/photos/google/callback/route.ts (callback OAuth)
+  • src/components/media/google-photos-card.tsx (carte dashboard)
+  • src/components/media/media-library.tsx (+carte, +Suspense)
+
+SÉCURITÉ
+  • refresh_token chiffré AES-256 (VAULT_AES_KEY) en BDD
+  • state OAuth anti-CSRF en cookie httpOnly (10 min)
+  • routes réservées à la session dashboard (requireHousehold)
+  • bornes : 100 photos max/sync, 4 Mo/photo, images uniquement
+
+CONFIGURATION (une fois — voir carte dans le dashboard pour l'URI)
+  1 console.cloud.google.com : projet + activer « Photos Library API »
+  2 Écran de consentement : Externe + votre Gmail en utilisateur
+    test + scope photospicktures.media.readonly
+  3 Identifiants → ID client OAuth (Web) → URI de redirection :
+    https://<domaine>/api/photos/google/callback
+  4 Variables d'env Coolify : GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET
+  5 Dans Maellis : /dashboard/media → Connecter → Choisir des photos
+
+STATUT DES PREUVES
+  • API protégée sans session : 401 ✓
+  • Statut authentifié : configured=false + redirectUri exact ✓
+  • Carte pas-à-pas affichée dans le dashboard ✓
+  • Régression upload bibliothèque : 3/3 photos ✓
+  • Playwright 6/6 PASS (test-v41-googlephotos.py, p1→p3)
+  • La connexion Google réelle (consentement) nécessite les
+    identifiants OAuth du foyer — non automatisable ici.
+  • Versions : 2.16.1-v41.0, sw maellis-v26
