@@ -1,0 +1,62 @@
+[
+  {
+    "id": "T1.1 zones avec images réelles",
+    "ok": true,
+    "detail": "9 zones, appariement correct"
+  },
+  {
+    "id": "T1.2 onglet frigo supprimé",
+    "ok": true,
+    "detail": "aucune mention frigo sur la page"
+  },
+  {
+    "id": "T1.3 header gradient violet SmartShop",
+    "ok": true,
+    "detail": "linear-gradient(135deg, rgb(46, 16, 101) 0%, rgb(76, 29, 149) 55%, rgb(107, 70, "
+  },
+  {
+    "id": "T1.4 police Sora",
+    "ok": true,
+    "detail": "Sora, \"Sora Fallback\""
+  },
+  {
+    "id": "T1.5 carte SmartShop sans mention frigo",
+    "ok": true,
+    "detail": "libellé : « SmartShop »"
+  },
+  {
+    "id": "T1.6 identification zone OK",
+    "ok": true,
+    "detail": "écran succès affiché, sans frigo"
+  },
+  {
+    "id": "T2.1 caméra ouverte (vidéo qui joue)",
+    "ok": true,
+    "detail": "640×480 readyState=4 en 2.7s depuis l'ouverture de l'app — PAS de blocage"
+  },
+  {
+    "id": "T2.2 code-barres EAN décodé depuis le flux caméra",
+    "ok": true,
+    "detail": "fiche produit Nutella affichée (OpenFoodFacts)"
+  },
+  {
+    "id": "T3.1 PLUS de blocage infini sur « ouverture caméra »",
+    "ok": true,
+    "detail": "message + bouton Réessayer affichés en 18.8s après l'ouverture de l'app"
+  },
+  {
+    "id": "T3.2 cause précise affichée",
+    "ok": true,
+    "detail": "« La caméra met trop de temps à s'ouvrir — fermez les autres applications et réessayez »"
+  },
+  {
+    "id": "T3.3 bouton Réessayer relance la caméra",
+    "ok": true,
+    "detail": "état « Ouverture… » restauré"
+  },
+  {
+    "id": "T4.1 caméra refusée → message précis + Réessayer",
+    "ok": true,
+    "detail": "3.0s — « Aucune caméra détectée sur cet appareil »"
+  }
+]
