@@ -1,0 +1,12 @@
+[
+  {
+    "id": "P1.banniere-rouge-lien-direct",
+    "ok": true,
+    "detail": "bannière visible=True, bouton visible=True, href=https://console.developers.google.com/apis/api/photospicker.googleapis.com/overview?project=717"
+  },
+  {
+    "id": "P2.api-activee-selection-fonctionnelle",
+    "ok": true,
+    "detail": "bannière effacée=True, toast sélection=True (aucune reconnexion demandée)"
+  }
+]

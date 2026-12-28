@@ -1,0 +1,57 @@
+[
+  {
+    "id": "T0.health",
+    "ok": true,
+    "detail": "/api/health 200 — {'status': 'healthy', 'version': '2.16.1-v45.0', 'timestamp': '2026-12-28T20:07:"
+  },
+  {
+    "id": "T0.version",
+    "ok": true,
+    "detail": "version exposée : {'status': 'healthy', 'version': '2.16.1-v45.0', 'timestamp': '2026-12-28T20:07:34.004Z', "
+  },
+  {
+    "id": "T0.register",
+    "ok": true,
+    "detail": "register 201 — {'success': True, 'sessionId': 'ezb35v6opf6in4eatbesk6dk7r5bx5wr6eib3udd', 'user"
+  },
+  {
+    "id": "T0.login",
+    "ok": true,
+    "detail": "login 200 — x-session-id acqtaevcr3qyhtkfnvrp…"
+  },
+  {
+    "id": "T1.statut-needsReconnect-false",
+    "ok": true,
+    "detail": "GET statut 200 — connected=True, needsReconnect=False"
+  },
+  {
+    "id": "T2.api-disabled-mappee",
+    "ok": true,
+    "detail": "POST open-picker 403 — code=GOOGLE_API_DISABLED, enableUrl=https://console.developers.google.com/apis/api/photospicker.googleapis.com/overview?project=71775542"
+  },
+  {
+    "id": "T2b.pas-danglais-brut",
+    "ok": true,
+    "detail": "le message utilisateur ne contient plus l'erreur Google brute"
+  },
+  {
+    "id": "T3.connexion-intacte-apres-erreur",
+    "ok": true,
+    "detail": "GET statut 200 — needsReconnect=False (l'erreur API ne force PAS de réautorisation)"
+  },
+  {
+    "id": "T4.api-activee-session-creee",
+    "ok": true,
+    "detail": "POST open-picker 200 — sessionId=sess-stub-v45, pickerUri=https://photos.google.com/picker/stub"
+  },
+  {
+    "id": "T4b.lastSessionId-memorise",
+    "ok": true,
+    "detail": "lastSessionId stocké — « Synchroniser » opérationnel"
+  },
+  {
+    "id": "T5.sans-session-401",
+    "ok": true,
+    "detail": "POST sans cookie 401"
+  }
+]

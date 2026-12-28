@@ -15,11 +15,12 @@ import {
   downloadGooglePhoto,
   GooglePhotosConfig,
   GoogleScopeMissingError,
+  GoogleApiDisabledError,
   hasPickerScope,
 } from "@/lib/google-photos";
 
 /* ═══════════════════════════════════════════════════════════════
-   GOOGLE PHOTOS (v44) — API de configuration et synchronisation
+   GOOGLE PHOTOS (v45) — API de configuration et synchronisation
 
    GET  /api/photos/google          → statut (configuré ? connecté ?
                                       nb photos synchronisées ?
@@ -62,6 +63,18 @@ const SCOPE_MISSING_MESSAGE =
   "Cliquez sur « Réautoriser Google » (ou Déconnecter puis Connecter) — " +
   "vérifiez aussi que la « Photos Picker API » est bien activée dans " +
   "Google Cloud (étape 1 de la carte).";
+
+/** v45 — Message utilisateur quand la Photos Picker API n'est PAS
+    activée dans le projet Google Cloud du client OAuth (403
+    SERVICE_DISABLED : « …has not been used in project … before or
+    it is disabled. Enable it by visiting … »). L'autorisation est
+    correcte ici — c'est l'API elle-même qu'il faut activer (un clic
+    sur le lien, puis quelques minutes de propagation). */
+const API_DISABLED_MESSAGE =
+  "La « Photos Picker API » n'est pas encore activée dans votre projet " +
+  "Google Cloud. Cliquez sur « Activer la Photos Picker API », activez-la " +
+  "(bouton Activer), attendez 2 à 5 minutes puis réessayez « Choisir des " +
+  "photos ». Votre connexion Google est déjà correcte — rien à réautoriser.";
 
 function fail(status: 400 | 401 | 403 | 500, error: string, code?: string) {
   return NextResponse.json(
@@ -354,6 +367,20 @@ export async function POST(req: NextRequest) {
     // réponse structurée + bannière « Réautoriser Google »
     if (error instanceof GoogleScopeMissingError) {
       return fail(403, SCOPE_MISSING_MESSAGE, "GOOGLE_SCOPE_MISSING");
+    }
+    // v45 — 403 Google « has not been used in project … it is disabled » :
+    // Photos Picker API non activée dans le projet → code structuré +
+    // lien d'activation direct (la carte affiche le bouton « Activer »)
+    if (error instanceof GoogleApiDisabledError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: API_DISABLED_MESSAGE,
+          code: "GOOGLE_API_DISABLED",
+          enableUrl: error.enableUrl,
+        },
+        { status: 403 }
+      );
     }
     const message = error instanceof Error ? error.message : "Erreur interne du serveur";
     return fail(500, message);

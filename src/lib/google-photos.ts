@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   GOOGLE PHOTOS — Service d'intégration (v41)
+   GOOGLE PHOTOS — Service d'intégration (v45)
 
    Fait le pont entre l'album Google Photos de la famille et la
    bibliothèque multimédia de Maellis (MediaItem), alimentant ainsi
@@ -75,6 +75,56 @@ export class GoogleScopeMissingError extends Error {
     super('GOOGLE_SCOPE_MISSING');
     this.name = 'GoogleScopeMissingError';
   }
+}
+
+/** v45 — Erreur structurée « Photos Picker API non activée »
+    (403 SERVICE_DISABLED / accessNotConfigured : « Google Photos
+    Picker API has not been used in project … before or it is
+    disabled »). Le client OAuth appartient à un projet Google Cloud
+    où l'API n'est PAS activée : SEUL le propriétaire du projet peut
+    l'activer via le lien fourni par Google (extrait du message) —
+    la carte affiche alors un bouton d'activation direct. */
+export class GoogleApiDisabledError extends Error {
+  /** lien « Enable it by visiting … » extrait du message Google,
+      avec repli générique sur la bibliothèque d'APIs. */
+  readonly enableUrl: string;
+  constructor(enableUrl: string) {
+    super('GOOGLE_API_DISABLED');
+    this.name = 'GoogleApiDisabledError';
+    this.enableUrl = enableUrl;
+  }
+}
+
+/** Extrait l'URL d'activation du message Google (« Enable it by
+    visiting https://console.developers.google.com/apis/api/
+    photospicker.googleapis.com/overview?project=… then retry »).
+    Repli : la page d'activation officielle de la Photos Picker API
+    (le projet se choisit ensuite dans la console). */
+function extractEnableUrl(message?: string): string {
+  const match =
+    typeof message === 'string'
+      ? message.match(/https:\/\/console\.developers\.google\.com\/apis\/api\/[^\s"']+/)
+      : null;
+  return (
+    match?.[0] ??
+    'https://console.cloud.google.com/apis/library/photospicker.googleapis.com'
+  );
+}
+
+/** v45 — Erreur Google « API non activée » (403 SERVICE_DISABLED) :
+    le message Google contient « has not been used in project …
+    before or it is disabled. Enable it by visiting … ». Ne PAS
+    confondre avec l'erreur de scope (v44) : ici l'autorisation est
+    correcte, c'est l'API elle-même qui est désactivée côté projet. */
+function isApiDisabledError(status: number, message?: string): boolean {
+  if (status !== 403 && status !== 400) return false;
+  const m = (message ?? '').toLowerCase();
+  return (
+    m.includes('has not been used in project') ||
+    m.includes('enable it by visiting') ||
+    m.includes('accessnotconfigured') ||
+    m.includes('service_disabled')
+  );
 }
 
 /** Le scope accordé par Google contient-il le scope Picker ?
@@ -283,6 +333,10 @@ export async function createPickerSession(
     // v44 — token sans le scope Picker → réautorisation obligatoire
     throw new GoogleScopeMissingError();
   }
+  // v45 — Photos Picker API désactivée dans le projet Google Cloud
+  if (isApiDisabledError(res.status, data.error?.message)) {
+    throw new GoogleApiDisabledError(extractEnableUrl(data.error?.message));
+  }
   if (!res.ok || !session?.id || !session?.pickerUri) {
     throw new Error(data.error?.message || 'Ouverture du sélecteur Google impossible');
   }
@@ -312,6 +366,10 @@ export async function pollPickerSession(
   };
   if (isScopeError(res.status, data.error?.message)) {
     throw new GoogleScopeMissingError(); // v44
+  }
+  // v45 — Photos Picker API désactivée dans le projet Google Cloud
+  if (isApiDisabledError(res.status, data.error?.message)) {
+    throw new GoogleApiDisabledError(extractEnableUrl(data.error?.message));
   }
   if (!res.ok) {
     throw new Error(data.error?.message || 'Statut de session Google illisible');
@@ -369,6 +427,11 @@ export async function listSessionMediaItems(
     };
     if (isScopeError(res.status, data.error?.message)) {
       throw new GoogleScopeMissingError(); // v44
+    }
+    // v45 — API désactivée : à détecter AVANT le mapping générique
+    // 403 → PICKER_SESSION_GONE (sinon le vrai problème est masqué)
+    if (isApiDisabledError(res.status, data.error?.message)) {
+      throw new GoogleApiDisabledError(extractEnableUrl(data.error?.message));
     }
     if (!res.ok) {
       if (res.status === 404 || res.status === 403) {

@@ -1,0 +1,74 @@
+V45 — GOOGLE PHOTOS : « Photos Picker API has not been used in project
+71775542534 » traduite en bannière d'activation DIRECTE
+════════════════════════════════════════════════════════════════════
+
+TICKET UTILISATEUR (29/12/2025)
+───────────────────────────────
+« Google Photos Picker API has not been used in project 71775542534
+before or it is disabled. Enable it by visiting
+https://console.developers.google.com/apis/api/photospicker.googleapis.com/overview?project=71775542534
+then retry. »
+
+DIAGNOSTIC
+──────────
+Nouvelle étape du tunnel Google (V41→V44 : scope mal orthographié →
+endpoint → scopes obsolètes → réautorisation) — cette fois l'erreur
+Google 403 SERVICE_DISABLED remontait EN ANGLAIS BRUT dans un toast :
+  • l'autorisation OAuth est CORRECTE (la V44 a fait son travail :
+    scope photospicker.mediaitems.readonly accordé, needsReconnect=false) ;
+  • c'est l'API « Photos Picker API » elle-même qui n'est PAS activée
+    dans le projet Google Cloud 71775542534 (celui du client OAuth) ;
+  • SEUL le propriétaire du projet peut l'activer (1 clic + 2-5 min
+    de propagation) — le code ne le fait pas à sa place, mais il
+    DOIT l'expliquer clairement et fournir le lien exact.
+
+CORRECTIFS (2.16.1-v45.0, sw maellis-v30)
+─────────────────────────────────────────
+1. SERVICE src/lib/google-photos.ts
+   • GoogleApiDisabledError : erreur structurée portant enableUrl ;
+   • isApiDisabledError() : détection 403/400 « has not been used in
+     project » / « enable it by visiting » / accessNotConfigured /
+     SERVICE_DISABLED — DISTINCTE de l'erreur de scope (v44) ;
+   • extractEnableUrl() : lien d'activation extrait du message
+     Google (repli : bibliothèque d'APIs) ;
+   • détection branchée dans createPickerSession / pollPickerSession
+     / listSessionMediaItems — AVANT le mapping générique 403 →
+     PICKER_SESSION_GONE qui aurait masqué le vrai problème.
+2. API /api/photos/google : renvoie {code: GOOGLE_API_DISABLED,
+   enableUrl, error FRANÇAIS} au lieu du 403 anglais brut.
+3. CARTE /dashboard/media : bannière ROUGE avec bouton direct
+   « Activer la Photos Picker API » (href = lien Google du ticket,
+   bon projet pré-sélectionné) + guide 3 étapes (Activer → attendre
+   2-5 min → re-cliquer « Choisir des photos »). AUCUNE
+   réautorisation demandée (contrairement à GOOGLE_SCOPE_MISSING) :
+   la connexion Google reste intacte.
+4. sw maellis-v30 (purge caches v29).
+
+PREUVES
+───────
+• scripts/test-v45-api-disabled.js — 14/14 PASS : détection sur le
+  message EXACT du ticket, extraction de l'URL (project=71775542534),
+  pas de faux positif sur les autres erreurs Google (scope, session
+  expirée, 200), repli sans URL dans le message.
+• scripts/test-v45-api-disabled.py — 11/11 PASS (build PRODUCTION
+  standalone + stub :9902 avec l'erreur exacte) :
+  T1 statut connected=true / needsReconnect=false ;
+  T2 open-picker → 403 GOOGLE_API_DISABLED + enableUrl exact ;
+  T2b plus aucun anglais brut ;
+  T3 connexion intacte après l'erreur (pas de réautorisation) ;
+  T4 API activée (stub normal) → session créée SANS reconnexion,
+  lastSessionId mémorisé ; T5 401 sans session.
+• scripts/test-v45-visual.py — 2/2 PASS (Playwright) :
+  p1-banniere-api-non-activee.png — bannière rouge + bouton href
+  avec project=71775542534 + toast ;
+  p2-api-activee-selection-ok.png — bannière effacée, toast
+  « Sélectionnez vos photos », session créée, footer 2.16.1-v45.0.
+
+PROCÉDURE UTILISATEUR (une seule fois)
+───────────────────────────────────────
+1. Ouvrir https://console.developers.google.com/apis/api/photospicker.googleapis.com/overview?project=71775542534
+   (le bouton rouge de la carte fait exactement cela).
+2. Cliquer sur « ACTIVER » (Enable).
+3. Attendre 2 à 5 minutes (propagation chez Google).
+4. Revenir dans Maellis → Bibliothèque multimédia → « Choisir des
+   photos » : le sélecteur Google s'ouvre. AUCUNE reconnexion.

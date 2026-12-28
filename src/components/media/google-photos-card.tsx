@@ -1,7 +1,7 @@
 'use client';
 
 /* ═══════════════════════════════════════════════════════════════
-   GOOGLE PHOTOS (v44) — CARTE DE CONFIGURATION DU DASHBOARD
+   GOOGLE PHOTOS (v45) — CARTE DE CONFIGURATION DU DASHBOARD
 
    Affichée dans /dashboard/media (Bibliothèque multimédia) :
      • non configuré (vars d'env absentes) → pas-à-pas de setup ;
@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, Cloud, Images, Link2, Loader2, LogOut, RefreshCw, Unlink } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Cloud, ExternalLink, Images, Link2, Loader2, LogOut, RefreshCw, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Status {
@@ -41,6 +41,10 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
   /** v44 — bannière « Réautoriser Google » levée par l'API
       (code GOOGLE_SCOPE_MISSING : autorisation sans le scope Picker). */
   const [scopeBanner, setScopeBanner] = useState<string | null>(null);
+  /** v45 — bannière « Photos Picker API non activée » (code
+      GOOGLE_API_DISABLED : porte le lien d'activation fourni par
+      Google — un clic suffit, aucune réautorisation nécessaire). */
+  const [apiDisabled, setApiDisabled] = useState<{ enableUrl: string } | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sessionIdRef = useRef<string | null>(null);
 
@@ -55,12 +59,18 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
   }, []);
 
   /** v44 — traite la réponse d'une action : erreur de scope → bannière
-      dédiée (au lieu d'un toast éphémère), sinon toast d'erreur. */
+      dédiée (au lieu d'un toast éphémère), API non activée → bannière
+      « Activer » avec le lien Google, sinon toast d'erreur. */
   const handleActionError = useCallback(
-    (data: { error?: string; code?: string } | undefined, fallback: string) => {
+    (data: { error?: string; code?: string; enableUrl?: string } | undefined, fallback: string) => {
       if (data?.code === 'GOOGLE_SCOPE_MISSING') {
         setScopeBanner(data.error || 'Autorisation Google obsolète — réautorisez Google');
         void loadStatus();
+        return;
+      }
+      if (data?.code === 'GOOGLE_API_DISABLED') {
+        setApiDisabled({ enableUrl: data.enableUrl || 'https://console.cloud.google.com/apis/library/photospicker.googleapis.com' });
+        toast.error('Photos Picker API désactivée — activez-la via le bouton ci-dessous');
         return;
       }
       toast.error(data?.error || fallback);
@@ -144,6 +154,8 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
             if (data?.code === 'GOOGLE_SCOPE_MISSING') {
               setScopeBanner(data.error || 'Autorisation Google obsolète');
               void loadStatus();
+            } else if (data?.code === 'GOOGLE_API_DISABLED') {
+              setApiDisabled({ enableUrl: data.enableUrl || 'https://console.cloud.google.com/apis/library/photospicker.googleapis.com' });
             } else {
               toast.error(data?.error || 'Sélection Google illisible');
             }
@@ -171,6 +183,7 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
 
   const openPicker = async () => {
     setBusy('picker');
+    setApiDisabled(null);
     try {
       const res = await fetch('/api/photos/google', {
         method: 'POST',
@@ -195,6 +208,7 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
 
   const syncNow = async () => {
     setBusy('sync');
+    setApiDisabled(null);
     try {
       const res = await fetch('/api/photos/google', {
         method: 'POST',
@@ -341,6 +355,37 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
                 )}
                 Réautoriser Google
               </button>
+            </div>
+          )}
+          {apiDisabled && (
+            /* v45 — Photos Picker API non activée dans le projet Google
+               Cloud : bannière rouge + lien d'activation DIRECT (fourni
+               par Google, pointe vers le bon projet) + guide 3 étapes.
+               Contrairement à needsReconnect, AUCUNE réautorisation
+               n'est demandée : la connexion Google est correcte. */
+            <div className="mb-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
+              <p className="flex items-start gap-2 text-sm font-semibold text-foreground">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                Photos Picker API non activée dans votre projet Google Cloud.
+              </p>
+              <p className="mt-1 text-xs text-foreground/70">
+                Votre connexion Google est correcte — c&apos;est l&apos;API elle-même qu&apos;il
+                faut activer une seule fois (bouton ci-dessous, projet déjà sélectionné).
+              </p>
+              <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-xs text-foreground/70">
+                <li>Cliquez sur « Activer la Photos Picker API » puis sur le bouton <span className="font-semibold">Activer</span> chez Google.</li>
+                <li>Attendez 2 à 5 minutes (propagation chez Google).</li>
+                <li>Revenez ici et cliquez à nouveau sur « Choisir des photos ».</li>
+              </ol>
+              <a
+                href={apiDisabled.enableUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90"
+              >
+                <ExternalLink className="h-4 w-4" />
+                Activer la Photos Picker API
+              </a>
             </div>
           )}
           {scopeBanner && !status.needsReconnect && (
