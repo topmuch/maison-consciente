@@ -6,19 +6,30 @@ import {
   isGooglePhotosConfigured,
   exchangeCode,
   GOOGLE_CONFIG_KEY,
+  hasPickerScope,
+  readGoogleConfig,
 } from "@/lib/google-photos";
 
 /* ═══════════════════════════════════════════════════════════════
-   GOOGLE PHOTOS (v41) — CALLBACK OAuth
+   GOOGLE PHOTOS (v44) — CALLBACK OAuth
 
    GET /api/photos/google/callback?code=…&state=…
      (URI de rappel enregistrée dans Google Cloud Console)
 
    1. Vérifie la session dashboard + le state anti-CSRF (cookie)
    2. Échange le code contre access_token + refresh_token (offline)
-   3. Chiffre le refresh_token (AES-256, VAULT_AES_KEY) et le stocke
-      dans Household.settings.googlePhotos
-   4. Redirige vers /dashboard/media?google=connecté | ?google=erreur
+   3. v44 — VÉRIFIE le champ `scope` RENVOYÉ par Google : si le scope
+      Photos Picker manque (API non activée dans le projet Google
+      Cloud → Google accorde silencieusement seulement openid/email,
+      ou autorisation obsolète), la connexion n'est PAS enregistrée
+      (elle donnerait systématiquement « Request had insufficient
+      authentication scopes ») et l'utilisateur est redirigé avec un
+      message qui pointe l'étape 1 de la carte.
+   4. Chiffre le refresh_token (AES-256, VAULT_AES_KEY) et le stocke
+      dans Household.settings.googlePhotos (grantedScopes mémorisés ;
+      pickedIds/syncedMap d'une autorisation précédente PRÉSERVÉS —
+      la réautorisation ne vide plus la bibliothèque)
+   5. Redirige vers /dashboard/media?google=connecté | ?google=erreur
    ═══════════════════════════════════════════════════════════════ */
 
 export const dynamic = "force-dynamic";
@@ -80,6 +91,21 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    // v44 — Google a-t-il RÉELLEMENT accordé le scope Photos Picker ?
+    // (si la « Photos Picker API » n'est pas activée dans le projet
+    // Google Cloud, le consentement passe MAIS le scope manque → la
+    // connexion serait inutilisable : « insufficient authentication
+    // scopes » à chaque « Choisir des photos ». On refuse ici, avec
+    // le message qui pointe la correction.)
+    if (!hasPickerScope(tokens.scope)) {
+      return redirectDone(
+        origin,
+        false,
+        "Autorisation incomplète : le scope Photos Picker manque. " +
+          "Activez la « Photos Picker API » dans Google Cloud (étape 1) puis reconnectez-vous"
+      );
+    }
+
     // Stocke le refresh token CHIFFRÉ dans Household.settings.googlePhotos
     const house = await prisma.household.findUnique({
       where: { id: householdId },
@@ -92,11 +118,19 @@ export async function GET(req: NextRequest) {
       base = {};
     }
     const { encryptSecret } = await import("@/lib/aes-crypto");
+    // v44 — réautorisation : on PRÉSERVE pickedIds/syncedMap/
+    // lastSessionId d'une connexion précédente (la bibliothèque et la
+    // déduplication survivent à la réautorisation)
+    const previous = readGoogleConfig(house?.settings);
     base[GOOGLE_CONFIG_KEY] = {
       refreshTokenEnc: encryptSecret(tokens.refreshToken),
       email: tokens.email ?? null,
-      pickedIds: [],
-      syncedMap: {},
+      pickedIds: previous.pickedIds ?? [],
+      syncedMap: previous.syncedMap ?? {},
+      lastSessionId: previous.lastSessionId,
+      lastSyncAt: previous.lastSyncAt,
+      grantedScopes: tokens.scope ?? "",
+      needsReconnect: false,
     };
     await prisma.household.update({
       where: { id: householdId },

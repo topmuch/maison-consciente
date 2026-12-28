@@ -14,13 +14,16 @@ import {
   listSessionMediaItems,
   downloadGooglePhoto,
   GooglePhotosConfig,
+  GoogleScopeMissingError,
+  hasPickerScope,
 } from "@/lib/google-photos";
 
 /* ═══════════════════════════════════════════════════════════════
-   GOOGLE PHOTOS (v41) — API de configuration et synchronisation
+   GOOGLE PHOTOS (v44) — API de configuration et synchronisation
 
    GET  /api/photos/google          → statut (configuré ? connecté ?
-                                      nb photos synchronisées ?)
+                                      nb photos synchronisées ?
+                                      needsReconnect ?)
    POST /api/photos/google          → actions (session dashboard) :
      start-oauth   → URL de consentement Google (state en cookie,
                      scope photospicker.mediaitems.readonly v43)
@@ -33,6 +36,16 @@ import {
                      dédupliquée dans MediaItem
      disconnect    → efface la connexion Google du foyer
 
+   v44 — SCOPES OBSOLÈTES : le refresh token stocké date d'une
+   autorisation SANS le scope Picker (ex. connexion d'avant la
+   correction, ou Photos Picker API non activée dans Google Cloud →
+   Google n'accorde que openid/email). Une REFRESH ne peut jamais
+   ajouter un scope : chaque action vérifie le champ `scope` renvoyé
+   par Google (consentement ET refresh) et la réponse 403 « Request
+   had insufficient authentication scopes » est interceptée → code
+   structuré GOOGLE_SCOPE_MISSING + needsReconnect persisté → la
+   carte affiche la bannière « Réautoriser Google ».
+
    Authentification : SESSION DASHBOARD (requireHousehold) — la
    connexion Google est une opération d'administration. Le cookie
    `gp-state` protège le callback OAuth contre le CSRF.
@@ -42,8 +55,19 @@ export const dynamic = "force-dynamic";
 
 const MAX_SYNC_PHOTOS = 100; // borne de sécurité par synchronisation
 
-function fail(status: 400 | 401 | 500, error: string) {
-  return NextResponse.json({ success: false, error }, { status });
+/** Message utilisateur quand l'autorisation ne porte pas le scope
+    Picker (v44 — remplace le 403 anglais brut de Google). */
+const SCOPE_MISSING_MESSAGE =
+  "Autorisation Google obsolète : le scope Photos Picker manque. " +
+  "Cliquez sur « Réautoriser Google » (ou Déconnecter puis Connecter) — " +
+  "vérifiez aussi que la « Photos Picker API » est bien activée dans " +
+  "Google Cloud (étape 1 de la carte).";
+
+function fail(status: 400 | 401 | 403 | 500, error: string, code?: string) {
+  return NextResponse.json(
+    code ? { success: false, error, code } : { success: false, error },
+    { status }
+  );
 }
 
 function guardAuthError(error: unknown) {
@@ -54,6 +78,49 @@ function guardAuthError(error: unknown) {
     return fail(401, "Connexion requise (session dashboard)");
   }
   return null;
+}
+
+/** v44 — persiste needsReconnect=true (la carte affiche la bannière
+    « Réautoriser Google » au prochain rendu). Best-effort : ne masque
+    jamais l'erreur d'origine. */
+async function markNeedsReconnect(
+  householdId: string,
+  cfg: GooglePhotosConfig,
+  scope?: string
+): Promise<void> {
+  try {
+    await saveGoogleConfig(householdId, {
+      ...cfg,
+      needsReconnect: true,
+      ...(scope ? { grantedScopes: scope } : {}),
+    });
+  } catch {
+    /* la persistance de l'indicateur ne doit pas masquer l'erreur */
+  }
+}
+
+/** v44 — rafraîchit le token puis VÉRIFIE le scope renvoyé par
+    Google. Scope présent mais sans Picker → needsReconnect persisté
+    + erreur structurée (pas d'appel API voué à un 403 anglais). */
+async function freshAccessTokenWithScopeGuard(
+  householdId: string,
+  cfg: GooglePhotosConfig
+): Promise<string> {
+  if (!cfg.refreshTokenEnc) throw new Error("Google Photos non connecté");
+  const { accessToken, scope } = await refreshAccessToken(cfg.refreshTokenEnc);
+  if (!hasPickerScope(scope)) {
+    await markNeedsReconnect(householdId, cfg, scope);
+    throw new GoogleScopeMissingError();
+  }
+  // le scope réel de ce refresh complète la config (traçabilité)
+  if (scope && scope !== cfg.grantedScopes) {
+    try {
+      await saveGoogleConfig(householdId, { ...cfg, grantedScopes: scope });
+    } catch {
+      /* info non bloquante */
+    }
+  }
+  return accessToken;
 }
 
 /** URI de rappel OAuth — dérivé de l'origine de la requête :
@@ -80,7 +147,7 @@ async function syncPickedPhotos(
     );
   }
 
-  const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
+  const accessToken = await freshAccessTokenWithScopeGuard(householdId, cfg);
   let metas;
   try {
     metas = await listSessionMediaItems(accessToken, cfg.lastSessionId);
@@ -154,6 +221,11 @@ export async function GET(req: NextRequest) {
     });
     const cfg = readGoogleConfig(house?.settings);
     const syncedCount = Object.keys(cfg.syncedMap ?? {}).length;
+    // v44 — le scope stocké suffit à révéler une autorisation obsolète
+    // (consentement sans le Picker) → bannière affichée sans attendre
+    // l'erreur 403 de Google
+    const storedScopesMissing =
+      Boolean(cfg.grantedScopes) && !hasPickerScope(cfg.grantedScopes);
     return NextResponse.json({
       success: true,
       configured: isGooglePhotosConfigured(),
@@ -162,6 +234,7 @@ export async function GET(req: NextRequest) {
       pickedCount: (cfg.pickedIds ?? []).length,
       syncedCount,
       lastSyncAt: cfg.lastSyncAt ?? null,
+      needsReconnect: Boolean(cfg.needsReconnect) || storedScopesMissing,
       redirectUri: redirectUri(req),
     });
   } catch (error) {
@@ -213,7 +286,7 @@ export async function POST(req: NextRequest) {
     /* ── Ouvrir le sélecteur Google (popup) ── */
     if (action === "open-picker") {
       if (!cfg.refreshTokenEnc) return fail(400, "Google Photos non connecté");
-      const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
+      const accessToken = await freshAccessTokenWithScopeGuard(householdId, cfg);
       const session = await createPickerSession(accessToken);
       // v43 : la session est mémorisée — la synchro (immédiate ou le
       // bouton « Synchroniser ») relit mediaItems.list par sessionId
@@ -226,7 +299,7 @@ export async function POST(req: NextRequest) {
       const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
       if (!sessionId) return fail(400, "sessionId requis");
       if (!cfg.refreshTokenEnc) return fail(400, "Google Photos non connecté");
-      const accessToken = await refreshAccessToken(cfg.refreshTokenEnc);
+      const accessToken = await freshAccessTokenWithScopeGuard(householdId, cfg);
       const session = await pollPickerSession(accessToken, sessionId);
       if (session.state === "PICKED") {
         const updated: GooglePhotosConfig = {
@@ -276,6 +349,12 @@ export async function POST(req: NextRequest) {
     const authFail = guardAuthError(error);
     if (authFail) return authFail;
     console.error("[GooglePhotos] POST error:", error);
+    // v44 — 403 Google « insufficient authentication scopes » (intercepté
+    // dans les appels Picker) OU scope absent détecté avant l'appel :
+    // réponse structurée + bannière « Réautoriser Google »
+    if (error instanceof GoogleScopeMissingError) {
+      return fail(403, SCOPE_MISSING_MESSAGE, "GOOGLE_SCOPE_MISSING");
+    }
     const message = error instanceof Error ? error.message : "Erreur interne du serveur";
     return fail(500, message);
   }

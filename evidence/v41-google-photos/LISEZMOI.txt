@@ -50,3 +50,32 @@ STATUT DES PREUVES
   • La connexion Google réelle (consentement) nécessite les
     identifiants OAuth du foyer — non automatisable ici.
   • Versions : 2.16.1-v41.0, sw maellis-v26
+
+────────────────────────────────────────────────────────────────
+CORRIGÉ V44 (2.16.1-v44.0, sw maellis-v29) — « Request had
+insufficient authentication scopes » quand on clique sur « Choisir
+des photos » alors que Google semble connecté.
+
+CAUSE : le refresh token stocké date d'une autorisation SANS le
+scope Photos Picker (connexion antérieure, ou « Photos Picker API »
+non activée dans Google Cloud → Google n'accorde que openid/email).
+Une refresh ne peut JAMAIS ajouter un scope.
+
+LA RÉPARATION AUTOMATIQUE (v44) :
+  • le champ `scope` renvoyé par Google est désormais vérifié à la
+    connexion (callback) ET à chaque refresh → autorisation
+    incomplète refusée immédiatement avec un message clair ;
+  • le 403 « insufficient authentication scopes » de Google est
+    intercepté → bannière ambre « Réautoriser Google » dans la carte
+    (plus jamais d'erreur anglaise brute) ;
+  • UN SEUL CLIC sur « Réautoriser Google » → nouvelle autorisation
+    complète (prompt=consent) → le scope Picker est accordé →
+    « Choisir des photos » redevient opérationnel ;
+  • la réautorisation PRÉSERVE la bibliothèque (pickedIds/syncedMap
+    survivent — plus aucune perte de photos).
+
+SI LA BANNIÈRE PERSISTE APRÈS RÉAUTORISATION :
+  → la « Photos Picker API » n'est pas activée dans votre projet
+    Google Cloud (étape 1 ci-dessus) : activez-la PUIS reconnectez.
+Preuves : evidence/v44-scopes-autorisation/ (16/16 PASS)
+────────────────────────────────────────────────────────────────

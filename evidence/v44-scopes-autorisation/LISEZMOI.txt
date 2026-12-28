@@ -1,0 +1,22 @@
+PREUVES V44 — « insufficient authentication scopes » réparé
+Build PRODUCTION standalone (2.16.1-v44.0) + endpoints Google stubbés
+(scripts/stub-google-oauth-v44.py sur :9901 — surcharge env
+GOOGLE_OAUTH_TOKEN_URL / GOOGLE_PICKER_API_BASE).
+
+16/16 PASS (scripts/test-v44-googlephotos-scopes.py) :
+  T1  401 sans session + foyer de test + session dashboard
+  T2  URL consentement : scope photospicker.mediaitems.readonly,
+      prompt=consent + access_type=offline (régression v43)
+  T3  consentement SANS le scope Picker refusé par le callback
+      (connexion non enregistrée + message « étape 1 »)
+  T4  état EXACT de l'utilisateur simulé (token stocké sans le scope)
+      → needsReconnect=true détecté avant toute erreur Google
+  T5  carte : bannière ambre « Réautoriser Google » (p1)
+  T6  open-picker (token obsolète) → 403 structuré GOOGLE_SCOPE_MISSING
+      + message FR + needsReconnect persisté
+  T7  réautorisation complète → connecté + bibliothèque PRÉSERVÉE
+  T8  « Choisir des photos » redevient opérationnel (session créée)
+  T9  403 réactif de Google mappé en GOOGLE_SCOPE_MISSING
+  T10 régression upload bibliothèque
+Captures : p1 (bannière), p2 (connecté après réautorisation),
+p3 (carte finale). results.json détaillé.

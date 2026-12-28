@@ -1,0 +1,87 @@
+[
+ {
+  "id": "T1.1 API Google Photos protégée sans session",
+  "ok": true,
+  "detail": "status=401"
+ },
+ {
+  "id": "T1.2 foyer de test prêt",
+  "ok": true,
+  "detail": "register → HTTP Error 400: Bad Request"
+ },
+ {
+  "id": "T1.3 session dashboard (cookie mc-session)",
+  "ok": true,
+  "detail": "session injectée"
+ },
+ {
+  "id": "T2.1 consentement : scope photospicker.mediaitems.readonly uniquement",
+  "ok": true,
+  "detail": "contains=True no_old_scope=True"
+ },
+ {
+  "id": "T2.2 consentement complet (prompt=consent + offline)",
+  "ok": true,
+  "detail": "réautorisation forcée possible + refresh_token"
+ },
+ {
+  "id": "T3.1 consentement sans le scope Picker REFUSÉ (connexion non enregistrée)",
+  "ok": true,
+  "detail": "message affiché + connected=False"
+ },
+ {
+  "id": "T3.2 message pointe la correction (Photos Picker API, étape 1)",
+  "ok": true,
+  "detail": "l'utilisateur sait quoi faire"
+ },
+ {
+  "id": "T4.1 connexion obsolète DÉTECTÉE (needsReconnect=true)",
+  "ok": true,
+  "detail": "connected=True needsReconnect=True"
+ },
+ {
+  "id": "T5.1 carte : bannière ambre « Réautoriser Google » visible",
+  "ok": true,
+  "detail": "le problème du ticket devient explicite en français"
+ },
+ {
+  "id": "T6.2 open-picker (token obsolète) → 403 GOOGLE_SCOPE_MISSING + message FR",
+  "ok": true,
+  "detail": "403 code=GOOGLE_SCOPE_MISSING"
+ },
+ {
+  "id": "T6.3 needsReconnect persisté en BDD",
+  "ok": true,
+  "detail": "flag=True"
+ },
+ {
+  "id": "T7.1 réautorisation complète → connecté, needsReconnect=false",
+  "ok": true,
+  "detail": "connected=True needsReconnect=False"
+ },
+ {
+  "id": "T7.2 bibliothèque PRÉSERVÉE (pickedIds/syncedMap survivent)",
+  "ok": true,
+  "detail": "la réautorisation ne vide plus la sélection"
+ },
+ {
+  "id": "T8.1 open-picker → session Picker créée et mémorisée",
+  "ok": true,
+  "detail": "sessionId=sess-stub-1234"
+ },
+ {
+  "id": "T9.1 403 « insufficient authentication scopes » → GOOGLE_SCOPE_MISSING",
+  "ok": true,
+  "detail": "403 code=GOOGLE_SCOPE_MISSING"
+ },
+ {
+  "id": "T10.1 bibliothèque : upload OK",
+  "ok": true,
+  "detail": "success=True"
+ },
+ {
+  "id": "TOTAL",
+  "ok": true,
+  "detail": "16/16 PASS"
+ }
+]

@@ -25,6 +25,9 @@
    • Version: maellis-v22 (v37 — purge des caches v21 : scanner
      résolution native, voix navigation/clôture, famille corrigée)
    • Version: maellis-v25 (v40 — purge des caches v24 : veille 6 blocs + confirmation)
+   • Version: maellis-v29 (v44 — purge des caches v28 : scopes Google
+     Photos vérifiés à la connexion ET au refresh, bannière
+     « Réautoriser Google » si autorisation obsolète)
    • Version: maellis-v28 (v43 — purge des caches v27 : connexion
      Google Photos réparée — scope photospicker.mediaitems.readonly,
      endpoint photospicker.googleapis.com, sync par session)
@@ -36,7 +39,7 @@
      supermarché OSM + carte épingle dans le formulaire admin)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v28";
+const CACHE_VERSION = "maellis-v29";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;

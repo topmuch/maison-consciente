@@ -1,7 +1,7 @@
 'use client';
 
 /* ═══════════════════════════════════════════════════════════════
-   GOOGLE PHOTOS (v41) — CARTE DE CONFIGURATION DU DASHBOARD
+   GOOGLE PHOTOS (v44) — CARTE DE CONFIGURATION DU DASHBOARD
 
    Affichée dans /dashboard/media (Bibliothèque multimédia) :
      • non configuré (vars d'env absentes) → pas-à-pas de setup ;
@@ -11,11 +11,15 @@
        onglet, poll de la session, sync automatique des images dans
        la bibliothèque → slideshow des tablettes), « Synchroniser »,
        « Déconnecter ».
+   v44 — autorisation obsolète (scope Picker manquant : connexion
+     d'avant la correction ou API non activée) → bannière ambre
+     « Réautoriser Google » (needsReconnect de l'API ou code
+     GOOGLE_SCOPE_MISSING renvoyé par une action).
    ═══════════════════════════════════════════════════════════════ */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, Cloud, Images, Link2, Loader2, LogOut, RefreshCw, Unlink } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Cloud, Images, Link2, Loader2, LogOut, RefreshCw, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Status {
@@ -25,6 +29,7 @@ interface Status {
   pickedCount: number;
   syncedCount: number;
   lastSyncAt: string | null;
+  needsReconnect: boolean;
   redirectUri: string;
 }
 
@@ -33,6 +38,9 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pickerUri, setPickerUri] = useState<string | null>(null);
+  /** v44 — bannière « Réautoriser Google » levée par l'API
+      (code GOOGLE_SCOPE_MISSING : autorisation sans le scope Picker). */
+  const [scopeBanner, setScopeBanner] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sessionIdRef = useRef<string | null>(null);
 
@@ -45,6 +53,20 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
       /* réseau — garde l'état courant */
     }
   }, []);
+
+  /** v44 — traite la réponse d'une action : erreur de scope → bannière
+      dédiée (au lieu d'un toast éphémère), sinon toast d'erreur. */
+  const handleActionError = useCallback(
+    (data: { error?: string; code?: string } | undefined, fallback: string) => {
+      if (data?.code === 'GOOGLE_SCOPE_MISSING') {
+        setScopeBanner(data.error || 'Autorisation Google obsolète — réautorisez Google');
+        void loadStatus();
+        return;
+      }
+      toast.error(data?.error || fallback);
+    },
+    [loadStatus]
+  );
 
   /* Toast de retour OAuth (?google=connecte|erreur) — une seule fois */
   useEffect(() => {
@@ -75,6 +97,7 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
 
   const connect = async () => {
     setBusy('connect');
+    setScopeBanner(null);
     try {
       const res = await fetch('/api/photos/google', {
         method: 'POST',
@@ -118,7 +141,12 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
           if (!res.ok || !data.success) {
             if (pollRef.current) clearInterval(pollRef.current);
             pollRef.current = null;
-            toast.error(data?.error || 'Sélection Google illisible');
+            if (data?.code === 'GOOGLE_SCOPE_MISSING') {
+              setScopeBanner(data.error || 'Autorisation Google obsolète');
+              void loadStatus();
+            } else {
+              toast.error(data?.error || 'Sélection Google illisible');
+            }
             return;
           }
           if (data.status === 'PICKED') {
@@ -151,7 +179,7 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        toast.error(data?.error || 'Ouverture du sélecteur impossible');
+        handleActionError(data, 'Ouverture du sélecteur impossible');
         return;
       }
       window.open(data.pickerUri, '_blank', 'noopener');
@@ -175,7 +203,7 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        toast.error(data?.error || 'Synchronisation impossible');
+        handleActionError(data, 'Synchronisation impossible');
         return;
       }
       toast.success(data.message || 'Photos synchronisées');
@@ -289,6 +317,40 @@ export function GooglePhotosCard({ onSynced }: { onSynced?: () => void }) {
       ) : (
         /* ── Connecté ── */
         <div className="mt-4">
+          {status.needsReconnect && (
+            <div className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+              <p className="flex items-start gap-2 text-sm font-semibold text-foreground">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                Autorisation Google obsolète — le scope Photos Picker manque.
+              </p>
+              <p className="mt-1 text-xs text-foreground/70">
+                Votre connexion Google date d&apos;une autorisation sans l&apos;accès au
+                sélecteur de photos (ou la « Photos Picker API » n&apos;est pas activée dans
+                Google Cloud — étape 1 ci-dessous). Une reconnexion simple ne suffit pas :
+                Google exige une NOUVELLE autorisation complète.
+              </p>
+              <button
+                onClick={() => void connect()}
+                disabled={busy !== null}
+                className="mt-3 flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
+              >
+                {busy === 'connect' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Link2 className="h-4 w-4" />
+                )}
+                Réautoriser Google
+              </button>
+            </div>
+          )}
+          {scopeBanner && !status.needsReconnect && (
+            <div className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+              <p className="flex items-start gap-2 text-sm font-semibold text-foreground">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                {scopeBanner}
+              </p>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => void openPicker()}

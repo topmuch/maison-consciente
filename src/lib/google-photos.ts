@@ -36,17 +36,56 @@
 import { prisma } from '@/lib/db';
 import { encryptSecret, decryptSecret } from '@/lib/aes-crypto';
 
-export const GOOGLE_SCOPES = [
-  // v43 — BON scope Picker (l'ancien « photospicktures.media.readonly »
-  // était une faute de frappe rejetée par Google : invalid_scope)
-  'https://www.googleapis.com/auth/photospicker.mediaitems.readonly',
-  'openid',
-  'email',
-].join(' ');
+/** v44 — le scope Picker seul, pour les vérifications d'autorisation.
+    (L'ancien « photospicktures.media.readonly » de la v41 était une
+    faute de frappe rejetée par Google : invalid_scope.) */
+export const PICKER_SCOPE =
+  'https://www.googleapis.com/auth/photospicker.mediaitems.readonly';
+
+export const GOOGLE_SCOPES = [PICKER_SCOPE, 'openid', 'email'].join(' ');
 
 /** Endpoint officiel de la Photos Picker API (v43 — l'ancien
-    « photospickertier.googleapis.com » était une faute de frappe). */
-const PICKER_API_BASE = 'https://photospicker.googleapis.com/v1';
+    « photospickertier.googleapis.com » était une faute de frappe).
+    Surchargable par env pour les tests automatisés (stub local). */
+const PICKER_API_BASE =
+  process.env.GOOGLE_PICKER_API_BASE || 'https://photospicker.googleapis.com/v1';
+
+/** Endpoint d'échange/refresh des tokens OAuth (surchargable en test). */
+const TOKEN_API_URL =
+  process.env.GOOGLE_OAUTH_TOKEN_URL || 'https://oauth2.googleapis.com/token';
+
+/** Message d'erreur Google quand le token ne porte pas le scope requis
+    (403 PERMISSION_DENIED — « Request had insufficient authentication
+    scopes ») : la connexion date d'une autorisation SANS le scope
+    Picker → une simple refresh ne peut JAMAIS l'ajouter, il faut une
+    réautorisation complète (v44). */
+function isScopeError(status: number, message?: string): boolean {
+  return (
+    status === 403 &&
+    typeof message === 'string' &&
+    message.toLowerCase().includes('insufficient authentication scopes')
+  );
+}
+
+/** Erreur structurée « réautorisation requise » — interceptée par les
+    routes API pour renvoyer code=GOOGLE_SCOPE_MISSING (la carte
+    affiche alors la bannière « Réautoriser Google »). */
+export class GoogleScopeMissingError extends Error {
+  constructor() {
+    super('GOOGLE_SCOPE_MISSING');
+    this.name = 'GoogleScopeMissingError';
+  }
+}
+
+/** Le scope accordé par Google contient-il le scope Picker ?
+    • scope inconnu/vide → true (pas de faux positif : on laisse
+      l'appel API décider, Google répondra si le scope manque) ;
+    • scope présent sans le Picker → false (autorisation obsolète,
+      détectée AVANT l'appel → message clair immédiat). */
+export function hasPickerScope(scope?: string | null): boolean {
+  if (!scope) return true;
+  return scope.split(/\s+/).includes(PICKER_SCOPE);
+}
 
 /** Clé du bloc de configuration dans Household.settings (JSON string) */
 export const GOOGLE_CONFIG_KEY = 'googlePhotos';
@@ -62,6 +101,16 @@ export interface GooglePhotosConfig {
   /** id de la dernière session Picker (mediaItems.list par session) */
   lastSessionId?: string;
   lastSyncAt?: string;
+  /** v44 — scopes RÉELLEMENT accordés par Google (champ `scope` de la
+      réponse token) : permet de détecter une autorisation qui n'a pas
+      le scope Picker (API non activée dans Google Cloud) AVANT les
+      appels API, au lieu d'un 403 anglais incompréhensible. */
+  grantedScopes?: string;
+  /** v44 — vrai si le token stocké n'a pas le scope Picker (ou si
+      Google l'a refusé en cours d'utilisation) : la carte affiche la
+      bannière « Réautoriser Google » (une refresh ne peut pas
+      rajouter un scope). Effacé par une nouvelle connexion. */
+  needsReconnect?: boolean;
 }
 
 export function isGooglePhotosConfigured(): boolean {
@@ -128,10 +177,13 @@ export interface TokenSet {
   accessToken: string;
   refreshToken?: string;
   email?: string;
+  /** v44 — scopes accordés par Google (ex. « …photospicker.
+      mediaitems.readonly openid email ») — stockés dans la config. */
+  scope?: string;
 }
 
 export async function exchangeCode(code: string, redirectUri: string): Promise<TokenSet> {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await fetch(TOKEN_API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -146,6 +198,7 @@ export async function exchangeCode(code: string, redirectUri: string): Promise<T
     access_token?: string;
     refresh_token?: string;
     id_token?: string;
+    scope?: string;
     error?: string;
     error_description?: string;
   };
@@ -169,12 +222,22 @@ export async function exchangeCode(code: string, redirectUri: string): Promise<T
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
     email,
+    scope: data.scope,
   };
 }
 
-export async function refreshAccessToken(refreshTokenEnc: string): Promise<string> {
+export interface RefreshedToken {
+  accessToken: string;
+  /** scopes portés par le refresh token (= ceux du consentement
+      d'origine — v44 : on vérifie qu'ils contiennent le Picker). */
+  scope?: string;
+}
+
+export async function refreshAccessToken(
+  refreshTokenEnc: string
+): Promise<RefreshedToken> {
   const refreshToken = decryptSecret(refreshTokenEnc);
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await fetch(TOKEN_API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -184,11 +247,15 @@ export async function refreshAccessToken(refreshTokenEnc: string): Promise<strin
       grant_type: 'refresh_token',
     }),
   });
-  const data = (await res.json()) as { access_token?: string; error?: string };
+  const data = (await res.json()) as {
+    access_token?: string;
+    scope?: string;
+    error?: string;
+  };
   if (!res.ok || !data.access_token) {
     throw new Error(data.error || 'Session Google expirée — reconnectez-vous');
   }
-  return data.access_token;
+  return { accessToken: data.access_token, scope: data.scope };
 }
 
 /* ── 2. Picker — session ── */
@@ -212,6 +279,10 @@ export async function createPickerSession(
     error?: { message?: string };
   };
   const session = data.session ?? data;
+  if (isScopeError(res.status, data.error?.message)) {
+    // v44 — token sans le scope Picker → réautorisation obligatoire
+    throw new GoogleScopeMissingError();
+  }
   if (!res.ok || !session?.id || !session?.pickerUri) {
     throw new Error(data.error?.message || 'Ouverture du sélecteur Google impossible');
   }
@@ -239,6 +310,9 @@ export async function pollPickerSession(
     mediaItems?: { mediaItemIds?: string[] };
     error?: { message?: string };
   };
+  if (isScopeError(res.status, data.error?.message)) {
+    throw new GoogleScopeMissingError(); // v44
+  }
   if (!res.ok) {
     throw new Error(data.error?.message || 'Statut de session Google illisible');
   }
@@ -293,6 +367,9 @@ export async function listSessionMediaItems(
       nextPageToken?: string;
       error?: { message?: string };
     };
+    if (isScopeError(res.status, data.error?.message)) {
+      throw new GoogleScopeMissingError(); // v44
+    }
     if (!res.ok) {
       if (res.status === 404 || res.status === 403) {
         // session expirée / supprimée → message dédié, la carte
