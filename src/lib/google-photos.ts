@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   GOOGLE PHOTOS — Service d'intégration (v45)
+   GOOGLE PHOTOS — Service d'intégration (v46)
 
    Fait le pont entre l'album Google Photos de la famille et la
    bibliothèque multimédia de Maellis (MediaItem), alimentant ainsi
@@ -457,14 +457,63 @@ export async function listSessionMediaItems(
   return out;
 }
 
-/** Télécharge la photo (redimensionnée w1600 par Google) → base64.
-    baseUrl est une URL signée courte durée — SANS header Authorization. */
-export async function downloadGooglePhoto(meta: GooglePhotoMeta): Promise<string> {
-  const res = await fetch(`${meta.baseUrl}=w1600`);
-  if (!res.ok) throw new Error(`Téléchargement impossible (${res.status})`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.byteLength > 4 * 1024 * 1024) {
-    throw new Error(`Photo trop lourde (${Math.round(buf.byteLength / 1024)} Ko)`);
+/** Télécharge la photo depuis Google Photos → base64.
+    ⚠️ v46 — DEUX règles de la Photos Picker API étaient violées
+    (403 à CHAQUE téléchargement — ticket « Téléchargement impossible
+    (403) », cf. developers.google.com/photos/picker/guides/media-items) :
+      1. les requêtes vers PickedMediaItem.mediaFile.baseUrl EXIGENT
+         un header `Authorization: Bearer <token>` (contrairement à
+         l'ancienne Library API, où il était au contraire proscrit —
+         l'ancien commentaire « sans header OAuth » était faux pour
+         le Picker) ;
+      2. l'URL doit porter un paramètre `=d` OU les DEUX dimensions
+         `=w…-h…` — « =w1600 » seul (v41→v45) est invalide.
+    Stratégies essayées dans l'ordre (première 200 gagnante) :
+      a. `=w1600-h1600` + Bearer — redimensionnée, légère (défaut) ;
+      b. `=d` + Bearer — octets originaux (Exif conservé, peut être
+         lourd) ;
+      c. `=w1600-h1600` sans header — compatibilité future si Google
+         assouplit la règle du header.
+    baseUrl court-lived : 60 min (peut expirer plus tôt si le foyer
+    révoque l'app) — en cas d'échec total, l'erreur invite à rouvrir
+    « Choisir des photos ». */
+const MAX_DOWNLOAD_BYTES = 4 * 1024 * 1024;
+
+export async function downloadGooglePhoto(
+  meta: GooglePhotoMeta,
+  accessToken: string
+): Promise<string> {
+  const attempts: Array<{ url: string; auth?: boolean }> = [
+    { url: `${meta.baseUrl}=w1600-h1600`, auth: true },
+    { url: `${meta.baseUrl}=d`, auth: true },
+    { url: `${meta.baseUrl}=w1600-h1600` },
+  ];
+  let lastStatus = 0;
+  for (const attempt of attempts) {
+    let res: Response;
+    try {
+      res = await fetch(attempt.url, {
+        ...(attempt.auth
+          ? { headers: { Authorization: `Bearer ${accessToken}` } }
+          : {}),
+        redirect: 'follow',
+      });
+    } catch {
+      continue; // réseau/DNS sur cette variante → essai suivant
+    }
+    lastStatus = res.status;
+    if (!res.ok) continue;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > MAX_DOWNLOAD_BYTES) {
+      // trop lourde : la variante redimensionnée suivante peut passer
+      if (attempt.url.endsWith('=d')) continue;
+      throw new Error(
+        `Photo trop lourde (${Math.round(buf.byteLength / 1024)} Ko)`
+      );
+    }
+    return buf.toString('base64');
   }
-  return buf.toString('base64');
+  throw new Error(
+    `Téléchargement impossible depuis Google (${lastStatus}) — les liens de photos expirent au bout d'une heure : rouvrez « Choisir des photos » puis resynchronisez`
+  );
 }

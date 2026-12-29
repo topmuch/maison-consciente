@@ -1,0 +1,57 @@
+[
+  {
+    "id": "T0.health",
+    "ok": true,
+    "detail": "version 2.16.1-v46.0"
+  },
+  {
+    "id": "T0.login",
+    "ok": true,
+    "detail": "x-session-id cmwv2wzw2zr42xcg…"
+  },
+  {
+    "id": "T1.cdn-sans-header-403",
+    "ok": true,
+    "detail": "GET sans Authorization → 403 (reproduction exacte du bug v41→v45)"
+  },
+  {
+    "id": "T2.cdn-w-seul-403",
+    "ok": true,
+    "detail": "GET « =w1600 » seul (ancien code) → 403 (paramètre invalide)"
+  },
+  {
+    "id": "T3.cdn-w-h-bearer-200",
+    "ok": true,
+    "detail": "GET « =w1600-h1600 » + Bearer → 200, PNG valide=True"
+  },
+  {
+    "id": "T4a.open-picker",
+    "ok": true,
+    "detail": "session créée sess-stub-v45"
+  },
+  {
+    "id": "T4b.poll-picker-sync-complete",
+    "ok": true,
+    "detail": "status=PICKED, pickedCount=2, synced=2 (2 photos téléchargées avec Bearer+=w-h)"
+  },
+  {
+    "id": "T4c.config-persistee",
+    "ok": true,
+    "detail": "pickedIds=['photo-stub-1', 'photo-stub-2'], syncedMap=2 entrées, lastSessionId mémorisé"
+  },
+  {
+    "id": "T4d.mediaitems-creees",
+    "ok": true,
+    "detail": "2 MediaItem dans la bibliothèque du foyer"
+  },
+  {
+    "id": "T5.api-media-sert-les-bytes",
+    "ok": true,
+    "detail": "GET /api/media?id=… → 200, PNG valide=True"
+  },
+  {
+    "id": "T6.resync-dedup",
+    "ok": true,
+    "detail": "POST sync → 200, synced=2 (mise à jour, pas de doublon)"
+  }
+]

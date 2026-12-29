@@ -25,6 +25,8 @@
    • Version: maellis-v22 (v37 — purge des caches v21 : scanner
      résolution native, voix navigation/clôture, famille corrigée)
    • Version: maellis-v25 (v40 — purge des caches v24 : veille 6 blocs + confirmation)
+   • Version: maellis-v31 (v46 — téléchargement Google Photos réparé :
+     baseUrl Picker API exige header Bearer + paramètre =w…-h… ou =d)
    • Version: maellis-v30 (v45 — purge des caches v29 : erreur Google
      « API non activée » traduite en bannière rouge avec lien
      d'activation DIRECT de la Photos Picker API)
@@ -42,7 +44,7 @@
      supermarché OSM + carte épingle dans le formulaire admin)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v30";
+const CACHE_VERSION = "maellis-v31";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;

@@ -20,7 +20,7 @@ import {
 } from "@/lib/google-photos";
 
 /* ═══════════════════════════════════════════════════════════════
-   GOOGLE PHOTOS (v45) — API de configuration et synchronisation
+   GOOGLE PHOTOS (v46) — API de configuration et synchronisation
 
    GET  /api/photos/google          → statut (configuré ? connecté ?
                                       nb photos synchronisées ?
@@ -189,7 +189,8 @@ async function syncPickedPhotos(
   };
   let synced = 0;
   for (const meta of toSync) {
-    const data = await downloadGooglePhoto(meta);
+    // v46 — header Bearer EXIGÉ par les baseUrl du Picker API
+    const data = await downloadGooglePhoto(meta, accessToken);
     const existingId = config.syncedMap?.[meta.id];
     if (existingId) {
       // Photo déjà copiée : mise à jour du contenu local

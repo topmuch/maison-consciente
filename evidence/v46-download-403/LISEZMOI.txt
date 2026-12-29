@@ -1,0 +1,71 @@
+V46 — GOOGLE PHOTOS : « Téléchargement impossible (403) » lors de la
+sync des photos choisies — RÉPARÉ
+════════════════════════════════════════════════════════════════════
+
+TICKET UTILISATEUR (29/12/2025, après activation de la Photos Picker
+API et connexion réussie) : « LE GOOGLE PHOTO EST CONNECTER mais
+lorsque je Choisir des photos et clique ok et je reviens sur le
+dashboard de maelleis ya un message d'erreur Téléchargement
+impossible (403) »
+
+DIAGNOSTIC (doc officielle developers.google.com/photos/picker/
+guides/media-items + reference/rest/v1/mediaItems)
+────────────────────────────────────────────────────────────────────
+La session Picker fonctionnait (session créée → sélection → état
+PICKED → mediaItems.list OK) : l'échec venait du TÉLÉCHARGEMENT des
+bytes. DEUX règles de la Photos Picker API étaient violées par le
+code v41→v45 :
+  1. Les requêtes vers PickedMediaItem.mediaFile.baseUrl EXIGENT un
+     header « Authorization: Bearer <token> OAuth 2.0 valide » —
+     contrairement à l'ancienne Library API, où il était au
+     contraire proscrit (le commentaire v41 « sans header OAuth »
+     était faux pour le Picker) → Google renvoyait 403
+     PERMISSION_DENIED à chaque téléchargement.
+  2. Le paramètre d'URL exige « =d » OU les DEUX dimensions
+     « =w…-h… » : « =w1600 » seul est invalide (400/403).
+
+CORRECTIFS (2.16.1-v46.0, sw maellis-v31)
+─────────────────────────────────────────
+1. SERVICE src/lib/google-photos.ts — downloadGooglePhoto(meta,
+   accessToken) réécrite :
+   • header `Authorization: Bearer <token>` (token frais du guard
+     v44, passé par syncPickedPhotos) ;
+   • paramètres conformes : stratégie a) `=w1600-h1600` + Bearer
+     (redimensionnée, légère — défaut), b) `=d` + Bearer (octets
+     originaux, Exif conservé), c) `=w1600-h1600` sans header
+     (compatibilité future) — première 200 gagnante ;
+   • garde-fou 4 Mo conservé (variante redimensionnée en repli) ;
+   • erreur finale FRANÇAISE actionable (« les liens expirent au
+     bout d'une heure : rouvrez Choisir des photos puis
+     resynchronisez ») au lieu de « Téléchargement impossible
+     (403) ».
+2. Route /api/photos/google — syncPickedPhotos transmet le token.
+3. Stub scripts/stub-google-api-disabled-v45.py étendu (port
+   paramétrable) : GET /v1/mediaItems (2 PickedMediaItem) + CDN
+   GET /download/… qui applique STRICTEMENT les 2 règles de la doc
+   (sans header → 403 « must include an Authorization header » ;
+   « =w1600 » seul → 403 paramètre invalide ; =d/=w-h + Bearer →
+   PNG) + bascule session PICKED pour le flux complet.
+
+PREUVES — scripts/test-v46-download-auth.py : 11/11 PASS
+(build PRODUCTION standalone 2.16.1-v46.0 + stub :9902)
+  T1  CDN sans header → 403 (reproduction EXACTE du bug ticket)
+  T2  CDN « =w1600 » seul (ancien code) → 403
+  T3  CDN « =w1600-h1600 » + Bearer → 200, bytes PNG valides
+  T4a open-picker → session créée
+  T4b poll-picker PICKED → SYNC AUTOMATIQUE COMPLÈTE :
+      pickedCount=2, synced=2 (téléchargements Bearer+=w-h)
+  T4c config persistée : pickedIds(2) + syncedMap(2) +
+      lastSessionId + lastSyncAt
+  T4d 2 MediaItem créés dans la bibliothèque du foyer
+  T5  GET /api/media?id=… → 200, bytes identiques (régression
+      slideshow/veille OK)
+  T6  re-sync dédupliquée : synced=2, aucun doublon
+  + tsc 0 erreur, eslint propre, build production OK.
+
+PROCÉDURE UTILISATEUR
+─────────────────────
+AUCUNE reconnexion nécessaire : retourner dans Maellis →
+Bibliothèque multimédia → « Choisir des photos » (les liens
+précédemment échoués ont expiré, une NOUVELLE sélection régénère
+des liens frais) → la sélection s'importe désormais sans erreur.
