@@ -1071,6 +1071,7 @@ export async function POST(request: NextRequest) {
         name: zone.name,
         icon: zone.icon,
         color: zone.color,
+        householdId: zone.householdId,
         householdName: zone.household.name,
         interactionCount: zone._count.interactions,
       },

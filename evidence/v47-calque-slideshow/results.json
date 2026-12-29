@@ -1,0 +1,52 @@
+[
+  {
+    "id": "T0.health",
+    "ok": true,
+    "detail": "version 2.16.1-v47.0"
+  },
+  {
+    "id": "T0.login",
+    "ok": true,
+    "detail": "x-session-id tywhlyjjus7fkavq…"
+  },
+  {
+    "id": "T1.scan-householdid-medialibrary",
+    "ok": true,
+    "detail": "zone.householdId exposé=True, mediaLibrary=3 photos"
+  },
+  {
+    "id": "T2.slideshow-api-3-photos",
+    "ok": true,
+    "detail": "GET slideshow → 200, 3 photos, urls /api/media?id=… valides"
+  },
+  {
+    "id": "T3.gardes-zone",
+    "ok": true,
+    "detail": "sans ?zone → 401 (401), zone inconnue → 401 (401), zone d'un AUTRE foyer → 403 (403 attendu)"
+  },
+  {
+    "id": "T4.api-media-bytes",
+    "ok": true,
+    "detail": "GET /api/media?id=… → 200, PNG identique au semis"
+  },
+  {
+    "id": "P1.portail-fond-photo-foyer",
+    "ok": true,
+    "detail": "couche slideshow = url(\"/api/media?id=md-photo-famille-plage.png\") (pas la photo de pièce fixe)"
+  },
+  {
+    "id": "P2.slide-lent-avance",
+    "ok": true,
+    "detail": "fond changé après ~7 s : url(\"/api/media?id=md-photo-famille-salon.png\")"
+  },
+  {
+    "id": "P3.veille-fond-photo-foyer",
+    "ok": true,
+    "detail": ".idle-bg-photo = url(\"http://127.0.0.1:3100/api/media?id=md-photo-famille-plage.png\") (photos du foyer, pas le défaut Unsplash)"
+  },
+  {
+    "id": "P4.calque-allege-halo-horloge",
+    "ok": true,
+    "detail": "voile=linear-gradient(135deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.3) 48%, rgba(255, 2 ; halo horloge présent=True"
+  }
+]

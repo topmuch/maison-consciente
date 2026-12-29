@@ -1,0 +1,78 @@
+════════════════════════════════════════════════════════════════════
+MAELLIS V47 (2.16.1-v47.0 — sw maellis-v32)
+CALQUE DE VEILLE + SLIDESHOW LENT GOOGLE PHOTOS SUR LES QR
+════════════════════════════════════════════════════════════════════
+
+DEMANDES UTILISATEUR (29/12/2025)
+  « okay maintenant ça marche » (Google Photos V46 confirmé OK)
+  1. « l'écran de veille est trop claire, il faut mettre un calque
+     pour faire apparaître les images »
+  2. « est-ce qu'on peut pas utiliser Google Photos sur le QR salon
+     et chambre pour afficher les photos en slide lent ? actuellement
+     les photos sont affichées sur les QR codes mais fixes »
+
+DIAGNOSTIC
+  1. VEILLE TROP CLAIRE — le voile (calque) posé sur les photos en
+     fond était quasi opaque : blanc à 85 % en mode jour (écran
+     « trop claire », photos invisibles) et violet à 85 % en mode
+     nuit (photos écrasées). Les photos de la famille ne
+     APPARAISSAIENT pas — exactement le constat de l'utilisateur.
+  2. QR FIXES — le portail /scan/<slug> peignait une photo de pièce
+     FIXE (/maellis/salon.jpg, /maellis/chambre.jpg…) : les vraies
+     photos Google du foyer n'étaient utilisées QUE par la veille.
+
+CORRECTIFS (V47)
+  1. CALQUE ALLÉGÉ (src/components/scan/idle/idle-screen.css)
+     • Mode jour : voile blanc 0.85 → brume légère 0.52/0.30/0.44
+     • Mode nuit : voile violet 0.85/0.75 → 0.52/0.34/0.58
+     • NOUVEAU halo de lisibilité qui SUIT l'horloge (.idle-clock::before,
+       radial blanc en jour / sombre en nuit) : le texte reste parfaitement
+       lisible sur n'importe quelle photo, SANS voiler tout l'écran
+     • Horloge mode jour : halo blanc en text-shadow (remplace
+       l'ancien voile plein écran) ; vignette adoucie 0.55 → 0.45
+  2. SLIDESHOW LENT SUR LES QR (nouveau
+     src/components/scan/zone-photo-slideshow.tsx + /api/scan)
+     • Les VRAIES photos du foyer (MediaItem — bibliothèque Google
+       Photos Picker, servies hors-ligne via /api/media?id=) défilent
+       en FONDU CROISÉ LENT : 20 s par photo, réglable via
+       ?slide=<secondes> borné 5–600 (kiosques/tests)
+     • /api/scan expose désormais zone.householdId → le portail
+       charge /api/photos/<houseId>/slideshow?zone=<slug>&limit=30
+       (même endpoint guardé « token-est-le-portail » que la veille)
+     • Repli ZÉRO régression : photo de pièce fixe maintenue en couche
+       de base tant qu'aucune photo du foyer n'est disponible — jamais
+       d'écran vide ; voiles haut/bas allégés (0.88/0.55 → 0.82/0.34)
+       : bandeau d'accueil + onglets lisibles, cœur dégagé pour VOIR
+       les photos ; template « dark » inchangé (aucun fond)
+     • Concerne TOUTES les pièces (salon, chambre, cuisine…) — la
+       tablette /display/<token> partage la même vue
+
+PREUVES (scripts/test-v47-slideshow.py — 10/10 PASS, build
+PRODUCTION standalone 2.16.1-v47.0, port 3100, photos PNG semées)
+  T0  /api/health → 2.16.1-v47.0 ; session dashboard OK
+  T1  POST /api/scan → zone.householdId exposé + mediaLibrary 3 photos
+  T2  GET /api/photos/<houseId>/slideshow?zone=salon-v47 → 200,
+      3 photos, urls /api/media?id=… valides
+  T3  Garde-fous : sans ?zone → 401 ; zone inconnue → 401 ;
+      zone d'un AUTRE foyer (semée) → 403
+  T4  GET /api/media?id=… → 200, bytes PNG identiques au semis
+  P1  Portail /scan/salon-v47 : couche slideshow = photo du foyer
+      (/api/media?id=…), PAS la photo de pièce fixe (capture p1)
+  P2  Slide lent : avec ?slide=5, le fond passe à une AUTRE photo
+      après ~7 s (fondu croisé réel)
+  P3  Veille ?idle=5 : fond = photo du foyer (pas le défaut Unsplash)
+  P4  Calque v47 : voile 0.52 (plus de 0.85) + halo radial derrière
+      l'horloge présents (captures p1 + p2)
+  tsc 0 erreur ; eslint propre sur les fichiers modifiés
+  (10 erreurs react-hooks préexistantes dans des fichiers non touchés)
+
+PROCÉDURE UTILISATEUR — RIEN À FAIRE CÔTÉ CONFIG
+  1. La tablette / le téléphone recharge la page (le nouveau service
+     worker maellis-v32 purge les vieux caches tout seul).
+  2. L'écran de veille : les photos choisies dans « Choisir des
+     photos » apparaissent DÉSORMAIS clairement en fond.
+  3. Les QR salon / chambre (et toutes les pièces) : les mêmes photos
+     défilent lentement en fond du portail (20 s par photo).
+  4. Réglage du rythme si besoin : ajouter ?slide=10 (ou 30, 60…)
+     à l'URL du QR pour accélérer/ralentir le diaporama.
+════════════════════════════════════════════════════════════════════
