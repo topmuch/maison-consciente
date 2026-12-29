@@ -1,0 +1,85 @@
+V50 — FOND D'ÉCRAN QR RESTAURÉ + DIAPORAMA DÉMÉNAGÉ DANS L'ONGLET PHOTOS
+=========================================================================
+Version 2.16.1-v50.0 · sw maellis-v35 · 29 décembre 2025
+
+TICKET UTILISATEUR (29/12, après la v47)
+----------------------------------------
+« maintenant enlève le slide en fond d'écran dans les QR codes —
+  je voulais le slide sur l'onglet photo de la maison, pas en fond
+  d'écran ; restaure l'image du fond d'écran »
+
+CE QUI CHANGE SUR LES PAGES QR (Salon, Chambre, Cuisine… + tablette /display)
+-----------------------------------------------------------------------------
+• FOND D'ÉCRAN RESTAURÉ : la v47 avait remplacé la photo de pièce
+  fixe par le diaporama Google Photos EN PLEIN FOND du portail ;
+  la v50 ANNULE exactement ce point — le fond redevient la photo
+  de pièce fixe d'origine (/maellis/salon.jpg, chambre.jpg… selon
+  la pièce) AVEC ses voiles d'origine (0.88/0.55/0.94), pixel pour
+  pixel comme avant la v47. Plus rien ne glisse en fond.
+• DIAPORAMA DANS L'ONGLET PHOTOS : c'est LÀ que vit désormais le
+  diaporama des photos du foyer — carte « 🖼️ Diaporama de la maison »
+  en haut de l'onglet Photos :
+  - les VRAIES photos du foyer (MediaItem — bibliothèque Google
+    Photos Picker v41+, servies hors-ligne /api/media?id=, AUCUN
+    appel Google à l'affichage) défilent en FONDU CROISÉ LENT
+    (20 s par photo, ?slide=<s> borné 5–600 conservé pour les
+    kiosques/tests) ;
+  - en-tête : titre accent + « N photos · 1 toutes les 20s » ;
+  - légende du fichier + compteur « 1 / 3 » sur la photo ;
+  - cadre 16:9 arrondi, patine légère pour la lisibilité ;
+  - aucune photo du foyer → la carte ne se montre pas (l'onglet
+    garde sa bibliothèque habituelle, jamais de bloc vide).
+• ÉCRAN DE VEILLE INTACT : le calque allégé v47 (veille) et son
+  propre diaporama NE SONT PAS TOUCHÉS — seul le FOND du portail
+  actif revient en arrière. L'endpoint partagé
+  /api/photos/<houseId>/slideshow (guard token-est-le-portail)
+  reste inchangé : veille ET onglet Photos l'utilisent.
+
+DÉTAILS TECHNIQUES
+------------------
+• src/components/scan/zone-photo-slideshow.tsx RENOMMÉ en
+  photo-tab-slideshow.tsx (git mv) — composant réécrit en CARTE de
+  contenu (plus de layer fixed inset-0) : PhotoTabSlideshow — même
+  chaîne de données (initialPhotos depuis /api/scan + refresh
+  /api/photos/<houseId>/slideshow toutes les 10 min), même fondu
+  croisé 1,8 s, + légende/compteur ; fetch gardé contre le
+  démontage (flag cancelled).
+• portal-view.tsx : bloc de fond v47 REMPLACÉ par le bloc
+  d'origine (img roomPhoto + voiles 0.88/0.55/0.94 + halo accent) ;
+  onglet Photos = <PhotoTabSlideshow/> au-dessus de <PhotosCard/> ;
+  zone.householdId reste exposé par /api/scan (utilisé par la
+  carte de l'onglet et la veille).
+• Versions : 2.16.1-v50.0 (app-version.ts + package.json),
+  sw maellis-v35. tsc 0 erreur, eslint 0 erreur sur fichiers
+  modifiés, build production OK.
+
+PREUVES — test E2E 8/8 PASS (scripts/test-v50-fond-repl-onglet.py,
+build PRODUCTION standalone 2.16.1-v50.0 port 3100, foyer semé avec
+3 photos PNG colorées rouge/verte/bleue + zone Salon)
+------------------------------------------------------------------------
+  T0  /api/health → 2.16.1-v50.0
+  T0b login dashboard OK
+  T1  POST /api/scan salon → zone.householdId toujours exposé
+  T2  GET /api/photos/<houseId>/slideshow?zone=salon-v50 → 200, 3
+      photos (endpoint inchangé, partagé avec la veille)
+  P1  Portail salon : fond = /maellis/salon.jpg (couche fixe z-0),
+      AUCUN [data-zone-slideshow] (le fond ne glisse plus), voiles
+      d'origine 0.88 présents                    → capture p1
+  P2  Onglet Photos : carte [data-photo-tab-slideshow] « Diaporama
+      de la maison », photo /api/media?id= affichée, compteur 1/3,
+      « 3 photos · 1 toutes les 20s »            → capture p2
+  P3  Diaporama lent : ?slide=5 → la photo affichée CHANGE après
+      ~7 s (bleue → verte, fondu croisé)         → capture p3
+  P4  Régression veille : ?idle=5 → .idle-screen monté (calque
+      allégé v47 + diaporama veille intacts)     → capture p4
+
+POUR LE FOYER — RIEN À CONFIGURER
+---------------------------------
+• Les QR codes retrouvent leur fond d'écran d'origine (photo de la
+  pièce), posé et immobile.
+• Le diaporama se regarde dans l'onglet Photos de chaque QR :
+  1 photo toutes les 20 s, avec compteur et légende.
+• Rythme réglable à la volée en ajoutant ?slide=<secondes> à l'URL
+  du QR (ex. /scan/salon?slide=10 — borné 5–600 s).
+• L'écran de veille des tablettes continue d'afficher les photos
+  avec son calque allégé (v47) — inchangé.

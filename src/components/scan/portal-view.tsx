@@ -9,7 +9,7 @@ import { MessageFab, WifiFab, NightVeil } from '@/components/scan/portal-fabs';
 import { useNightMode } from '@/hooks/use-night-mode';
 import { CallReceivedOverlay } from '@/components/scan/call-received';
 import { IdleScreen } from '@/components/scan/idle/idle-screen';
-import { ZonePhotoSlideshow } from '@/components/scan/zone-photo-slideshow';
+import { PhotoTabSlideshow } from '@/components/scan/photo-tab-slideshow';
 import { bindWakeLockOnVisibility, keepAudioAlive, keepScreenOn } from '@/lib/tablet-mode';
 import { playCallAnswered } from '@/lib/ding-dong';
 import { speak } from '@/lib/maellis-voice';
@@ -1160,21 +1160,31 @@ export function ScanPortalView({
           : 'radial-gradient(1200px 800px at 50% -10%, rgba(139,92,246,0.25), transparent 60%), radial-gradient(900px 600px at 90% 110%, rgba(255,107,74,0.18), transparent 55%), linear-gradient(180deg, #14101f 0%, #1a1330 45%, #120e1c 100%)',
       }}
     >
-      {/* ═══ FOND DU PORTAIL — SLIDESHOW LENT DES PHOTOS DU FOYER (v47) :
-             les photos Google réelles défilent en fondu croisé lent
-             (20 s, ?slide=<s> pour kiosques/tests) ; repli = ancienne
-             photo de pièce fixe ; template dark : aucun fond ═══ */}
-      {!qrIsDark && state.status === 'success' && (
-        <ZonePhotoSlideshow
-          zoneSlug={zoneSlug}
-          householdId={state.data.zone.householdId}
-          fallbackPhoto={roomPhoto(state.data.zone.name)}
-          accent={accent}
-          initialPhotos={(state.data.mediaLibrary ?? [])
-            .filter((m) => m?.mimeType?.startsWith('image/'))
-            .slice(0, 30)
-            .map((m) => ({ id: m.id, url: `/api/media?id=${m.id}`, filename: m.name }))}
-        />
+      {/* ═══ PHOTO DE LA PIÈCE PLEIN ÉCRAN (Concept 1 — template ancien
+             uniquement) — RESTAURÉE en v50 (ticket utilisateur : « enlève
+             le slide en fond d'écran dans les QR codes… restaure l'image
+             du fond d'écran ») ; le diaporama des photos du foyer vit
+             DÉSORMAIS dans l'onglet Photos (PhotoTabSlideshow) ═══ */}
+      {!qrIsDark && state.status === 'success' && roomPhoto(state.data.zone.name) && (
+        <div className="fixed inset-0 z-0" aria-hidden>
+          <img
+            src={roomPhoto(state.data.zone.name) as string}
+            alt=""
+            className="h-full w-full object-cover"
+          />
+          {/* Voiles pour la lisibilité : haut + bas + teinte accent */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(10,7,18,0.88) 0%, rgba(10,7,18,0.55) 30%, rgba(10,7,18,0.55) 60%, rgba(10,7,18,0.94) 100%)',
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{ background: `radial-gradient(900px 500px at 85% 110%, ${accent}1f, transparent 60%)` }}
+          />
+        </div>
       )}
 
       <div className="relative z-10 mx-auto flex w-full max-w-[1500px] flex-col px-3 pb-36 pt-4 min-[768px]:px-5 min-[1400px]:px-8 min-[1400px]:pb-40 min-[1400px]:pt-6">
@@ -2363,6 +2373,21 @@ export function ScanPortalView({
                           exit={{ opacity: 0, y: -8 }}
                           transition={{ duration: 0.35 }}
                         >
+                          {/* ═══ v50 — DIAPORAMA DES PHOTOS DU FOYER : il vit
+                              ICI, dans l'onglet Photos (ticket utilisateur :
+                              « je voulais le slide sur l'onglet photo de la
+                              maison, pas en fond d'écran ») — fondu croisé
+                              lent 20 s, ?slide=<s> pour kiosques/tests ;
+                              masqué si le foyer n'a aucune photo. ═══ */}
+                          <PhotoTabSlideshow
+                            zoneSlug={zoneSlug}
+                            householdId={d.zone.householdId}
+                            accent={accent}
+                            initialPhotos={(d.mediaLibrary ?? [])
+                              .filter((m) => m?.mimeType?.startsWith('image/'))
+                              .slice(0, 30)
+                              .map((m) => ({ id: m.id, url: `/api/media?id=${m.id}`, filename: m.name }))}
+                          />
                           <PhotosCard accent={accent} items={d.mediaLibrary ?? []} delay={0.1} />
                         </motion.div>
                       )}

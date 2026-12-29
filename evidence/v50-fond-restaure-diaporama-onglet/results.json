@@ -1,0 +1,42 @@
+[
+  {
+    "id": "T0.health",
+    "ok": true,
+    "detail": "version 2.16.1-v50.0"
+  },
+  {
+    "id": "T0b.login",
+    "ok": true,
+    "detail": "x-session-id 3yhs6imubiuzzpyn…"
+  },
+  {
+    "id": "T1.scan-householdId-expose",
+    "ok": true,
+    "detail": "POST /api/scan salon → 200, zone.householdId=True"
+  },
+  {
+    "id": "T2.slideshow-endpoint-200-3photos",
+    "ok": true,
+    "detail": "GET /api/photos/<houseId>/slideshow?zone= → 200, 3 photos (attendu 3)"
+  },
+  {
+    "id": "P1.fond-restaure-photo-fixe",
+    "ok": true,
+    "detail": "fond = /maellis/salon.jpg (fixed z-0)=True, slideshow de fond absent=True, voiles origine=True"
+  },
+  {
+    "id": "P2.onglet-photos-carte-diaporama",
+    "ok": true,
+    "detail": "carte « Diaporama de la maison » visible, photo /api/media?id= affichée=True, compteur 1/3=True"
+  },
+  {
+    "id": "P3.slide-lent-photo-suivante",
+    "ok": true,
+    "detail": "?slide=5 : photo affichée /api/media?id=md-photo-bleue-v50 → /api/media?id=md-photo-verte-v50 (fondu croisé lent OK)"
+  },
+  {
+    "id": "P4.veille-toujours-active",
+    "ok": true,
+    "detail": "?idle=5 → .idle-screen monté=True (calque allégé v47 intact, diaporama veille inchangé)"
+  }
+]
