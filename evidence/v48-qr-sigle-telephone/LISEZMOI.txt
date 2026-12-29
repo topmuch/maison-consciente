@@ -1,0 +1,103 @@
+V48 — PAGES QR : « MESSAGES RÉCENTS » SUPPRIMÉ + SIGLE TÉLÉPHONE « APPELER UN MEMBRE »
+=====================================================================================
+Version 2.16.1-v48.0 · sw maellis-v33 · 29 décembre 2025
+
+TICKETS UTILISATEUR (29/12, après validation Google Photos V46/V47)
+------------------------------------------------------------------
+1. « dans les QR codes supprime les messages récents »
+   → la card « 📢 MESSAGES RÉCENTS » (historique des 10 derniers
+   appels, montée sous la sonnette sur l'accueil de chaque QR
+   Zone) est RETIRÉE du portail.
+2. « je trouve appeler un membre est trop visible — l'idéal est de
+   mettre un sigle de téléphone et si on clique sur le sigle il
+   affiche appeler un membre ; le sigle va remplacer appeler un
+   membre visible »
+   → la grande card « 🔔 APPELER UN MEMBRE » (titre + chips des
+   membres + gros CTA « Sélectionner un membre », ~300 px de
+   haut) est REMPLACÉE par un SIGLE TÉLÉPHONE discret.
+
+CE QUI CHANGE SUR LES PAGES QR (Salon, Chambre, Cuisine…)
+---------------------------------------------------------
+• AVANT (v39→v47), l'accueil de chaque QR Zone empilait :
+  [card APPELER UN MEMBRE] + [card MESSAGES RÉCENTS] + À la une…
+• APRÈS (v48) :
+  - les DEUX cards disparaissent de l'accueil (plus de sonnette
+    permanente, l'écran d'accueil redevient propre) ;
+  - un SIGLE TÉLÉPHONE rond (48 px, verre dépoli, icône Phone
+    couleur accent de la pièce) est fixé dans la rangée du bas
+    À GAUCHE de l'orbe vocal Maellis : [📞 48 px] [🎤 64 px] —
+    présent sur TOUS les onglets du portail, monté une seule fois ;
+  - un CLIC sur le sigle ouvre « 📞 Appeler un membre » (la
+    sélection des membres, avatar · pièce · statut) puis la
+    modale d'envoi inchangée (messages rapides 5 catégories,
+    texte libre 200 car., vocal 30 s) puis l'écran « Appel
+    envoyé » (v40, rappel 2 min) ;
+  - BADGE corail + pulse doux sur le sigle = nombre d'appels en
+    attente (24 h) — l'information de la card supprimée survit
+    sans encombrer l'écran ; rafraîchi par SSE (callRefresh) et
+    toutes les 60 s ;
+  - si le foyer n'a AUCUN membre, le sigle disparaît (pas de
+    bouton mort) ;
+  - l'historique complet des appels reste consultable dans le
+    dashboard (Famille → Appels) — l'API /api/calls est intacte.
+
+CORRECTIF COLLATÉRAL (collision découverte par le test E2E)
+-----------------------------------------------------------
+L'anneau de pulsation de l'orbe vocal Maellis
+(maellis-voice-overlay.tsx, « absolute inset-0 » animé à 1,6×)
+n'avait PAS pointer-events:none : il s'étendait à ~100 px
+autour de l'orbe et INTERCEPTAIT les clics des boutons voisins
+(le nouveau sigle téléphone, à gauche de l'orbe). Corrigé —
+l'anneau devient purement décoratif (aria-hidden + pointer-
+events-none). L'orbe reste 100 % cliquable.
+
+DÉTAILS TECHNIQUES
+------------------
+• src/components/scan/call-modal.tsx : nouveau composant CallFab
+  (exporté) — même chaîne de données que l'ancienne CallCard
+  (/api/family/status + /api/calls?action=pending), picker
+  « 📞 Appeler un membre » (titre renommé depuis « 👥 Qui
+  appeler ? »), CallModal et CallConfirmationScreen rendus via
+  createPortal(document.body). CallCard (version pleine)
+  conservée exportée pour une réutilisation éventuelle.
+• src/components/scan/portal-view.tsx : imports CallCard/
+  CallHistory retirés ; accueil allégé ; CallFab monté une
+  seule fois au niveau racine du portail (tous onglets, sous
+  l'écran de veille idle z-80).
+• src/components/voice/maellis-voice-overlay.tsx : anneau de
+  pulsation pointer-events-none.
+• call-history.tsx : plus importé (fichier conservé, non monté).
+
+PREUVES (build PRODUCTION standalone 2.16.1-v48.0, port 3100)
+-------------------------------------------------------------
+Test E2E scripts/test-v48-qrcodes.py : 9/9 PASS
+  T0  /api/health → 2.16.1-v48.0
+  T1  /api/family/status?zoneSlug=salon-v48 → 2 membres
+  T2  /api/calls?action=pending → 1 appel en attente semé
+  P1  Portail /scan/salon-v48 : « MESSAGES RÉCENTS » ABSENT,
+      grande card « APPELER UN MEMBRE » ABSENTE, sigle présent
+      (48 px, bas-droite, à gauche de l'orbe), badge « 1 »
+      → p1-accueil-sigle-telephone.png
+  P2  Clic sur le sigle → « 📞 Appeler un membre » avec Amina
+      Diallo + Ousmane Traoré
+      → p2-picker-appeler-un-membre.png
+  P3  Choix d'Amina → « 🔔 APPELER AMINA DIALLO » + messages
+      rapides → p3-modale-envoi-amina.png
+  P4  « Le dîner est prêt » → ENVOYER → écran « Appel envoyé »
+      + InternalCall tracée en base (1→2)
+      → p4-confirmation-appel-envoye.png
+  P5  SSE → le badge du sigle passe de « 1 » à « 2 » tout seul
+
+PROCÉDURE UTILISATEUR — RIEN À CONFIGURER
+-----------------------------------------
+1. Attendez le déploiement Coolify (~2-3 min après le push),
+   rechargez la page QR deux fois (cache service worker
+   maellis-v33 se remplace).
+2. Sur l'accueil du QR Salon / Chambre : plus de card sonnette,
+   plus de messages récents — juste le sigle 📞 en bas à droite
+   (à gauche de l'orbe Maellis), badge corail s'il y a des
+   appels en attente.
+3. Touchez le sigle → « 📞 Appeler un membre » → choisissez la
+   personne → message rapide / texte / vocal → « Appel envoyé ».
+
+tsc 0 erreur · eslint propre · build production OK · 9/9 PASS

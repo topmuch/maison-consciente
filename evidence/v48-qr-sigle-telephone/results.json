@@ -1,0 +1,47 @@
+[
+  {
+    "id": "T0.health",
+    "ok": true,
+    "detail": "version 2.16.1-v48.0"
+  },
+  {
+    "id": "T0b.login",
+    "ok": true,
+    "detail": "x-session-id 6apalbjkssrhywiu…"
+  },
+  {
+    "id": "T1.family-status-membres",
+    "ok": true,
+    "detail": "GET family/status → 200, 2 membres ['Amina Diallo', 'Ousmane Traoré']"
+  },
+  {
+    "id": "T2.pending-badge-source",
+    "ok": true,
+    "detail": "GET calls pending → 200, 1 appel en attente (« Le repas est prêt ! »)"
+  },
+  {
+    "id": "P1.cards-retirees-sigle-present",
+    "ok": true,
+    "detail": "MESSAGES RÉCENTS absent=True, grande card absente=True, sigle 48px bas-droite=True, badge appels en attente=1"
+  },
+  {
+    "id": "P2.clic-sigle-ouvre-appeler-un-membre",
+    "ok": true,
+    "detail": "picker « 📞 Appeler un membre » ouvert, Amina visible=True, Ousmane visible=True"
+  },
+  {
+    "id": "P3.modale-appeler-amina",
+    "ok": true,
+    "detail": "modale « 🔔 APPELER AMINA DIALLO » ouverte, messages rapides=True"
+  },
+  {
+    "id": "P4.envoi-confirmation-trace-base",
+    "ok": true,
+    "detail": "« Appel envoyé » affiché ; InternalCall 1→2 ; dernière=(Salon, Amina Diallo, delivered)"
+  },
+  {
+    "id": "P5.badge-sse-rafraichi",
+    "ok": true,
+    "detail": "badge du sigle après envoi = 2 (attendu 2, via SSE callRefresh)"
+  }
+]

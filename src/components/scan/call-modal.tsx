@@ -1,12 +1,17 @@
 'use client';
 
 /* ═══════════════════════════════════════════════════════════════
-   SONNETTE INTERNE (v39) — CARD D'APPEL + MODALE D'ENVOI
+   SONNETTE INTERNE (v39/v48) — APPEL + MODALE D'ENVOI
 
    Dans chaque QR Zone (Salon, Cuisine, Chambre…) :
-     • CallCard      — « 🔔 APPELER UN MEMBRE » : liste des membres
-                       (pièce actuelle + statut en ligne) → ouvre
-                       la modale ; compte les appels en attente.
+     • CallFab (v48) — SIGLE TÉLÉPHONE DISCRET (coin bas-droit,
+                       opposé à l'assistance) : remplace la grande
+                       card « APPELER UN MEMBRE » jugée trop visible.
+                       Un clic sur le sigle ouvre « Appeler un
+                       membre » (picker → modale → confirmation).
+                       Badge corail = appels en attente (24 h).
+     • CallCard      — ANCIENNE version pleine (conservée pour
+                       réutilisation éventuelle, plus montée).
      • CallModal     — sélection faite : messages rapides (5
                        catégories, défauts + personnalisés), texte
                        libre (200 car.), message vocal (30 s max),
@@ -20,7 +25,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Loader2, Mic, Plus, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
+import { Bell, Loader2, Mic, Phone, Plus, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { playCallSent } from '@/lib/ding-dong';
 import { CallConfirmationScreen, SentCallInfo } from '@/components/scan/call-confirmation';
@@ -294,7 +299,7 @@ function MemberPicker({
       >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-extrabold text-white" style={{ fontFamily: 'Sora, sans-serif' }}>
-            👥 Qui appeler ?
+            📞 Appeler un membre
           </h3>
           <button
             onClick={onClose}
@@ -825,5 +830,156 @@ export function CallModal({
         </button>
       </motion.div>
     </motion.div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CALL FAB (v48) — SIGLE TÉLÉPHONE DISCRET (rangée bas-droite)
+   Remplace la grande card « APPELER UN MEMBRE » jugée trop
+   visible sur les QR Zones : une simple icône téléphone ronde
+   (48 px, verre dépoli). Position calée À GAUCHE de l'orbe vocal
+   Maellis (bottom-5/right-5 · 64 px) → même rangée du bas, les
+   deux gestes côte à côte : [📞 Appeler un membre] [🎤 Maellis].
+   Un clic sur le sigle ouvre « Appeler un membre » : picker des
+   membres (ÉCRAN 1) → modale d'envoi (ÉCRAN 2) → écran de
+   confirmation (v40).
+   Badge corail + pulse doux = appels en attente (24 h) liés à
+   cette pièce — l'information survive sans card permanente.
+   ═══════════════════════════════════════════════════════════════ */
+export function CallFab({
+  accent,
+  zoneSlug,
+  zoneName,
+  refreshKey = 0,
+}: {
+  accent: string;
+  zoneSlug: string;
+  zoneName: string;
+  /** incrémenté par le parent aux événements SSE (appels en attente) */
+  refreshKey?: number;
+}) {
+  const [members, setMembers] = useState<Member[]>([]);
+  const [pending, setPending] = useState<PendingCall[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [selected, setSelected] = useState<Member | null>(null);
+  const [confirmation, setConfirmation] = useState<SentCallInfo | null>(null);
+
+  /* v40 — auto-fermeture de l'écran de confirmation après 5 s */
+  useEffect(() => {
+    if (!confirmation) return;
+    const t = setTimeout(() => setConfirmation(null), 5000);
+    return () => clearTimeout(t);
+  }, [confirmation]);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `/api/family/status?zoneSlug=${encodeURIComponent(zoneSlug)}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.members)) {
+        setMembers(data.members as Member[]);
+      }
+      const res2 = await fetch(
+        `/api/calls?zoneSlug=${encodeURIComponent(zoneSlug)}&action=pending`,
+        { cache: 'no-store' }
+      );
+      const data2 = await res2.json();
+      if (data2?.success && Array.isArray(data2.calls)) setPending(data2.calls as PendingCall[]);
+    } catch {
+      /* silencieux — garde les dernières données */
+    } finally {
+      setLoading(false);
+    }
+  }, [zoneSlug]);
+
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 60000); // rafraîchit présence + appels en attente
+    return () => clearInterval(t);
+  }, [load, refreshKey]);
+
+  /* Aucun membre configuré : la sonnette n'a aucune cible — le
+     sigle disparaît plutôt que d'ouvrir une liste vide. */
+  if (!loading && members.length === 0) return null;
+
+  const pendingCount = pending.length;
+
+  return (
+    <>
+      {/* ── Sigle téléphone — rangée du bas, À GAUCHE de l'orbe vocal
+          Maellis (right-5 · 64 px) : [📞 48 px] [🎤 64 px] ── */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.8 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ delay: 0.2, duration: 0.45, ease: EASE }}
+        className="fixed bottom-5 right-24 z-40 sm:bottom-6 sm:right-24"
+      >
+        <div className="relative">
+          {pendingCount > 0 && (
+            <span
+              className="absolute -right-1 -top-1 z-10 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-extrabold text-white shadow-lg"
+              style={{ background: '#FF7A59' }}
+            >
+              {pendingCount}
+            </span>
+          )}
+          {pendingCount > 0 && (
+            <span
+              className="absolute inset-0 animate-ping rounded-full"
+              style={{ background: `${accent}30` }}
+              aria-hidden
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            aria-label="Appeler un membre"
+            title={`Appeler un membre — depuis ${zoneName}`}
+            className="relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-[#12101c]/80 backdrop-blur-xl transition-all duration-300 hover:border-white/30 hover:bg-[#1a1528]/90 active:scale-95"
+            style={{ transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
+          >
+            <Phone className="h-5 w-5" style={{ color: accent }} />
+          </button>
+        </div>
+      </motion.div>
+
+      {/* Picker « Appeler un membre » (ÉCRAN 1), modale d'envoi (ÉCRAN 2) et
+          écran de confirmation — rendus via createPortal(document.body) :
+          les ancêtres portent des transforms framer-motion qui casseraient
+          position:fixed */}
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {pickerOpen && (
+            <MemberPicker
+              accent={accent}
+              members={members}
+              onPick={(m) => {
+                setPickerOpen(false);
+                setSelected(m);
+              }}
+              onClose={() => setPickerOpen(false)}
+            />
+          )}
+          {selected && (
+            <CallModal
+              accent={accent}
+              zoneSlug={zoneSlug}
+              member={selected}
+              onSent={(info) => setConfirmation(info)}
+              onClose={() => setSelected(null)}
+            />
+          )}
+          <CallConfirmationScreen
+            call={confirmation}
+            zoneSlug={zoneSlug}
+            onClose={() => setConfirmation(null)}
+          />
+        </AnimatePresence>,
+        document.body
+      )}
+    </>
   );
 }

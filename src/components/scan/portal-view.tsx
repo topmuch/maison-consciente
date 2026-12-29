@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { CallCard } from '@/components/scan/call-modal';
-import { CallHistory } from '@/components/scan/call-history';
+import { CallFab } from '@/components/scan/call-modal';
 import { CallReceivedOverlay } from '@/components/scan/call-received';
 import { IdleScreen } from '@/components/scan/idle/idle-screen';
 import { ZonePhotoSlideshow } from '@/components/scan/zone-photo-slideshow';
@@ -1587,9 +1586,13 @@ export function ScanPortalView({
                           {/* ═══ Menu du jour (Cuisine) — module maison ═══ */}
                           {isKitchen && <MenuCard accent={accent} menu={d.menu} delay={0.08} showWeek={false} />}
 
-                          {/* ═══ SONNETTE INTERNE (v39) — appeler un membre + messages récents ═══ */}
-                          <CallCard accent={accent} zoneSlug={zoneSlug} zoneName={d.zone.name} refreshKey={callRefresh} />
-                          <CallHistory accent={accent} zoneSlug={zoneSlug} refreshKey={callRefresh} />
+                          {/* ═══ SONNETTE INTERNE (v48) — la grande card « APPELER
+                              UN MEMBRE » et l'historique « MESSAGES RÉCENTS » sont
+                              RETIRÉES de l'accueil (ticket utilisateur : trop visibles).
+                              Le sigle téléphone discret CallFab (coin bas-droit,
+                              monté une seule fois en bas du portail) ouvre la sonnette
+                              au clic ; l'historique complet reste consultable dans le
+                              dashboard (Famille → Appels). ═══ */}
 
                           {/* À la une (héros multimédia réel) */}
                           {heroItem && (
@@ -2812,6 +2815,13 @@ export function ScanPortalView({
 
                 {/* ═══ Musique de fond douce (ducking pendant la voix) ═══ */}
                 <SoundBed />
+
+                {/* ═══ SONNETTE INTERNE (v48) — sigle téléphone DISCRET (coin bas-droit) :
+                    remplace la grande card « APPELER UN MEMBRE » de l'accueil.
+                    Monté une seule fois ici → présent sur tous les onglets du
+                    portail QR (accueil, photos, messagerie…), jamais au-dessus
+                    de l'écran de veille. Un clic ouvre « Appeler un membre ». ═══ */}
+                <CallFab accent={accent} zoneSlug={zoneSlug} zoneName={d.zone.name} refreshKey={callRefresh} />
 
                 {/* ═══ Orbe vocal Maellis — centré en bas (maquette) ═══ */}
                 {voiceOrb === 'maellis' ? (

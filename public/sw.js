@@ -25,7 +25,7 @@
    • Version: maellis-v22 (v37 — purge des caches v21 : scanner
      résolution native, voix navigation/clôture, famille corrigée)
    • Version: maellis-v25 (v40 — purge des caches v24 : veille 6 blocs + confirmation)
-   • Version: maellis-v32 (v47 — purge des caches v31 : calque de
+   • Version: maellis-v33 (v47 — purge des caches v31 : calque de
      veille allégé — les photos Google apparaissent enfin, halo de
      lisibilité derrière l'horloge ; portail QR salon/chambre :
      slideshow lent des photos du foyer en fondu croisé 20 s)
@@ -48,7 +48,7 @@
      supermarché OSM + carte épingle dans le formulaire admin)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v32";
+const CACHE_VERSION = "maellis-v33";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;

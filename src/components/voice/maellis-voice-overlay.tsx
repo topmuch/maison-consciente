@@ -790,7 +790,7 @@ export function MaellisVoiceOverlay({
             <motion.span
               key={`ring-${phase}`}
               aria-hidden="true"
-              className="absolute inset-0 rounded-full"
+              className="pointer-events-none absolute inset-0 rounded-full"
               style={{ border: `2px solid ${theme.ring}` }}
               animate={{ scale: [1, 1.6], opacity: [0.7, 0] }}
               transition={{ duration: PHASE_PULSE[phase], repeat: Infinity, ease: 'easeOut' }}
