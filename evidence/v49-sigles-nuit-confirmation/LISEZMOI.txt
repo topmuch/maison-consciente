@@ -1,0 +1,127 @@
+V49 — SIGLES DISCRETS ÉTENDUS + MODE NUIT PORTAIL ACTIF + ÉCRAN « MESSAGE VOCAL ENVOYÉ »
+========================================================================================
+Version 2.16.1-v49.0 · sw maellis-v34 · 29 décembre 2025
+
+SUITE DIRECTE DU TICKET V48 (« appeler un membre est trop visible → sigle téléphone »)
+--------------------------------------------------------------------------------------
+Proposition faite au foyer : « mettre les mêmes icônes discrètes sur d'autres
+modules » et/ou « passer aux items restants (mode nuit, écran de confirmation
+d'envoi) ». Les DEUX chantiers sont livrés ensemble dans V49.
+
+1. LES MÊMES ICÔNES DISCRÈTES SUR D'AUTRES MODULES (pattern CallFab v48)
+------------------------------------------------------------------------
+• ✉️ MessageFab — sigle « Laisser un message vocal », TOUTES les zones :
+  - rangée du bas, À GAUCHE du sigle téléphone : [✉️ 48px][📞 48px][🎤 64px]
+    (même verre dépoli, même icône couleur accent de la pièce, même
+    apparition douce 0.28 s — component FabShell partagé) ;
+  - CLIC → modale z-[88] qui monte le module EXISTANT sans duplication :
+    · zones famille → FamilyVoiceRecorder (destinataire avatar,
+      prévisualisation, écran de confirmation v49) en mode « embedded »
+      (corps affiché directement, la card dépliable disparaît) ;
+    · portail INVITÉ (entrée/hall) → VoiceRecordButton épinglé
+      (« Parlez, Maellis transmettra »), aucune donnée famille privée ;
+  - les membres du foyer se chargent aussi en embedded (l'ancienne
+    condition « open » ne bloquait plus le chargement).
+• 📶 WifiFab — sigle « Se connecter au WiFi », monté UNIQUEMENT quand le
+  foyer expose un secret WiFi public ET que la pièce a un onglet WiFi
+  (garde-fou tabsCfg) : sur l'entrée le clic ouvre l'onglet WiFi existant
+  (WifiCard, bouton connexion, mot de passe) ; le secret étant exposé au
+  niveau FOYER par /api/scan, c'est ce double garde-fou qui masque le
+  sigle sur les pièces sans onglet WiFi (prouvé : absent du salon P1).
+• HÉROS ENTRÉE : les deux boutons texte « Laisser un message vocal » et
+  « Se connecter au WiFi » sont REMPLACÉS par une ligne d'aide discrète
+  « Sigles en bas d'écran : ✉️ laisser un message vocal · 📶 se connecter
+  au WiFi » — l'accueil invité reste lisible sans gros boutons.
+
+2. MODE NUIT DU PORTAIL ACTIF (22 h–7 h)
+----------------------------------------
+• Le hook use-night-mode (v40, partagé avec la veille) est désormais appelé
+  par le portail LUI-MÊME : entre 22 h et 7 h (override localStorage
+  mc-night-mode-override = night|day|auto inchangé), un VOILE sombre
+  (radial-gradient, fade 1,4 s) assombrit tout le portail EN USAGE ACTIF —
+  plus d'écran éblouissant la pièce la nuit quand quelqu'un scanne.
+• Propriétés garanties (testées P4a/P4b) :
+  - pointer-events:none → ne bloque AUCUN clic ;
+  - z-[70] → SOUS les modales d'appel (z-90), sous l'écran « Message
+    vocal envoyé »/« Appel envoyé » (z-95), SOUS la veille (z-100) :
+    un appel entrant ou une urgence reste parfaitement visible ;
+  - pastille lune discrète « 🌙 Mode nuit — écran apaisé (22 h – 7 h) »
+    en haut pour expliquer l'assombrissement ;
+  - jour (override day) → voile ABSENT, portail inchangé.
+• La veille garde son propre traitement nuit (horloge ambre, widgets 0.7).
+
+3. ÉCRAN DE CONFIRMATION « MESSAGE VOCAL ENVOYÉ » (v40 pour les appels → v49 pour les vocaux)
+---------------------------------------------------------------------------------------------
+• L'envoi d'un message vocal (FamilyVoiceRecorder) ne se contente plus du
+  toast « Message vocal envoyé à X 🎙️ » : PLEIN ÉCRAN createPortal z-[95],
+  même école que « Appel envoyé » :
+  - ✅ pulse teal, titre « Message vocal envoyé » (Sora) ;
+  - destinataire : avatar initial (personnel) ou 👨‍👩‍👧 (famille) + la
+    nature EXACTE (« 🔒 Message personnel — visible uniquement par ce
+    membre » / « 🏠 Message famille — visible par tous ») ;
+  - aperçu « 🎙️ MESSAGE VOCAL · Durée Ns · prêt à écouter » + « ⏱️ Envoyé
+    à HH:MM » ;
+  - « ✖️ Fermer » + fermeture automatique 5 s (compte à rebours visible,
+    carte remontée avec key=sentAt → le compte repart de zéro à CHAQUE
+    envoi, sans setState synchrone dans l'effet) ;
+  - PAS de bouton « Rappeler » : un vocal se relit dans l'onglet Messages
+    (contrairement à l'appel, rien à ré-émettre).
+• Trace en base inchangée (VoiceMessage : recipientMemberId, durationSec,
+  senderKind guest — le QR reste un portail invité par design).
+
+DÉTAILS TECHNIQUES
+------------------
+• NOUVEAU src/components/scan/portal-fabs.tsx : FabShell (socle 48 px
+  commun), MessageFab (modale embedded, branche isEntrance), WifiFab
+  (navigation setTab('wifi')), NightVeil (voile + pastille) — montés dans
+  portal-view à côté du CallFab (une seule fois, tous onglets, jamais
+  au-dessus de la veille).
+• NOUVEAU src/components/scan/voice-confirmation.tsx :
+  VoiceMessageConfirmationScreen + ConfirmationCard (key sentAt).
+• MODIFIÉ family-voice-recorder.tsx : props embedded, état confirmation,
+  toast succès REMPLACÉ par l'écran, chargement membres compatible
+  embedded (+ cleanup cancelled), setLoadingMembers sorti du corps
+  d'effet synchrone (react-hooks/set-state-in-effect).
+• MODIFIÉ portal-view.tsx : imports + useNightMode + montage des 3
+  composants + héros entrée allégé. tsc 0 erreur, eslint 0 erreur sur
+  les fichiers modifiés (2 warnings pré-existants inchangés).
+• Versions : 2.16.1-v49.0 (app-version.ts + package.json), sw maellis-v34.
+
+PREUVES — test E2E 12/12 PASS (scripts/test-v49-sigles-nuit.py,
+build PRODUCTION standalone 2.16.1-v49.0 port 3100, foyer semé : Salon +
+Entrée + Amina & Ousmane + WiFi public ; micro = fake device Chromium)
+--------------------------------------------------------------------------------
+  T0  /api/health → 2.16.1-v49.0
+  T0b login dashboard OK
+  T1  POST /api/scan salon → secret wifi exposé au niveau FOYER (source
+      unique ; le masquage UI est prouvé en P1)
+  T2  POST /api/scan entrée → WiFi Maison / SSID Freebox-AB12 exposé
+  P1  Salon : sigle ✉️ 48 px EN BAS À GAUCHE du 📞 ( mêmes dimensions ),
+      📶 ABSENT (garde-fou tabsCfg), aucune card « Message vocal
+      personnalisé » sur l'accueil            → capture p1
+  P2  CLIC ✉️ → modale « Message vocal personnalisé » avec Toute la
+      famille + Amina + Ousmane (chargement embedded OK)  → capture p2
+  P3  Amina → micro fake 3 s → envoi → écran « Message vocal envoyé » :
+      destinataire ✓ personnel ✓ durée ✓ heure ✓ + VoiceMessage 0→1 en
+      base (dest=Amina, 3 s)                 → capture p3
+  P4a override night → voile [night-veil] opacité 1, pointer-events none,
+      z 70, pastille « Mode nuit »         → capture p4
+  P4b override day → voile ABSENT
+  P5  Entrée : sigle 📶 présent, héros SANS boutons texte (ligne d'aide
+      « Sigles en bas d'écran »)            → capture p5
+  P6  CLIC 📶 → onglet WiFi, SSID Freebox-AB12 affiché → capture p6
+  P7  CLIC ✉️ (entrée) → modale INVITÉ « Laisser un message » (module
+      épinglé, version famille absente)     → capture p7
+
+POUR LE FOYER — RIEN À CONFIGURER
+---------------------------------
+• Sur chaque QR : la rangée du bas se lit maintenant [✉️][📞][🎤] —
+  l'accueil reste épuré, tout est à portée de pouce.
+• Le WiFi et le message restent là où ils étaient sur l'entrée, juste en
+  sigles discrets en bas d'écran.
+• La nuit (22 h–7 h) le portail s'assombrit tout seul ; pour tester ou
+  forcer : dans la console du navigateur
+  localStorage.setItem('mc-night-mode-override','night') puis recharger
+  ('day' pour revenir, removeItem('mc-night-mode-override') pour l'auto).
+• Après un message vocal : écran « Message vocal envoyé » 5 s au lieu
+  d'un toast discret.

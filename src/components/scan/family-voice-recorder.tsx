@@ -12,13 +12,28 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, Mic, ChevronDown, Play, Send, Square, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  VoiceMessageConfirmationScreen,
+  type SentVoiceInfo,
+} from '@/components/scan/voice-confirmation';
 
 interface PortalMember { id: string; name: string; avatarColor: string }
 
 const MAX_SEC = 60;
 
-export function FamilyVoiceRecorder({ accent, zoneSlug }: { accent: string; zoneSlug: string }) {
+export function FamilyVoiceRecorder({
+  accent,
+  zoneSlug,
+  /** v49 — rendu SANS la card dépliable (intégré dans la modale du
+      sigle ✉️ MessageFab) : le corps est affiché directement. */
+  embedded = false,
+}: {
+  accent: string;
+  zoneSlug: string;
+  embedded?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<SentVoiceInfo | null>(null);
   const [members, setMembers] = useState<PortalMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [recipientId, setRecipientId] = useState<string | null>(null); // null = famille
@@ -35,11 +50,14 @@ export function FamilyVoiceRecorder({ accent, zoneSlug }: { accent: string; zone
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  /* Charger les membres à l'ouverture (avatars cliquables) */
+  /* Charger les membres à l'ouverture (avatars cliquables) —
+     v49 : aussi chargés en mode embedded (la modale du sigle n'a
+     pas d'état « open » local). */
   useEffect(() => {
-    if (!open || members.length > 0) return;
-    setLoadingMembers(true);
+    if ((!open && !embedded) || members.length > 0) return;
+    let cancelled = false;
     (async () => {
+      setLoadingMembers(true);
       try {
         const res = await fetch('/api/portal-life', {
           method: 'POST',
@@ -49,9 +67,10 @@ export function FamilyVoiceRecorder({ accent, zoneSlug }: { accent: string; zone
         const data = await res.json();
         if (data.success) setMembers(data.members ?? []);
       } catch { /* réseau */ }
-      setLoadingMembers(false);
+      if (!cancelled) setLoadingMembers(false);
     })();
-  }, [open, members.length, zoneSlug]);
+    return () => { cancelled = true; };
+  }, [open, embedded, members.length, zoneSlug]);
 
   const stopTimer = () => {
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
@@ -126,8 +145,16 @@ export function FamilyVoiceRecorder({ accent, zoneSlug }: { accent: string; zone
       });
       const data = await res.json();
       if (data.success) {
-        const who = recipientId ? members.find((m) => m.id === recipientId)?.name ?? 'le destinataire' : 'toute la famille';
-        toast.success(`Message vocal envoyé à ${who} 🎙️`);
+        const who = recipientId ? members.find((m) => m.id === recipientId)?.name ?? 'un membre' : 'toute la famille';
+        /* v49 — l'écran « Message vocal envoyé » (plein écran, destinataire,
+           durée, heure) REMPLACE le simple toast ; le module se referme
+           (embedded : la modale parente reste ouverte derrière l'écran). */
+        setConfirmation({
+          toName: who,
+          personal: Boolean(recipientId),
+          durationSec: seconds,
+          sentAt: new Date().toISOString(),
+        });
         reset();
         setOpen(false);
       } else {
@@ -143,38 +170,11 @@ export function FamilyVoiceRecorder({ accent, zoneSlug }: { accent: string; zone
     ? members.find((m) => m.id === recipientId)?.name ?? 'un membre'
     : 'toute la famille';
 
-  return (
-    <div className="mb-4">
-      {/* Carte d'ouverture */}
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-3 rounded-3xl border p-4 text-left backdrop-blur-xl transition-colors hover:bg-white/[0.06]"
-        style={{ borderColor: `${accent}3a`, background: open ? `${accent}14` : 'rgba(14,11,24,0.72)' }}
-      >
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={{ background: `${accent}26` }}>
-          <Mic className="h-5 w-5" style={{ color: accent }} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold text-white">Message vocal personnalisé</span>
-          <span className="block text-[11px] leading-tight text-white/50">Laisser une voix à un membre ou à toute la famille</span>
-        </span>
-        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.2 }}>
-          <ChevronDown className="h-4 w-4 text-white/50" />
-        </motion.span>
-      </button>
-
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            key="voice-body"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.28 }}
-            className="overflow-hidden"
-          >
-            <div className="pt-3 space-y-4">
+  /* ── Corps du module (destinataire · nom · enregistrement · envoi) —
+     IDENTIQUE dans les deux modes ; la card dépliable n'existe qu'en
+     mode autonome (embedded = intégré à la modale du sigle ✉️ v49). ── */
+  const body = (
+    <>
               {/* Destinataire : avatars cliquables */}
               <div>
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/50">Destinataire</p>
@@ -266,10 +266,64 @@ export function FamilyVoiceRecorder({ accent, zoneSlug }: { accent: string; zone
                   Envoyer à {recipientLabel}
                 </button>
               )}
-            </div>
+    </>
+  );
+
+  /* ── v49 — mode EMBEDDED : le corps est affiché DIRECTEMENT dans la
+     modale du sigle ✉️ (pas de card dépliable, pas de chevron) ── */
+  if (embedded) {
+    return (
+      <>
+        <div className="space-y-4">{body}</div>
+        <VoiceMessageConfirmationScreen
+          info={confirmation}
+          onClose={() => setConfirmation(null)}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div className="mb-4">
+      {/* Carte d'ouverture */}
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 rounded-3xl border p-4 text-left backdrop-blur-xl transition-colors hover:bg-white/[0.06]"
+        style={{ borderColor: `${accent}3a`, background: open ? `${accent}14` : 'rgba(14,11,24,0.72)' }}
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={{ background: `${accent}26` }}>
+          <Mic className="h-5 w-5" style={{ color: accent }} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-bold text-white">Message vocal personnalisé</span>
+          <span className="block text-[11px] leading-tight text-white/50">Laisser une voix à un membre ou à toute la famille</span>
+        </span>
+        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.2 }}>
+          <ChevronDown className="h-4 w-4 text-white/50" />
+        </motion.span>
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="voice-body"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.28 }}
+            className="overflow-hidden"
+          >
+            <div className="space-y-4 pt-3">{body}</div>
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* v49 — écran « Message vocal envoyé » (remplace le toast) */}
+      <VoiceMessageConfirmationScreen
+        info={confirmation}
+        onClose={() => setConfirmation(null)}
+      />
     </div>
   );
 }

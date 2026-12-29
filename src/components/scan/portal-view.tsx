@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import { CallFab } from '@/components/scan/call-modal';
+import { MessageFab, WifiFab, NightVeil } from '@/components/scan/portal-fabs';
+import { useNightMode } from '@/hooks/use-night-mode';
 import { CallReceivedOverlay } from '@/components/scan/call-received';
 import { IdleScreen } from '@/components/scan/idle/idle-screen';
 import { ZonePhotoSlideshow } from '@/components/scan/zone-photo-slideshow';
@@ -488,6 +490,10 @@ export function ScanPortalView({
   const [codeError, setCodeError] = useState(false);
   // Concept 1 : navigation verticale à gauche — onglet selon la pièce
   const [tab, setTab] = useState<TabKey>('accueil');
+  /* v49 — MODE NUIT du portail ACTIF : même hook que la veille
+     (22 h–7 h, override localStorage mc-night-mode-override) ; le
+     voile NightVeil assombrit l'ensemble du portail en usage actif. */
+  const night = useNightMode();
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Lecteur « À la une » (héros multimédia de l'accueil)
   const [heroPlaying, setHeroPlaying] = useState<ScanYouTubeItem | null>(null);
@@ -1562,23 +1568,14 @@ export function ScanPortalView({
                                 Bonjour, bienvenue chez {d.zone.householdName} 👋
                               </p>
                               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                                <button
-                                  onClick={() => setTab('messagerie')}
-                                  className="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold"
-                                  style={{ background: `${accent}dd`, color: '#0a0712' }}
-                                >
-                                  <MessageSquareHeart className="h-3.5 w-3.5" />
-                                  Laisser un message vocal
-                                </button>
-                                {wifiSecret && (
-                                  <button
-                                    onClick={() => setTab('wifi')}
-                                    className="flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-4 text-xs font-bold text-white"
-                                  >
-                                    <Wifi className="h-3.5 w-3.5" />
-                                    Se connecter au WiFi
-                                  </button>
-                                )}
+                                {/* v49 — les DEUX boutons texte deviennent des SIGLES
+                                    discrets dans la rangée du bas (✉️ MessageFab ·
+                                    📶 WifiFab), même grammaire que le sigle 📞 :
+                                    une ligne d'aide suffit pour les guider. */}
+                                <p className="text-[11px] leading-relaxed text-white/55">
+                                  Sigles en bas d&apos;écran : ✉️ laisser un message vocal
+                                  {wifiSecret ? ' · 📶 se connecter au WiFi' : ''}
+                                </p>
                               </div>
                             </motion.section>
                           )}
@@ -2822,6 +2819,17 @@ export function ScanPortalView({
                     portail QR (accueil, photos, messagerie…), jamais au-dessus
                     de l'écran de veille. Un clic ouvre « Appeler un membre ». ═══ */}
                 <CallFab accent={accent} zoneSlug={zoneSlug} zoneName={d.zone.name} refreshKey={callRefresh} />
+
+                {/* ═══ V49 — SIGLES DISCRETS ÉTENDUS (même rangée que le 📞) :
+                    ✉️ « Laisser un message vocal » sur TOUTES les zones
+                    (module épinglé sur l'entrée invité, recorder famille
+                    ailleurs) · 📶 WiFi quand le foyer expose un secret
+                    public · 🌙 voile nuit du portail actif (22 h–7 h). ═══ */}
+                <MessageFab accent={accent} zoneSlug={zoneSlug} isEntrance={isEntrance} />
+                {tabsCfg.includes('wifi') && wifiSecret && (
+                  <WifiFab accent={accent} onOpen={() => setTab('wifi')} />
+                )}
+                <NightVeil active={night} />
 
                 {/* ═══ Orbe vocal Maellis — centré en bas (maquette) ═══ */}
                 {voiceOrb === 'maellis' ? (

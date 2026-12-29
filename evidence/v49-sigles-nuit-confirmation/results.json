@@ -1,0 +1,62 @@
+[
+  {
+    "id": "T0.health",
+    "ok": true,
+    "detail": "version 2.16.1-v49.0"
+  },
+  {
+    "id": "T0b.login",
+    "ok": true,
+    "detail": "x-session-id k66peecy2thxdtlx…"
+  },
+  {
+    "id": "T1.scan-salon-secret-foyer-expose",
+    "ok": true,
+    "detail": "POST /api/scan salon → 200, secret wifi foyer exposé=WiFi Maison (le WifiFab reste masqué par le garde-fou UI → P1)"
+  },
+  {
+    "id": "T2.scan-entree-expose-wifi",
+    "ok": true,
+    "detail": "POST /api/scan entrée → 200, wifi=WiFi Maison (SSID Freebox-AB12)"
+  },
+  {
+    "id": "P1.salon-sigle-message-positionne",
+    "ok": true,
+    "detail": "✉️ 48px bas=True, À GAUCHE du 📞=True, 📶 absent sur salon=True, card « Message vocal personnalisé » absente de l’accueil=True"
+  },
+  {
+    "id": "P2.modale-message-destinataires",
+    "ok": true,
+    "detail": "modale ✉️ ouverte ; Toute la famille=True, Amina=True, Ousmane=True"
+  },
+  {
+    "id": "P3.ecran-confirmation-message-vocal",
+    "ok": true,
+    "detail": "« Message vocal envoyé » : destinataire=True, personnel=True, durée=True, heure=True ; VoiceMessage 0→1 (dest=fm-amina-v49, kind=guest — QR = portail invité par design, 3s)"
+  },
+  {
+    "id": "P4a.mode-nuit-voile-present",
+    "ok": true,
+    "detail": "override night : voile opacité=1, pointer-events=none, z=70, pastille=True"
+  },
+  {
+    "id": "P4b.mode-jour-sans-voile",
+    "ok": true,
+    "detail": "override day : voile présent=False (attendu False)"
+  },
+  {
+    "id": "P5.entree-heros-sans-boutons-texte",
+    "ok": true,
+    "detail": "ligne d’aide=True, ancien bouton message absent=True, ancien bouton wifi absent=True, sigle 📶 présent"
+  },
+  {
+    "id": "P6.clic-wifi-ouvre-onglet",
+    "ok": true,
+    "detail": "onglet WiFi ouvert via sigle, SSID Freebox-AB12 visible=True"
+  },
+  {
+    "id": "P7.entree-modale-invite-epinglee",
+    "ok": true,
+    "detail": "modale invité « Laisser un message » + module épinglé=True, version famille absente=True"
+  }
+]
