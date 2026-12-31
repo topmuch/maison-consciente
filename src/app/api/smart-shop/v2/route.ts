@@ -513,12 +513,26 @@ export async function POST(request: NextRequest) {
       const category = typeof body.category === 'string' && body.category ? body.category : 'autre';
       const rule = ruleFor(category);
       const priceCents = Math.max(0, Math.round(Number(body.priceCents ?? 0)) || 0);
+      /* v51 — SCAN DIRECT = ACHAT : la PWA /shop envoie isChecked=true
+         pour un produit scanné en magasin (il est dans le panier → il
+         est acheté). Les ajouts manuels/promos restent non cochés. */
+      const bought = body.isChecked === true;
+      const barcode = typeof body.barcode === 'string' && body.barcode ? body.barcode : null;
 
-      /* Déduplication : même produit non coché déjà présent → quantité +1 */
+      /* Déduplication : même produit dans le MÊME état (coché ou non)
+         déjà présent → quantité +1.
+         • sans code-barres : fusion par nom (comportement historique)
+         • avec code-barres (scan) : fusion par code-barres — scanner
+           deux fois le même produit incrémente la quantité au lieu de
+           créer deux lignes identiques. */
       const existing = await prisma.shoppingListItem.findFirst({
-        where: { listId: list.id, isChecked: false, productName: name },
+        where: {
+          listId: list.id,
+          isChecked: bought,
+          ...(barcode ? { barcode } : { barcode: null, productName: name }),
+        },
       });
-      if (existing && !body.barcode) {
+      if (existing) {
         const merged = await prisma.shoppingListItem.update({
           where: { id: existing.id },
           data: {
@@ -535,7 +549,7 @@ export async function POST(request: NextRequest) {
         data: {
           householdId,
           listId: list.id,
-          barcode: typeof body.barcode === 'string' && body.barcode ? body.barcode : null,
+          barcode,
           productName: name,
           brand: typeof body.brand === 'string' ? body.brand.slice(0, 60) : null,
           imageUrl: typeof body.imageUrl === 'string' ? body.imageUrl : null,
@@ -544,6 +558,10 @@ export async function POST(request: NextRequest) {
           quantity,
           unit,
           priceCents,
+          /* v51 — article acheté directement si scan en magasin */
+          isChecked: bought,
+          checkedAt: bought ? new Date() : null,
+          checkedBy: bought ? userName : null,
           suggestedBy: ['user', 'ai', 'recipe', 'voice', 'routine'].includes(String(body.suggestedBy))
             ? String(body.suggestedBy)
             : 'user',

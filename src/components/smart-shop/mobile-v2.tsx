@@ -1519,15 +1519,32 @@ export function MobileShopV2({
     setNewSaving(true);
     try {
       const priceCents = Math.round(parseFloat(newPrice.replace(',', '.')) * 100) || 0;
-      if (activeList) {
+      /* v51 — produit inconnu scané en magasin : CRÉATION AUTO de la
+         liste « Mes courses » si aucune liste (avant, le produit
+         n'atterrissait NULLE PART dans la liste → clôture impossible). */
+      let list = activeList;
+      if (!list) {
+        try {
+          const res = await shopApi<{ list: ShopListT }>('create-list', { name: 'Mes courses' });
+          list = res.list;
+          setActiveListId(res.list.id);
+          void refresh();
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : 'Création de liste impossible');
+          return;
+        }
+      }
+      {
         await shopApi('add-item', {
-          listId: activeList.id,
+          listId: list.id,
           name: newName.trim(),
           brand: newBrand.trim() || null,
           category: newCat,
           quantity: newQty,
           barcode: unknownBarcode,
           priceCents,
+          /* v51 — SCAN DIRECT = ACHAT (article coché, prêt pour clôture) */
+          isChecked: true,
         });
       }
       if (priceCents > 0) {
@@ -1555,12 +1572,14 @@ export function MobileShopV2({
   /* ── Fiche produit : ajout + prix ── */
   const addProductToList = async () => {
     if (!product || !product.product) return;
-    if (!activeList) {
-      const l = await createList('Mes courses');
-      if (!l) return;
-    }
-    const listId = activeList?.id;
-    if (!listId) return;
+    /* v51 — CORRECTIF « impossible de clôturer » : après création AUTO de
+       la liste, l'ancien code relisait activeList (mémo périmée → null)
+       et abandonnait SILENCIEUSEMENT : l'article scanné n'était jamais
+       ajouté à la liste tout juste créée. On utilise désormais la liste
+       RENVOYÉE par createList. */
+    const targetList = activeList ?? (await createList('Mes courses'));
+    if (!targetList) return;
+    const listId = targetList.id;
     const priceCents =
       pPrice
         ? Math.round(parseFloat(pPrice.replace(',', '.')) * 100)
@@ -1583,10 +1602,15 @@ export function MobileShopV2({
         quantity: pQty,
         unit: pUnit,
         priceCents,
+        /* v51 — SCAN DIRECT = ACHAT : le produit est scanné en
+           magasin, il est dans le panier → article coché. La clôture
+           de caisse (bouton vert) devient disponible immédiatement,
+           même sans liste préparée au préalable. */
+        isChecked: true,
       });
       playLoudPop();
-      toast.success('Ajouté à la liste');
-      speakFr(`${product.product.name} ajouté à votre liste. Prix : ${fmt(priceCents)}.`);
+      toast.success('Ajouté au panier — prêt pour la clôture');
+      speakFr(`${product.product.name} ajouté au panier. Prix : ${fmt(priceCents)}.`);
       setProduct(null);
       void refresh();
       setScreen('scanner');
@@ -2893,7 +2917,11 @@ export function MobileShopV2({
           </div>
         )}
 
-        {/* CTA flottant — rond 56 px bottom-right (spec) + clôture si tout coché */}
+        {/* CTA flottant — rond 56 px bottom-right (spec) + clôture si tout coché
+            v51 — CLÔTURE EN SCAN DIRECT : le bouton vert apparaît dès qu'AU
+            MOINS UN article est acheté (coché) — plus besoin que TOUTE la
+            liste soit cochée (c'était impossible en scan direct sans liste
+            préparée). Les articles non achetés restent dans la liste. */}
         <div className="sticky bottom-20 z-20 mt-4 px-4" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
           {allDone ? (
             <button
@@ -2903,6 +2931,24 @@ export function MobileShopV2({
             >
               <Sparkles className="h-5 w-5" /> 🎉 Clôturer la session
             </button>
+          ) : done > 0 ? (
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => go('scanner')}
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white transition-transform active:scale-95"
+                style={{ background: PURPLE, boxShadow: '0 8px 24px rgba(107,70,193,0.45)' }}
+                aria-label="Scanner le prochain article"
+              >
+                <Camera className="h-6 w-6" />
+              </button>
+              <button
+                onClick={() => go('close')}
+                className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-extrabold text-white shadow-xl transition-transform active:scale-[0.98]"
+                style={{ background: 'linear-gradient(135deg, #10B981, #059669)', boxShadow: '0 8px 24px rgba(16,185,129,0.35)' }}
+              >
+                <Sparkles className="h-5 w-5 shrink-0" /> 🧾 Clôturer la caisse ({done})
+              </button>
+            </div>
           ) : (
             <div className="flex justify-end">
               <button
@@ -3818,6 +3864,7 @@ export function MobileShopV2({
 
     /* Étape 1 : récapitulatif avant clôture */
     const checkedItems = activeList?.items.filter((i) => i.isChecked) ?? [];
+    const uncheckedItems = activeList?.items.filter((i) => !i.isChecked) ?? [];
     const total = checkedItems.reduce((s, i) => s + i.priceCents * i.quantity, 0);
     return (
       <div className="px-4 pb-6 pt-6">
@@ -3835,9 +3882,36 @@ export function MobileShopV2({
         </div>
 
         {checkedItems.length === 0 ? (
-          <p className="py-10 text-center text-sm" style={{ color: 'var(--shop-muted)' }}>
-            Cochez au moins un article acheté pour clôturer.
-          </p>
+          /* v51 — rien d'acheté : les articles de la liste sont proposés
+             au cochage ICI (plus de blocage « cochez au moins un article »
+             sans moyen de le faire sur cet écran). */
+          uncheckedItems.length > 0 ? (
+            <div className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
+              <p className="text-sm font-extrabold">Aucun article acheté pour l'instant</p>
+              <p className="mt-0.5 mb-3 text-[11px]" style={{ color: 'var(--shop-muted)' }}>
+                Touchez un article pour le marquer comme acheté, puis clôturez la caisse.
+              </p>
+              <div className="space-y-2">
+                {uncheckedItems.map((i) => (
+                  <button
+                    key={i.id}
+                    onClick={() => void toggleItem(i)}
+                    className="flex w-full items-center gap-3 rounded-xl bg-[#F9FAFB] px-3 py-2.5 text-left transition-transform active:scale-[0.99]"
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2" style={{ borderColor: '#D1D5DB' }} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold">{i.productName}</span>
+                    <span className="shrink-0 text-sm font-extrabold tabular-nums" style={{ color: i.priceCents > 0 ? '#0d9488' : '#9CA3AF' }}>
+                      {i.priceCents > 0 ? fmt(i.priceCents * i.quantity) : 'prix ?'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="py-10 text-center text-sm" style={{ color: 'var(--shop-muted)' }}>
+              Cochez au moins un article acheté pour clôturer.
+            </p>
+          )
         ) : (
           <>
             <div className="rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
@@ -3865,6 +3939,30 @@ export function MobileShopV2({
             <p className="mt-3 px-1 text-[11px]" style={{ color: 'var(--shop-muted)' }}>
               À la clôture : le frigo est rempli automatiquement (emplacements + péremptions), le ticket est généré et le prix des produits scannés est mémorisé.
             </p>
+
+            {/* v51 — articles non achetés : cochables ici pour les ajouter à la clôture */}
+            {uncheckedItems.length > 0 && (
+              <div className="mt-3 rounded-[20px] bg-white p-4" style={{ boxShadow: CARD_SHADOW }}>
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--shop-muted)' }}>
+                  Pas encore achetés ({uncheckedItems.length}) — touchez pour cocher
+                </p>
+                <div className="space-y-1.5">
+                  {uncheckedItems.map((i) => (
+                    <button
+                      key={i.id}
+                      onClick={() => void toggleItem(i)}
+                      className="flex w-full items-center gap-3 rounded-xl bg-[#F9FAFB] px-3 py-2.5 text-left transition-transform active:scale-[0.99]"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2" style={{ borderColor: '#D1D5DB' }} aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{i.productName}</span>
+                      <span className="shrink-0 text-xs font-bold tabular-nums" style={{ color: i.priceCents > 0 ? '#0d9488' : '#9CA3AF' }}>
+                        {i.priceCents > 0 ? fmt(i.priceCents * i.quantity) : 'prix ?'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <button
               onClick={() => void submitClose()}

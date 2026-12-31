@@ -339,34 +339,49 @@ export function SmartShopSection({
                           );
                         })}
                       </div>
-                      {creating && (
-                        <div className="mt-2 flex gap-2">
-                          <input
-                            value={newName}
-                            onChange={(e) => setNewName(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') void createList(); }}
-                            placeholder="Nom de la liste (ex: Courses du week-end)"
-                            maxLength={60}
-                            autoFocus
-                            className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm text-white placeholder-white/35 focus:outline-none"
-                          />
-                          <button
-                            onClick={() => void createList()}
-                            disabled={!newName.trim() || savingList}
-                            className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-bold disabled:opacity-40"
-                            style={{ background: `${accent}dd`, color: '#0a0712' }}
-                          >
-                            {savingList ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                            Créer
-                          </button>
-                          <button
-                            onClick={() => { setCreating(false); setNewName(''); }}
-                            className="flex min-h-[44px] items-center rounded-xl border border-white/15 px-3 text-sm text-white/60"
-                          >
-                            Annuler
-                          </button>
-                        </div>
-                      )}
+                    </div>
+                  )}
+                  {/* v51 — CRÉATION DE LISTE TOUJOURS ACCESSIBLE : avant, le
+                      bouton « Nouvelle liste » n'existait QUE si au moins une
+                      liste active était déjà présente — une fois la dernière
+                      liste clôturée/archivée, il devenait IMPOSSIBLE de créer
+                      une nouvelle liste depuis les QR Salon/Cuisine/Personnel. */}
+                  {allowCreate && (!lists || lists.length === 0) && !creating && (
+                    <button
+                      onClick={() => setCreating(true)}
+                      disabled={!online}
+                      className="mb-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-3 text-sm font-bold transition-transform active:scale-[0.99] disabled:opacity-40"
+                      style={{ borderColor: `${accent}55`, color: accent, background: `${accent}14` }}
+                    >
+                      <Plus className="h-4 w-4" /> Nouvelle liste de courses
+                    </button>
+                  )}
+                  {creating && (
+                    <div className="mb-3 flex gap-2">
+                      <input
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') void createList(); }}
+                        placeholder="Nom de la liste (ex: Courses du week-end)"
+                        maxLength={60}
+                        autoFocus
+                        className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm text-white placeholder-white/35 focus:outline-none"
+                      />
+                      <button
+                        onClick={() => void createList()}
+                        disabled={!newName.trim() || savingList}
+                        className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-bold disabled:opacity-40"
+                        style={{ background: `${accent}dd`, color: '#0a0712' }}
+                      >
+                        {savingList ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                        Créer
+                      </button>
+                      <button
+                        onClick={() => { setCreating(false); setNewName(''); }}
+                        className="flex min-h-[44px] items-center rounded-xl border border-white/15 px-3 text-sm text-white/60"
+                      >
+                        Annuler
+                      </button>
                     </div>
                   )}
                   {listeHeader}

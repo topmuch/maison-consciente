@@ -1,0 +1,113 @@
+════════════════════════════════════════════════════════════════
+  MAELLIS V51 — SMARTSHOP : CLÔTURE EN SCAN DIRECT + CRÉATION DE
+  LISTE PARTOUT — PREUVES E2E 17/17 PASS
+════════════════════════════════════════════════════════════════
+
+TICKETS UTILISATEUR (test supermarché réel, 31/12)
+  1 « J'avais pas fait de liste de courses, j'ai commencé à scanner
+     les produits, tout marche — mais dès que j'ai fini les courses
+     il n'y a PAS DE BOUTON CLÔTURER LA CAISSE comme la version avec
+     une liste. Les courses que j'ai faites sont sur l'app mais
+     impossible de clôturer. » Il faut : clôture possible même en
+     scan direct + télécharger le ticket + tout envoyer au frigo.
+  2 « Dans le dashboard SmartShop impossible de créer une liste de
+     courses. »
+
+DIAGNOSTIC — 4 CAUSES RACINES
+  A. PWA /shop : add-item créait les produits scannés NON COCHÉS et
+     le bouton vert « Clôturer la session » n'apparaissait que si
+     TOUTE la liste était cochée (allDone) → en scan direct (sans
+     liste préparée) il n'apparaissait JAMAIS.
+  B. BUG SILENCIEUX de la fiche produit : après création AUTO de la
+     liste « Mes courses », addProductToList relisait activeList
+     (mémo périmée → null) et abandonnait — l'article scanné
+     n'était même PAS ajouté à la liste tout juste créée.
+  C. Produit INCONNU (code-barres absent d'OpenFoodFacts — courant
+     au Sénégal) sans liste active : jamais ajouté à une liste.
+  D. Portails QR (Salon/Cuisine/Personnel) : le bouton « Nouvelle
+     liste » n'était rendu QUE si lists.length > 0 — une fois la
+     dernière liste clôturée/archivée, il devenait IMPOSSIBLE de
+     créer une nouvelle liste depuis le portail.
+
+CORRECTIFS V51
+  1. API /api/smart-shop/v2 add-item : paramètre isChecked=true →
+     article créé COCHÉ (checkedAt + checkedBy). Dé-duplication
+     étendue : même code-barres dans le même état → quantité +1
+     (scanner 2 fois le même produit = quantité 2, pas 2 lignes).
+     Les ajouts MANUELS/PROMOS restent non cochés (articles
+     « prévus » à cocher) — régression prouvée par T4.
+  2. PWA /shop — SCAN DIRECT = ACHAT : « Ajouter à la liste » sur
+     la fiche produit envoie isChecked=true → l'article arrive
+     coché (il est dans le panier) → le bouton vert apparaît
+     immédiatement. Toast « Ajouté au panier — prêt pour la clôture ».
+  3. PWA /shop — BUG SILENCIEUX réparé : la liste RENVOYÉE par
+     createList est utilisée directement (plus de lecture de la
+     mémo périmée).
+  4. PWA /shop — produit inconnu : création AUTO de « Mes courses »
+     + article coché (avant : produit jamais ajouté à une liste).
+  5. Écran Liste — CLÔTURE PARTIELLE : bouton « 🧾 Clôturer la
+     caisse (N) » dès qu'AU MOINS UN article est acheté (avec FAB
+     scanner conservé à côté) — plus besoin que TOUT soit coché.
+     allDone garde son bouton plein « 🎉 Clôturer la session ».
+  6. Écran clôture — articles non achetés cochables DIRECTEMENT
+     depuis l'écran (« Pas encore achetés (N) — touchez pour
+     cocher ») puis clôture. Fini le blocage « cochez au moins un
+     article » sans moyen de le faire sur cet écran.
+  7. Portails QR : bloc création de liste DISSOCIÉ du sélecteur —
+     bouton « + Nouvelle liste de courses » visible même avec ZÉRO
+     liste active ; l'entrée de création sort du bloc conditionnel.
+  8. À la clôture : frigo rempli automatiquement (emplacements +
+     péremptions par catégorie), ticket 📥 téléchargeable + 📤
+     WhatsApp, prix mémorisés — CHAÎNE COMPLÈTE demandée par le
+     foyer (clôturer → PDF → frigo).
+
+PREUVES — scripts/test-v51-smartshop-cloture.py (17/17 PASS)
+  Build PRODUCTION standalone 2.16.1-v51.0 (port 3100), base
+  vierge, catalogue 2 produits + zone Salon, AUCUNE liste active
+  (le scénario EXACT du supermarché) :
+  T0  health → 2.16.1-v51.0
+  T0b login foyer
+  T0c semis : 0 liste active (scan direct pur)
+  T1  create-list API v2 → créée
+  T2  add-item isChecked:true → article créé COCHÉ + checkedBy
+  T3  re-scan même code-barres → FUSION quantité 2 (pas de doublon)
+  T4  add-item manuel SANS isChecked → NON coché (régression OK)
+  T5  close-session → session closed, total 2×4 500 F, frigo
+      rempli avec SEULEMENT les articles achetés, ticket généré
+  T5b liste passée « completed »
+  P1  (p1-scan-direct-cloture.png) PWA /shop?ean= SANS liste →
+      fiche produit → « Ajouter à la liste » → écran Liste :
+      huile COCHÉE 1/1 · 100% (✓ Admin Test) + BOUTON VERT
+      « 🎉 Clôturer la session » VISIBLE — le cœur du ticket 1
+  P2  (p2-ecran-cloture.png) récapitulatif + magasin + TOTAL
+  P3  (p3-cloture-frigo-ticket.png) « 💾 Clôturer et ajouter au
+      frigo » → « 🎉 Courses terminées ! » + « Frigo rempli
+      automatiquement » + « 📥 Télécharger ticket » + « 📤 WhatsApp »
+  P4a (p4a-cta-partiel.png) 1 acheté + 1 non coché → « 🧾 Clôturer
+      la caisse (1) » + FAB scanner conservé
+  P4b (p4b-coche-depuis-cloture.png) écran clôture : récap riz +
+      « PAS ENCORE ACHETÉS (1) » → tap sur Eau Vittel = cochée →
+      ré-clôture OK (2 articles)
+  P5  (p5-dashboard-create-list.png) DASHBOARD /dashboard/smart-shop
+      → « Nouvelle liste » → modale → « Créer la liste » → carte
+      « Courses P51 Dashboard » visible
+  P6  (p6-portail-create-list.png) PORTAIL QR Salon avec ZÉRO liste
+      active → accordéon SmartShop → bouton « + Nouvelle liste de
+      courses » VISIBLE (correctif D) → « Courses Salon P51 » créée
+      (toast vert) → puce visible
+  P7  base : 3 sessions closed, 4 lignes de tickets, 4 produits au
+      frigo, 3 listes completed
+
+PRODECURE UTILISATEUR (scan direct au supermarché)
+  1. Scannez vos produits (QR SmartShop → Scanner) : chaque produit
+     arrive coché « prêt pour la clôture ».
+  2. Ouvrez la LISTE : le bouton vert « Clôturer la session » (ou
+     « Clôturer la caisse (N) ») est visible dès le 1er article.
+  3. Clôturez : le frigo se remplit automatiquement, le ticket se
+     télécharge (📥) et part sur WhatsApp (📤) si besoin.
+  Rien à préparer avant : plus JAMAIS de courses sans clôture.
+
+VERSIONS
+  App 2.16.1-v51.0 · SW cache maellis-v36
+  tsc 0 erreur · eslint 0 erreur sur fichiers modifiés · build OK
+════════════════════════════════════════════════════════════════
