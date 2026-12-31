@@ -469,8 +469,14 @@ export async function POST(request: NextRequest) {
     if (action === 'create-list') {
       const name = String(body.name ?? '').trim().slice(0, 80) || 'Mes courses';
       const budgetCents = Math.max(0, Math.round(Number(body.budgetCents ?? 0))) || 0;
+      /* v52 : storeName persisté (assistant « Nouvelle liste » — chips
+         supermarchés + saisie libre ; l'ancienne UI ne l'envoyait jamais). */
+      const storeName =
+        typeof body.storeName === 'string' && body.storeName.trim()
+          ? body.storeName.trim().slice(0, 80)
+          : null;
       const list = await prisma.shoppingList.create({
-        data: { householdId, name, budgetCents, guidedMode: body.guidedMode !== false },
+        data: { householdId, name, budgetCents, storeName, guidedMode: body.guidedMode !== false },
         include: { items: { orderBy: { sortOrder: 'asc' } } },
       });
       broadcast(householdId, { action, listId: list.id, byName: userName });

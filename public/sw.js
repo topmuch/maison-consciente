@@ -48,7 +48,7 @@
      supermarché OSM + carte épingle dans le formulaire admin)
    ═══════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = "maellis-v36";
+const CACHE_VERSION = "maellis-v37";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const API_CACHE = `${CACHE_VERSION}-api`;

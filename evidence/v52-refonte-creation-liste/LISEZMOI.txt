@@ -1,0 +1,81 @@
+════════════════════════════════════════════════════════════════
+ V52 — REFONTE DE LA CRÉATION DE LISTE (DASHBOARD SMARTSHOP)
+ Ticket utilisateur (01/01) : « refaire la maniere de creer une
+ liste de course dans le dashboard smartshop »
+════════════════════════════════════════════════════════════════
+
+DIAGNOSTIC DE L'ANCIEN FLUX (V38-V51)
+  • Petite modale 3 champs : le bouton « Créer la liste » était
+    DÉSACTIVÉ (grisé) tant que le nom n'était pas tapé
+    (disabled={creating || !newListName.trim()}) — sur mobile,
+    l'utilisateur tapait « Créer », RIEN ne se passait → sentiment
+    « impossible de créer une liste ».
+  • Aucune suggestion d'articles, aucun magasin proposé.
+  • Après création : retour à la grille — la nouvelle liste n'était
+    pas mise en avant (aucun feedback immédiat).
+  • L'API v2 create-list IGNORAIT body.storeName (l'ancienne UI ne
+    l'envoyait jamais) → le magasin n'était jamais persisté.
+
+NOUVEAU FLUX (src/components/smart-shop/admin-v2.tsx — CreateListSheet)
+  1. Nom PRÉ-REMPLI « Mes courses » — modifiable, JAMAIS bloquant ;
+     bouton « Créer la liste » TOUJOURS ACTIF (fini le bouton grisé).
+  2. Budget optionnel (FCFA, virgule acceptée).
+  3. Magasin en 1 tap : chips des supermarchés enregistrés du foyer
+     (ShopSupermarket) + saisie libre. v52 : storeName désormais
+     PERSISTÉ par l'API create-list (v2/route.ts).
+  4. Suggestions d'articles = favoris du foyer (ShoppingFavorite,
+     max 12 chips, 1 tap = sélection violet) + saisie libre
+     (Entrée ou bouton +) — récapitulatif supprimable.
+     Les articles choisis sont ajoutés à la liste dès la création
+     (add-item séquentiel, un échec isolé n'annule pas la liste).
+  5. Bouton avec compteur « Créer la liste (3 articles) ».
+  6. À la réussite : l'assistant se ferme et le DÉTAIL de la
+     nouvelle liste S'OUVRE AUTOMATIQUEMENT (feedback immédiat,
+     ajout d'articles possible sans chercher la carte) + toast vert.
+  7. Mobile-first : bottom-sheet plein écran (items-end), carte
+     centrée sur desktop (sm:) — même école visuelle DarkModal.
+  8. Montage conditionnel {createOpen && <CreateListSheet/>} =
+     instance NEUVE à chaque ouverture, sans setState dans un effet
+     (règle react-hooks/set-state-in-effect respectée).
+
+CORRECTIF API (src/app/api/smart-shop/v2/route.ts)
+  create-list persiste désormais storeName (trim, max 80 car.,
+  null si absent). Régression : name/budgetCents/guidedMode
+  inchangés.
+
+PREUVES — TEST E2E 11/11 PASS (scripts/test-v52-creation-liste.py,
+  build PRODUCTION standalone 2.16.1-v52.0 port 3100, base vierge
+  semée : 3 favoris Riz/Huile/Sucre + 2 supermarchés + zone Salon)
+  T0  health v52.0 — T0b login — T0c semis
+  T1  API create-list régression → 200
+  P1  assistant ouvert : nom pré-rempli « Mes courses » + bouton
+      Créer ACTIVÉ (is_enabled True) + chip magasin + chip favori
+      → p1-assistant-ouvert.png
+  P2  création SANS toucher au nom → toast « Liste créée — ajoutez
+      vos articles » + détail AUTO-OUVERT (« 0/0 achetés », « Liste
+      vide. ») + carte « Mes courses » dans la grille
+      → p2-detail-auto-ouvert.png
+  P3a flux complet : nom « Courses du week-end » + budget 25000 +
+      chip Auchan sélectionnée + 2 favoris + « Café Nescafé » libre
+      → bouton « Créer la liste (3 articles) »
+      → p3a-assistant-rempli.png
+  P3b création → toast « 3 articles ajoutés » + détail auto-ouvert
+      avec Riz + Huile + Café Nescafé (0/3 achetés = à acheter)
+      → p3b-detail-3-articles.png
+  P4  API get-state : storeName='Auchan Liberté 6' PERSISTÉ,
+      budgetCents=2500000, items=3, guidedMode=true
+  P5  RÉGRESSION portail QR salon (flux v51 intact) : 0 liste →
+      bouton visible → création OK → puce
+      → p5-portail-regression.png
+  P6  base : 1 liste active « Courses Salon P52 » (portail crée la
+      liste sans article — comportement inchangé)
+
+PROCÉDURE UTILISATEUR
+  1. Recharger le dashboard (2 rechargements si l'onglet était
+     ouvert — cache service worker maellis-v37).
+  2. SmartShop → « À faire » → bouton violet « + Nouvelle liste ».
+  3. La liste est déjà nommée « Mes courses » : touchez Créer
+     directement, OU sélectionnez magasin/articles puis Créer.
+  4. Le détail s'ouvre tout seul : ajoutez vos articles.
+  Pied de page : 2.16.1-v52.0.
+════════════════════════════════════════════════════════════════

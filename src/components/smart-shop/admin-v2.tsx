@@ -141,9 +141,6 @@ export function SmartShopAdminV2() {
 
   /* Modales */
   const [createOpen, setCreateOpen] = useState(false);
-  const [newListName, setNewListName] = useState('');
-  const [newListBudget, setNewListBudget] = useState('');
-  const [creating, setCreating] = useState(false);
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [renameId, setRenameId] = useState<string | null>(null);
@@ -235,26 +232,8 @@ export function SmartShopAdminV2() {
   };
 
   /* ── Actions ── */
-  const createList = async () => {
-    if (!newListName.trim()) return;
-    setCreating(true);
-    try {
-      await shopApi('create-list', {
-        name: newListName.trim(),
-        budgetCents: Math.round(parseFloat(newListBudget.replace(',', '.')) * 100) || 0,
-      });
-      toast.success('Liste créée');
-      setCreateOpen(false);
-      setNewListName('');
-      setNewListBudget('');
-      void refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Création impossible');
-    } finally {
-      setCreating(false);
-    }
-  };
-
+  /* (v52) createList supprimé — l'assistant CreateListSheet gère la
+     création de bout en bout (nom pré-rempli, articles, détail auto). */
   const deleteList = async (id: string) => {
     try {
       await shopApi('delete-list', { listId: id });
@@ -788,18 +767,23 @@ export function SmartShopAdminV2() {
       </div>
 
       {/* ═══ MODALES ═══ */}
-      {/* Créer une liste */}
-      <DarkModal open={createOpen} onClose={() => setCreateOpen(false)} title="Nouvelle liste de courses">
-        <input value={newListName} onChange={(e) => setNewListName(e.target.value)} placeholder="Nom (ex. Courses de la semaine)"
-          className={darkInput} />
-        <input value={newListBudget} onChange={(e) => setNewListBudget(e.target.value)} inputMode="decimal" placeholder="Budget en FCFA (optionnel)"
-          className={`${darkInput} mt-2`} />
-        <button onClick={() => void createList()} disabled={creating || !newListName.trim()}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white disabled:opacity-50"
-          style={{ background: PURPLE }}>
-          {creating && <Loader2 className="h-4 w-4 animate-spin" />} Créer la liste
-        </button>
-      </DarkModal>
+      {/* Créer une liste — assistant v52 : nom pré-rempli, bouton toujours
+          actif, suggestions favoris, ouverture automatique du détail.
+          Montage conditionnel = instance neuve à chaque ouverture. */}
+      {createOpen && (
+        <CreateListSheet
+          onClose={() => setCreateOpen(false)}
+          onCreated={(list) => {
+            setCreateOpen(false);
+            void (async () => {
+              await refresh();
+              setDetailId(list.id);
+            })();
+          }}
+          supermarkets={data?.supermarkets ?? []}
+          favorites={data?.favorites ?? []}
+        />
+      )}
 
       {/* Détail liste */}
       <DarkModal open={Boolean(detailList)} onClose={() => setDetailId(null)} title={detailList?.name ?? 'Liste'} wide>
@@ -1708,6 +1692,260 @@ function ExpBadge({ date }: { date: string }) {
 /* ── Modale sombre ── */
 const darkInput =
   'w-full rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#6B46C1]';
+
+/* ═══ ASSISTANT « NOUVELLE LISTE » (v52 — refonte du flux de création)
+   Ticket utilisateur : « refaire la manière de créer une liste de
+   courses dans le dashboard SmartShop ». Problèmes de l'ancienne
+   petite modale : bouton Créer DÉSACTIVÉ tant que le nom n'était pas
+   tapé (sur mobile l'utilisateur tapait Créer → rien ne se passait →
+   « impossible de créer »), aucun repère, aucun retour après création.
+
+   Nouveau flux, zéro impasse :
+   • nom PRÉ-REMPLI « Mes courses » — modifiable, jamais bloquant ;
+   • budget optionnel (FCFA, virgule acceptée) ;
+   • magasin en 1 tap (chips des supermarchés enregistrés) ou libre ;
+   • suggestions d'articles = favoris du foyer + saisie libre, un tap
+     sélectionne (bordure violette) — les articles sont ajoutés à la
+     liste dès la création ;
+   • gros bouton « Créer la liste » TOUJOURS ACTIF avec compteur ;
+   • à la réussite : l'assistant se ferme et le DÉTAIL de la nouvelle
+     liste s'ouvre directement (feedback immédiat, ajout d'articles
+     possible sans chercher la carte).
+   Feuille plein écran sur mobile (bottom-sheet), carte centrée sur
+   desktop — même école visuelle que DarkModal. */
+const CREATE_DEFAULT_NAME = 'Mes courses';
+
+function CreateListSheet({ onClose, onCreated, supermarkets, favorites }: {
+  onClose: () => void;
+  onCreated: (list: ShopListT) => void;
+  supermarkets: SupermarketT[];
+  favorites: FavoriteT[];
+}) {
+  /* Monté UNIQUEMENT quand createOpen est vrai (rendu conditionnel du
+     parent) → chaque ouverture est une instance NEUVE, état initial =
+     valeurs par défaut, SANS setState dans un effet
+     (react-hooks/set-state-in-effect). */
+  const [name, setName] = useState(CREATE_DEFAULT_NAME);
+  const [budget, setBudget] = useState('');
+  const [storeName, setStoreName] = useState('');
+  const [custom, setCustom] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [creating, setCreating] = useState(false);
+
+  const togglePick = (n: string) =>
+    setPicked((p) => (p.includes(n) ? p.filter((x) => x !== n) : [...p, n]));
+
+  const addCustom = () => {
+    const n = custom.trim().slice(0, 60);
+    if (n && !picked.includes(n)) setPicked((p) => [...p, n]);
+    setCustom('');
+  };
+
+  const create = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const budgetCents =
+        Math.max(0, Math.round(parseFloat(budget.replace(',', '.')) * 100)) || 0;
+      const res = await shopApi<{ list: ShopListT }>('create-list', {
+        name: name.trim() || CREATE_DEFAULT_NAME,
+        budgetCents,
+        storeName: storeName.trim() || undefined,
+      });
+      const list = res.list;
+      /* Articles sélectionnés ajoutés un à un — un échec isolé ne
+         fait pas échouer la création de la liste elle-même. */
+      for (const n of picked) {
+        try {
+          await shopApi('add-item', { listId: list.id, name: n, quantity: 1, priceCents: 0 });
+        } catch {
+          /* article suivant */
+        }
+      }
+      toast.success(
+        picked.length
+          ? `Liste créée — ${picked.length} article${picked.length > 1 ? 's' : ''} ajouté${picked.length > 1 ? 's' : ''}`
+          : 'Liste créée — ajoutez vos articles',
+      );
+      onCreated(list);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Création impossible — réessayez');
+      setCreating(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Nouvelle liste de courses"
+    >
+      <motion.div
+        initial={{ opacity: 0, y: 48 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: EASE }}
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] border border-white/10 bg-[#0d0a1c] p-5 shadow-2xl sm:rounded-[28px]"
+      >
+        {/* En-tête */}
+        <div className="mb-1 flex items-center justify-between">
+          <h2 className="text-base font-extrabold">Nouvelle liste de courses</h2>
+          <button onClick={onClose} aria-label="Fermer">
+            <X className="h-5 w-5 text-white/50" />
+          </button>
+        </div>
+        <p className="mb-4 text-[11px]" style={{ color: MUTED_W }}>
+          Tout est optionnel et modifiable après — la liste apparaît instantanément sur les QR de la maison.
+        </p>
+
+        {/* Nom — PRÉ-REMPLI, jamais bloquant */}
+        <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider" style={{ color: MUTED_W }}>
+          Nom
+        </label>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className={darkInput}
+          placeholder={CREATE_DEFAULT_NAME}
+          aria-label="Nom de la liste"
+        />
+
+        {/* Budget optionnel */}
+        <label className="mb-1 mt-4 block text-[11px] font-bold uppercase tracking-wider" style={{ color: MUTED_W }}>
+          Budget (optionnel)
+        </label>
+        <input
+          value={budget}
+          onChange={(e) => setBudget(e.target.value)}
+          inputMode="decimal"
+          placeholder="Budget en FCFA (ex. 25000)"
+          className={`${darkInput} tabular-nums`}
+          aria-label="Budget de la liste"
+        />
+
+        {/* Magasin — chips 1 tap + champ libre */}
+        <label className="mb-1.5 mt-4 block text-[11px] font-bold uppercase tracking-wider" style={{ color: MUTED_W }}>
+          Magasin (optionnel)
+        </label>
+        {supermarkets.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {supermarkets.slice(0, 6).map((s) => (
+              <button
+                key={s.id}
+                onClick={() => setStoreName(storeName === s.name ? '' : s.name)}
+                className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors"
+                style={
+                  storeName === s.name
+                    ? { borderColor: PURPLE, background: `${PURPLE}33`, color: '#C4B5FD' }
+                    : { borderColor: 'rgba(255,255,255,0.15)', color: MUTED_W }
+                }
+              >
+                <Store className="h-3 w-3" /> {s.name}
+                {storeName === s.name && <Check className="h-3 w-3" />}
+              </button>
+            ))}
+          </div>
+        )}
+        <input
+          value={storeName}
+          onChange={(e) => setStoreName(e.target.value)}
+          className={darkInput}
+          placeholder="Ou tapez un magasin (ex. Auchan Liberté 6)"
+          aria-label="Magasin de la liste"
+        />
+
+        {/* Suggestions — favoris + saisie libre */}
+        {favorites.length > 0 && (
+          <>
+            <label className="mb-1.5 mt-4 block text-[11px] font-bold uppercase tracking-wider" style={{ color: MUTED_W }}>
+              Articles fréquents — touchez pour les ajouter
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {favorites.slice(0, 12).map((f) => {
+                const on = picked.includes(f.name);
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => togglePick(f.name)}
+                    className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors"
+                    style={
+                      on
+                        ? { borderColor: PURPLE, background: `${PURPLE}33`, color: '#C4B5FD' }
+                        : { borderColor: 'rgba(255,255,255,0.15)', color: 'rgba(255,255,255,0.8)' }
+                    }
+                    aria-pressed={on}
+                  >
+                    {on ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />} {f.name}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {/* Articles choisis + ajout libre */}
+        {picked.length > 0 && (
+          <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+            <p className="mb-2 text-[11px] font-bold" style={{ color: MUTED_W }}>
+              {picked.length} article{picked.length > 1 ? 's' : ''} pour cette liste
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {picked.map((n) => (
+                <button
+                  key={n}
+                  onClick={() => togglePick(n)}
+                  className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold text-white"
+                  style={{ background: `${PURPLE}66` }}
+                >
+                  {n} <X className="h-3 w-3" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="mt-3 flex gap-2">
+          <input
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && addCustom()}
+            className={darkInput}
+            placeholder="Ou ajouter un article précis…"
+            aria-label="Ajouter un article"
+          />
+          <button
+            onClick={addCustom}
+            className="shrink-0 rounded-xl px-3 text-white"
+            style={{ background: PURPLE }}
+            aria-label="Ajouter cet article"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* BOUTON CRÉER — TOUJOURS ACTIF */}
+        <button
+          onClick={() => void create()}
+          disabled={creating}
+          className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-extrabold text-white disabled:opacity-60"
+          style={{ background: PURPLE }}
+        >
+          {creating ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" /> Création…
+            </>
+          ) : (
+            <>
+              <ListChecks className="h-4 w-4" /> Créer la liste
+              {picked.length > 0 && ` (${picked.length} article${picked.length > 1 ? 's' : ''})`}
+            </>
+          )}
+        </button>
+      </motion.div>
+    </div>
+  );
+}
 
 function DarkModal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   if (!open) return null;
