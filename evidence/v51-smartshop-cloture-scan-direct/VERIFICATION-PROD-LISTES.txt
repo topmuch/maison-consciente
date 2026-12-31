@@ -1,0 +1,42 @@
+════════════════════════════════════════════════════════════════
+ VERIFICATION PRODUCTION — CREATION DE LISTE SMARTSHOP (dashboard)
+ Date : 01/01/2026 — ticket utilisateur « dans le dashboard smarshop
+ il est impossible de creer une liste de course »
+════════════════════════════════════════════════════════════════
+
+CONSTAT DE DEPART
+  Le message utilisateur a ete ecrit AVANT la fin du deploiement V51
+  (container redemarre 7 min plus tot, uptime 0h07m39s au moment du
+  check). La V51 (commit 2bc4d00) corrigeait deja 4 causes racines,
+  dont la creation de liste dans le dashboard.
+
+VERIFICATION LIVE (scripts/test-prod-smartshop-list.py, 10/11 PASS,
+  le seul "FAIL" est un bug du script : register renvoie 201 et non 200)
+  T0  /api/health            → 200, version 2.16.1-v51.0
+  T0b login compte test      → session OK
+  T1  get-state              → 200, 0 liste (foyer neuf)
+  T2  create-list (v2)       → 200 success, guidedMode true, id rendu
+  T3  get-state              → liste « Test Dashboard Prod » visible
+  T4  add-item + relecture   → article persiste
+  T5  create-list (legacy)   → 200 success (portails QR)
+  Cleanup                    → 2 listes test supprimees (200)
+
+CONCLUSION
+  La creation de liste FONCTIONNE en production pour les DEUX APIs :
+    - /api/smart-shop/v2 (dashboard admin-v2, bouton « Nouvelle liste »)
+    - /api/smart-shop    (portails QR, ancien create-list)
+  UI verifiee dans le code : bouton visible desktop (sidebar) ET
+  mobile (onglet « A faire », flex-wrap), modale DarkModal avec
+  toasts d'erreur, SW skipWaiting+clients.claim.
+
+NOTE UTILISATEUR
+  Si le dashboard ouvert reste sur un vieil onglet, le bundle
+  pre-V51 peut encore etre servi depuis le cache du service
+  worker : fermer/rouvrir l'onglet (ou 2 rechargements) suffit.
+  La version affichee en pied de page doit indiquer 2.16.1-v51.0.
+
+SYNCHRONISATION GITHUB / LOCAL
+  git status propre ; HEAD local == origin/main == 2bc4d00 (V51).
+  La demande « synchronise la version github et la version locale »
+  est satisfaite : rien a pousser, rien a tirer.
+════════════════════════════════════════════════════════════════
